@@ -184,6 +184,10 @@ class SplinePanel:
             _View(self.view, self), points, bool(spline.Closed) if spline is not None else False, origin,
             points_changed=self._points_changed, picked=self._show)
         self.dots = _Dots(self.view)
+        # a spline a pipe has hidden shows while it is edited, so its curve can be clicked; hidden again after
+        self.was_hidden = spline is not None and not spline.Visibility
+        if self.was_hidden:
+            spline.Visibility = True
         self._listen()
         self._show()
 
@@ -390,12 +394,16 @@ class SplinePanel:
         if self.spline is None:  # fewer than two points: nothing made
             return self.reject()
         self.doc.recompute()
+        if self.was_hidden:
+            self.spline.Visibility = False
         self.doc.commitTransaction()
         self._close()
         return True
 
     def reject(self):
         self.doc.abortTransaction()  # a new spline goes; an edited one is as it was
+        if self.was_hidden and self.spline is not None:
+            self.spline.Visibility = False
         self.doc.recompute()
         self._close()
         return True

@@ -1601,6 +1601,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/hole-chamfer.svg"
   },
   {
+   "name": "Studio_Pipe",
+   "workbench": null,
+   "menu_text": "Pipe",
+   "tooltip": "A pipe, wire or tube along a path: a 3D spline, a sketch or a model's edge. Round, square or triangular, solid or hollow, added to the part or cut into it",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/pipe.svg"
+  },
+  {
    "name": "Studio_Section",
    "workbench": null,
    "menu_text": "Section",

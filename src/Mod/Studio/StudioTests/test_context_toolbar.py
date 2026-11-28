@@ -50,6 +50,11 @@ class Kinds(unittest.TestCase):
         self.assertEqual(self.kind((SKETCH,), (SKETCH,)), "sketch")
         self.assertEqual(self.kind((SKETCH, ("Edge1",))), "sketch")  # clicked the sketch in 3D
 
+    def test_3d_splines_are_paths(self):
+        self.assertEqual(self.kind(("Part::Part2DObjectPython",)), "path")
+        self.assertEqual(self.kind(("Part::Part2DObjectPython", ("Edge1",))), "path")  # clicked it in 3D
+        self.assertEqual(self.kind(("Part::Part2DObjectPython",), (PAD,)), "nothing")
+
     def test_faces_edges_and_mixtures(self):
         self.assertEqual(self.kind((PAD, ("Face3",))), "face")
         self.assertEqual(self.kind((PAD, ("Face3", "Face5"))), "face")
@@ -109,6 +114,7 @@ class Buttons(unittest.TestCase):
         self.assertEqual(self.labels("feature"), ["Pattern", "Fit Selection"])
         self.assertEqual(self.labels("task"), ["Finish", "Cancel"])
         self.assertEqual(self.labels("hole"), ["Chamfer Hole", "Pattern", "Fit Selection"])
+        self.assertEqual(self.labels("path"), ["Pipe", "Fit Selection"])
         self.assertEqual(self.labels("editing"),
                          ["Line", "Rectangle", "Circle", "Arc", "Polygon", "Slot", "Spline", "Ellipse", "Point",
                           "Text", "Pattern", "Construction", "Dimension", "Fully Constrain", "Close Sketch"])

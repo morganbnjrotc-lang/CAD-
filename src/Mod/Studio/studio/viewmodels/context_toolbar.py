@@ -19,6 +19,7 @@ from studio.services.settings import Setting
 from studio.viewmodels.tool_names import clean_title, display_title
 
 SKETCH = "Sketcher::SketchObject"
+PATH = "Part::Part2DObjectPython"  # a 3D Spline (PLAN 4.5), as Draft's wires are
 
 # Kind of selection -> (command, label if the toolbar names it differently from display_title).
 TOOLS = {
@@ -35,6 +36,8 @@ TOOLS = {
     "geometry": [("PartDesign_Fillet", None), ("PartDesign_Chamfer", None), ("Std_Measure", None),
                  ("Std_ViewFitSelection", None)],
     "feature": [("PartDesign_LinearPattern", "Pattern"), ("Std_ViewFitSelection", None)],
+    # A 3D spline picked: a pipe along it (PLAN 4.6).
+    "path": [("Studio_Pipe", None), ("Std_ViewFitSelection", None)],
     # A hole picked in the model tree: chamfer its openings in one click (PLAN 3.9).
     "hole": [("Studio_HoleChamfer", None), ("PartDesign_LinearPattern", "Pattern"), ("Std_ViewFitSelection", None)],
     # A panel is open (Extrude, Fillet, Measure…): its OK and Cancel, on the toolbar (PLAN 3.5).
@@ -162,6 +165,8 @@ def selection_kind(selected, editing=None, task=False) -> str:
         return "nothing"
     if all(s.type_id == SKETCH for s in selected):
         return "sketch"
+    if all(s.type_id == PATH for s in selected):
+        return "path"
     if all(s.subs for s in selected):
         kinds = {_sub_kind(sub) for s in selected for sub in s.subs}
         return {frozenset({"face"}): "face", frozenset({"edge"}): "edge"}.get(frozenset(kinds), "geometry")
@@ -259,4 +264,5 @@ class ContextToolbar:
             "feature": "Mirror or pattern the selected feature",
             "task": "Finish keeps the changes; Cancel takes them back",
             "hole": "Chamfer Hole bevels the hole's openings",
+            "path": "Pipe makes a wire, cable or tube along the 3D spline; double-click it to move its points",
         }[kind]

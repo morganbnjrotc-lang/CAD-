@@ -27,6 +27,7 @@ KIND_WORDS = {
     "geometry": "for faces and edges",
     "feature": "for features",
     "hole": "for holes",
+    "path": "for 3D splines",
     "task": "while a panel is open",
     "editing": "while sketching",
 }
@@ -69,7 +70,7 @@ MODEL = (
         _,
         Tool("PartDesign_Pad"), Tool("PartDesign_Revolution"), Tool("PartDesign_AdditivePipe"),
         Tool("PartDesign_AdditiveLoft"), Tool("PartDesign_AdditiveHelix", "Helix"), Tool("PartDesign_Hole"),
-        Tool("Studio_Thread"), Tool("Studio_Emboss"),
+        Tool("Studio_Thread"), Tool("Studio_Emboss"), Tool("Studio_Pipe"),
         Side("Primitive", _primitives("PartDesign_CompPrimitiveAdditive", "Additive")),
         _,
         Tool("PartDesign_Pocket"), Tool("PartDesign_Groove"), Tool("PartDesign_SubtractivePipe"),

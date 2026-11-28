@@ -57,6 +57,11 @@ from StudioTests.test_spline_points import Changing as SplinePointsChanging  # n
 from StudioTests.test_spline_points import Dragging as SplinePointsDragging  # noqa: F401
 from StudioTests.test_spline_points import PerspectiveDragging as SplinePointsPerspective  # noqa: F401
 from StudioTests.test_spline_points import Placing as SplinePointsPlacing  # noqa: F401
+from StudioTests.test_pipe import AlongASpline as PipeAlongASpline  # noqa: F401
+from StudioTests.test_pipe import Kept as PipeKept  # noqa: F401
+from StudioTests.test_pipe import Mistakes as PipeMistakes  # noqa: F401
+from StudioTests.test_pipe import Sections as PipeSections  # noqa: F401
+from StudioTests.test_pipe import WithThePart as PipeWithThePart  # noqa: F401
 from StudioTests.test_settings import (  # noqa: F401
     Choices,
     DefaultsAndOverrides,

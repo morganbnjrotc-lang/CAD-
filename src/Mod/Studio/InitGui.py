@@ -27,7 +27,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
 
     def Activated(self):
         from studio.shell import (appearance, display, emboss, environment, export_threads, extrude_direction,
-                                  extrude_regions, feature_panels, field_defaults, home, new_features,
+                                  extrude_regions, feature_panels, field_defaults, home, new_features, pipe,
                                   shaft_threads, shortcuts, sketching, spline3d, tasks_panel, thread_fit, tool_groups,
                                   units, warmup, window)
 
@@ -63,8 +63,9 @@ class StudioWorkbench(FreeCADGui.Workbench):
         shaft_threads.install_once()
         # Emboss on a round face: its features get their icon and panel back when a file opens (PLAN 4.3).
         emboss.install_once()
-        # 3D splines: theirs too (PLAN 4.5).
+        # 3D splines and pipes: theirs too (PLAN 4.5, 4.6).
         spline3d.install_once()
+        pipe.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).
@@ -359,6 +360,36 @@ class _Spline3D:
 
 
 FreeCADGui.addCommand("Studio_Spline3D", _Spline3D())
+
+
+class _Pipe:
+    """Wires, cables and tubing: a round, square or triangular section swept along a path, solid or hollow,
+    added or cut, like Fusion's Pipe (PLAN 4.6, docs/adr/0018)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Pipe",
+            "ToolTip": "A pipe, wire or tube along a path: a 3D spline, a sketch or a model's edge. Round, square "
+                       "or triangular, solid or hollow, added to the part or cut into it",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line", "pipe.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import pipe
+
+        return pipe.can_start()
+
+    def Activated(self):
+        from studio.shell import pipe
+
+        pipe.start()
+
+
+FreeCADGui.addCommand("Studio_Pipe", _Pipe())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))
 FreeCADGui.addCommand("Studio_Cancel", _PanelButton(accept=False))
 

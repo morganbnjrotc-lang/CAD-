@@ -218,3 +218,4 @@ class Pins(_WithGroups):
     def test_words_for_each_kind(self):
         self.assertEqual(set(KIND_WORDS), set(TOOLS))
         self.assertEqual(KIND_WORDS["face"], "for faces")
+        self.assertEqual(KIND_WORDS["path"], "for 3D splines")
