@@ -1609,6 +1609,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/section.svg"
   },
   {
+   "name": "Studio_Spline3D",
+   "workbench": null,
+   "menu_text": "3D Spline",
+   "tooltip": "A smooth curve through points you click: on the model or in space. Drag a point's dot to move it; click the curve to add a point between two",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/spline-3d.svg"
+  },
+  {
    "name": "Studio_Text",
    "workbench": null,
    "menu_text": "Text",

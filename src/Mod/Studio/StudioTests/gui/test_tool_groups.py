@@ -121,7 +121,7 @@ class ToolGroupsBar(unittest.TestCase):
         seen = []
         self.while_open("Create", lambda: seen.append(StudioGui.popup_menu()))
         self.assertTrue(seen and seen[0], "the Create menu didn't open")
-        self.assertEqual(seen[0][:3], ["New Sketch", "Extrude\tE", "Revolve"])
+        self.assertEqual(seen[0][:3], ["New Sketch", "3D Spline", "Extrude\tE"])
         self.assertIn("Primitive", seen[0])
         self.assertFalse(self.item(self.filled("Create"), "Extrude").icon().isNull())
 

@@ -86,8 +86,8 @@ class Groups(_WithGroups):
                     self.assertEqual(len(keys), len(set(keys)), keys)
 
     def test_create(self):
-        self.assertEqual(self.labels(False, "Create")[:7],
-                         ["New Sketch", "Extrude", "Revolve", "Sweep", "Loft", "Helix", "Hole"])
+        self.assertEqual(self.labels(False, "Create")[:8],
+                         ["New Sketch", "3D Spline", "Extrude", "Revolve", "Sweep", "Loft", "Helix", "Hole"])
 
     def test_plain_names_and_freecads_in_the_tooltip(self):
         extrude = next(i for i in self.flat(False) if i.command == "PartDesign_Pad")

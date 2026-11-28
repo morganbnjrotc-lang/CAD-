@@ -28,8 +28,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (appearance, display, emboss, environment, export_threads, extrude_direction,
                                   extrude_regions, feature_panels, field_defaults, home, new_features,
-                                  shaft_threads, shortcuts, sketching, tasks_panel, thread_fit, tool_groups, units,
-                                  warmup, window)
+                                  shaft_threads, shortcuts, sketching, spline3d, tasks_panel, thread_fit, tool_groups,
+                                  units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -63,6 +63,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         shaft_threads.install_once()
         # Emboss on a round face: its features get their icon and panel back when a file opens (PLAN 4.3).
         emboss.install_once()
+        # 3D splines: theirs too (PLAN 4.5).
+        spline3d.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).
@@ -326,6 +328,37 @@ class _Emboss:
 
 
 FreeCADGui.addCommand("Studio_Emboss", _Emboss())
+
+
+class _Spline3D:
+    """A curve through points placed anywhere in space, for wires, cables and tubing, like Fusion's 3D sketch
+    spline (PLAN 4.5, docs/adr/0017)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "3D Spline",
+            "ToolTip": "A smooth curve through points you click: on the model or in space. Drag a point's dot to "
+                       "move it; click the curve to add a point between two",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "spline-3d.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import spline3d
+
+        return spline3d.can_start()
+
+    def Activated(self):
+        from studio.shell import spline3d
+
+        spline3d.start()
+
+
+FreeCADGui.addCommand("Studio_Spline3D", _Spline3D())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))
 FreeCADGui.addCommand("Studio_Cancel", _PanelButton(accept=False))
 

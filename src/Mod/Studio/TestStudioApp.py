@@ -49,6 +49,14 @@ from StudioTests.test_fonts import InstalledFonts, ReadingAFont, WindowsFonts  #
 from StudioTests.test_sketch_text import KeptFonts, SketchText  # noqa: F401
 from StudioTests.test_text_panel import Panel as TextPanelTest  # noqa: F401
 from StudioTests.test_emboss import OnACone, OnACylinder, OnAnyFace  # noqa: F401
+from StudioTests.test_spline3d import Edits as SplineEdits  # noqa: F401
+from StudioTests.test_spline3d import Kept as SplineKept  # noqa: F401
+from StudioTests.test_spline3d import Mistakes as SplineMistakes  # noqa: F401
+from StudioTests.test_spline3d import ThroughThePoints  # noqa: F401
+from StudioTests.test_spline_points import Changing as SplinePointsChanging  # noqa: F401
+from StudioTests.test_spline_points import Dragging as SplinePointsDragging  # noqa: F401
+from StudioTests.test_spline_points import PerspectiveDragging as SplinePointsPerspective  # noqa: F401
+from StudioTests.test_spline_points import Placing as SplinePointsPlacing  # noqa: F401
 from StudioTests.test_settings import (  # noqa: F401
     Choices,
     DefaultsAndOverrides,

@@ -65,7 +65,7 @@ _ = None  # a separator
 
 MODEL = (
     ("Create", (
-        Tool("PartDesign_NewSketch"),
+        Tool("PartDesign_NewSketch"), Tool("Studio_Spline3D"),
         _,
         Tool("PartDesign_Pad"), Tool("PartDesign_Revolution"), Tool("PartDesign_AdditivePipe"),
         Tool("PartDesign_AdditiveLoft"), Tool("PartDesign_AdditiveHelix", "Helix"), Tool("PartDesign_Hole"),

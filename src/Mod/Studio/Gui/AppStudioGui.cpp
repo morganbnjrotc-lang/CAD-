@@ -151,6 +151,7 @@ int keyForName(const QString& name)
         {QStringLiteral("Return"), Qt::Key_Return},
         {QStringLiteral("Escape"), Qt::Key_Escape},
         {QStringLiteral("Backspace"), Qt::Key_Backspace},
+        {QStringLiteral("Delete"), Qt::Key_Delete},
     };
     return keys.value(name, 0);
 }
@@ -1103,6 +1104,16 @@ public:
             "of the active 3D view."
         );
         add_varargs_method(
+            "view_picking",
+            &Module::viewPicking,
+            "view_picking(on) -> bool\n\n"
+            "Turns picking (selecting, and its highlight under the cursor) off in the active 3D view, or back\n"
+            "on as it was in the view it was turned off in, as FreeCAD's sketcher does while it draws\n"
+            "(View3DInventorViewer::setSelectionEnabled): for a tool taking the view's clicks itself (the 3D\n"
+            "spline's, PLAN 4.5). FreeCAD's selection takes a click before the view's event callbacks hear it.\n"
+            "False without a 3D view, or on with nothing turned off."
+        );
+        add_varargs_method(
             "popup_menu",
             &Module::popupMenu,
             "popup_menu() -> list of str or None\n\n"
@@ -1120,7 +1131,7 @@ public:
             &Module::typeKeys,
             "type_keys(text)\n\n"
             "For tests: types `text` into the main window's focus widget; keys by name in braces: {Tab},\n"
-            "{Return}, {Escape}, {Backspace}. Raises RuntimeError if nothing has the focus."
+            "{Return}, {Escape}, {Backspace}, {Delete}. Raises RuntimeError if nothing has the focus."
         );
         add_varargs_method(
             "focus_field",
@@ -1238,6 +1249,8 @@ private:
     std::map<long, MouseReleaseWatch*> releaseWatches;
     FieldMenuGate* fieldMenu = nullptr;
     QPointer<Gui::TaskView::TaskView> followedTasks;  // follow_tasks
+    QPointer<Gui::View3DInventor> pickingOff;  // view_picking: the view it is off in, and how it was
+    bool pickingWasOn = true;
     SectionView sectionView;
     // set_look: each 3D view's look, dropped when the view closes
     std::map<Gui::View3DInventor*, std::unique_ptr<ViewLook>> looks;
@@ -1748,6 +1761,36 @@ private:
             throw Py::ValueError("action is 'move', 'press', 'release', 'click' or 'right_click'");
         }
         return Py::None();
+    }
+
+    Py::Object viewPicking(const Py::Tuple& args)
+    {
+        PyObject* onArg = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &onArg)) {
+            throw Py::Exception();
+        }
+        if (PyObject_IsTrue(onArg) != 0) {
+            if (!pickingOff) {
+                return Py::False();
+            }
+            pickingOff->getViewer()->setSelectionEnabled(pickingWasOn);
+            pickingOff = nullptr;
+            return Py::True();
+        }
+        Gui::MainWindow* main = Gui::getMainWindow();
+        auto* view = main ? qobject_cast<Gui::View3DInventor*>(main->activeWindow()) : nullptr;
+        if (!view) {
+            return Py::False();
+        }
+        if (pickingOff != view) {
+            if (pickingOff) {  // another view's, still off: back on first
+                pickingOff->getViewer()->setSelectionEnabled(pickingWasOn);
+            }
+            pickingWasOn = view->getViewer()->isSelectionEnabled();
+            pickingOff = view;
+        }
+        view->getViewer()->setSelectionEnabled(false);
+        return Py::True();
     }
 
     Py::Object popupMenu(const Py::Tuple& args)
