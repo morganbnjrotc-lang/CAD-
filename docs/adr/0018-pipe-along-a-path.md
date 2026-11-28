@@ -1,7 +1,7 @@
 # 0018 — Pipe along a path, like Fusion's
 
-- **Status:** proposed (2026-11-28: PLAN 4.6, built Fusion's way as the user has picked for each tool so far;
-  accepted once the user has tried it)
+- **Status:** accepted (2026-11-28: PLAN 4.6, built Fusion's way as the user has picked for each tool so far;
+  the user tried it the same day: "magnificent")
 - **Date:** 2026-11-28
 
 ## Context
