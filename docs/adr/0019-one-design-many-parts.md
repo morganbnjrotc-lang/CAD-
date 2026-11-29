@@ -1,7 +1,8 @@
 # 0019 — One design, many parts
 
-- **Status:** proposed (2026-11-28: PLAN 5.1, Fusion's way, as the user has picked for each tool so far;
-  accepted once the user has tried it)
+- **Status:** accepted (2026-11-28: PLAN 5.1, Fusion's way, as the user has picked for each tool so far;
+  the user tried it the same day on a wheel and its holder: "it seems to be working fine", and after §7
+  "its good")
 - **Date:** 2026-11-28
 
 ## Context
