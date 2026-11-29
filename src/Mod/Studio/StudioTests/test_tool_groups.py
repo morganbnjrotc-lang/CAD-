@@ -86,7 +86,7 @@ class Groups(_WithGroups):
                     self.assertEqual(len(keys), len(set(keys)), keys)
 
     def test_assemble(self):
-        self.assertEqual(self.labels(False, "Assemble"), ["New Part", "Ground"])
+        self.assertEqual(self.labels(False, "Assemble"), ["New Part", "Work on This Part", "Ground"])
         self.assertEqual(self.labels(False, "Create")[-1], "New Part", "in place of Part Design's New Body")
 
     def test_create(self):
@@ -223,3 +223,4 @@ class Pins(_WithGroups):
         self.assertEqual(set(KIND_WORDS), set(TOOLS))
         self.assertEqual(KIND_WORDS["face"], "for faces")
         self.assertEqual(KIND_WORDS["path"], "for 3D splines")
+        self.assertEqual(KIND_WORDS["part"], "for parts")

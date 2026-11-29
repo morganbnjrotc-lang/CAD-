@@ -62,6 +62,7 @@ from StudioTests.test_pipe import Kept as PipeKept  # noqa: F401
 from StudioTests.test_pipe import Mistakes as PipeMistakes  # noqa: F401
 from StudioTests.test_pipe import Sections as PipeSections  # noqa: F401
 from StudioTests.test_pipe import WithThePart as PipeWithThePart  # noqa: F401
+from StudioTests.test_assembly import ActivePart as AssemblyActivePart  # noqa: F401
 from StudioTests.test_assembly import Ground as AssemblyGround  # noqa: F401
 from StudioTests.test_assembly import Kept as AssemblyKept  # noqa: F401
 from StudioTests.test_assembly import NewPart as AssemblyNewPart  # noqa: F401

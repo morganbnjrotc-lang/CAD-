@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """One design, many parts in the app (PLAN 5.1, docs/adr/0019; studio.shell.assembly): New Part on the toolbar
 for nothing picked and in the Assemble group; in a design with one part it makes an assembly holding both, as
-one undo step, the new part the active body; Ground fixes or frees the picked part."""
+one undo step, the new part the active body; Ground fixes or frees the picked part. Work on This Part makes the
+picked part the active one, and a modeling tool started on another part's geometry switches to that part."""
 
 import unittest
 import uuid
@@ -73,6 +74,36 @@ class Parts(unittest.TestCase):
         settle(100)
         self.run_command("Studio_Ground")
         self.assertFalse(assembly.is_grounded(second))
+
+    def test_work_on_this_part(self):
+        self.run_command("Studio_NewPart")
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name)
+        settle(100)
+        self.run_command("Studio_ActivatePart")
+        self.assertEqual(self.active_body(), self.first)
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name)
+        settle(100)
+        self.assertFalse(FreeCADGui.Command.get("Studio_ActivatePart").isActive(), "it already is")
+
+    def test_a_tool_started_on_another_parts_face_switches_to_that_part(self):
+        from studio.shell import app
+
+        self.run_command("Studio_NewPart")
+        _, second = assembly.parts(self.doc)
+        self.assertEqual(self.active_body(), second)
+        service = app.command_service()
+        ran = []
+        backend = service._backend
+        backend.run = lambda *args: ran.append(args)
+        self.addCleanup(delattr, backend, "run")
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name, "Face6")
+        settle(100)
+        service.run("Std_ViewFitSelection")
+        self.assertEqual(self.active_body(), second, "not for a view tool")
+        service.run("PartDesign_NewSketch")
+        self.assertEqual(ran[-1], ("PartDesign_NewSketch",))
+        self.assertEqual(self.active_body(), self.first, "the picked face's part")
 
     def test_ground_waits_for_a_part_of_an_assembly(self):
         self.assertFalse(FreeCADGui.Command.get("Studio_Ground").isActive(), "nothing picked")

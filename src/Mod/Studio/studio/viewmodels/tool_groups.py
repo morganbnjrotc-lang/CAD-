@@ -28,6 +28,7 @@ KIND_WORDS = {
     "feature": "for features",
     "hole": "for holes",
     "path": "for 3D splines",
+    "part": "for parts",
     "task": "while a panel is open",
     "editing": "while sketching",
 }
@@ -102,7 +103,7 @@ MODEL = (
     )),
     # Fusion's Assemble group (PLAN 5.1): more of Phase 5's tools join it as they come.
     ("Assemble", (
-        Tool("Studio_NewPart"), Tool("Studio_Ground"),
+        Tool("Studio_NewPart"), Tool("Studio_ActivatePart"), Tool("Studio_Ground"),
     )),
     ("Construct", (
         Tool("PartDesign_Plane", "Plane"), Tool("PartDesign_Line", "Axis"), Tool("PartDesign_Point", "Point"),

@@ -16,6 +16,15 @@ import FreeCAD
 ASSEMBLY = "Assembly::AssemblyObject"
 JOINTS = "Assembly::JointGroup"
 BODY = "PartDesign::Body"
+# Studio's tools that model in a part, besides Part Design's (whose New Body makes a part instead).
+MODELING = frozenset({"Sketcher_NewSketch", "Studio_Thread", "Studio_Emboss", "Studio_Pipe", "Studio_HoleChamfer",
+                      "Studio_Spline3D"})
+
+
+def wants_active_part(command):
+    """Whether `command` models in the active part: started on another part's geometry, that part becomes the
+    active one first, as in Fusion (PLAN 5.1)."""
+    return (command.startswith("PartDesign_") and command != "PartDesign_Body") or command in MODELING
 
 
 def _is_part(obj):

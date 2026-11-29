@@ -34,6 +34,13 @@ module when one is made; its joints and grounding (`JointObject`) work without t
    tools as they come. New Part replaces Part Design's New Body there and on the toolbar for nothing picked.
 6. Nothing changes on opening a file: a design with several bodies and no assembly stays so until a part is
    added.
+7. **The part one works in** (added 2026-11-28, after the user asked how to go back to the first part): new
+   sketches and features go into the active part (FreeCAD's active body, highlighted in the model tree; a
+   double-click on a part's name there makes it so, FreeCAD's way). **Work on This Part** (the toolbar for a
+   part picked in the tree, a new "part" kind, and Assemble) does it with a button; and a modeling tool
+   started on another part's geometry (a face of it picked, then New Sketch, Extrude, Emboss…) makes that part
+   the active one first, as in Fusion. Studio's command service runs a hook just before every tool; view,
+   measure and assembly tools leave the active part alone.
 
 ## Consequences
 

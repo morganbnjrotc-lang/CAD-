@@ -1545,6 +1545,14 @@
    "icon": "src/Gui/Icons/freecad.svg"
   },
   {
+   "name": "Studio_ActivatePart",
+   "workbench": null,
+   "menu_text": "Work on This Part",
+   "tooltip": "New sketches and features go into the picked part from now on (its name is highlighted in the model tree). Starting a tool on a part's face does it too",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/part-active.svg"
+  },
+  {
    "name": "Studio_Cancel",
    "workbench": null,
    "menu_text": "Cancel",

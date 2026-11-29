@@ -101,6 +101,21 @@ class Service(unittest.TestCase):
         self.service.run("PartDesign_Pad")
         self.assertEqual([c for c in self.backend.calls if c[0] == "load"], [("load", "PartDesignWorkbench")])
 
+    def test_hooks_run_just_before_the_command(self):
+        seen = []
+        self.service.before_run.append(lambda name: seen.append((name, list(self.backend.calls))))
+        self.service.run("PartDesign_Pad")
+        self.assertEqual(seen, [("PartDesign_Pad", [("load", "PartDesignWorkbench")])])
+        self.assertEqual(self.backend.calls[-1], ("run", "PartDesign_Pad"))
+
+    def test_a_failing_hook_doesnt_stop_the_command(self):
+        def broken(name):
+            raise RuntimeError("broken")
+
+        self.service.before_run.append(broken)
+        self.service.run("Std_Undo")
+        self.assertEqual(self.backend.calls, [("run", "Std_Undo")])
+
     def test_unknown_command_is_refused_before_touching_freecad(self):
         with self.assertRaises(KeyError):
             self.service.run("PartDesign_Teleport")

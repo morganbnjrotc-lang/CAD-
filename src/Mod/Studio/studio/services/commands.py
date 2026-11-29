@@ -70,6 +70,9 @@ class CommandService:
         self.catalog = catalog
         self._backend = backend
         self._loaded = set()
+        # Called with a command's name just before it runs (the active part following the pick, PLAN 5.1);
+        # one that fails is reported and the command runs anyway.
+        self.before_run = []
 
     def is_loaded(self, workbench: str) -> bool:
         return workbench in self._loaded
@@ -87,6 +90,13 @@ class CommandService:
         info = self.catalog.get(name)
         if info.workbench is not None:
             self.ensure_loaded(info.workbench)
+        for hook in list(self.before_run):
+            try:
+                hook(name)
+            except Exception as e:  # noqa: BLE001 (a hook never stops the command)
+                import FreeCAD
+
+                FreeCAD.Console.PrintError(f"Studio: before running {name}: {e}\n")
         if index >= 0:
             self._backend.run(name, index)
         else:

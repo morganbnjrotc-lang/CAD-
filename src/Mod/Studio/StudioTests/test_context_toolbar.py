@@ -50,6 +50,11 @@ class Kinds(unittest.TestCase):
         self.assertEqual(self.kind((SKETCH,), (SKETCH,)), "sketch")
         self.assertEqual(self.kind((SKETCH, ("Edge1",))), "sketch")  # clicked the sketch in 3D
 
+    def test_parts_picked_in_the_tree(self):
+        self.assertEqual(self.kind((BODY,)), "part")
+        self.assertEqual(self.kind((BODY,), (BODY,)), "part")
+        self.assertEqual(self.kind((BODY,), (PAD,)), "nothing")
+
     def test_3d_splines_are_paths(self):
         self.assertEqual(self.kind(("Part::Part2DObjectPython",)), "path")
         self.assertEqual(self.kind(("Part::Part2DObjectPython", ("Edge1",))), "path")  # clicked it in 3D
@@ -67,7 +72,6 @@ class Kinds(unittest.TestCase):
         self.assertEqual(self.kind(("PartDesign::Pocket",), (PAD,)), "feature")
 
     def test_anything_else_offers_the_starting_tools(self):
-        self.assertEqual(self.kind((BODY,)), "nothing")
         self.assertEqual(self.kind((SKETCH,), (PAD,)), "nothing")
         self.assertEqual(self.kind(("App::Part",)), "nothing")
 
@@ -115,6 +119,7 @@ class Buttons(unittest.TestCase):
         self.assertEqual(self.labels("task"), ["Finish", "Cancel"])
         self.assertEqual(self.labels("hole"), ["Chamfer Hole", "Pattern", "Fit Selection"])
         self.assertEqual(self.labels("path"), ["Pipe", "Fit Selection"])
+        self.assertEqual(self.labels("part"), ["Work on This Part", "New Sketch", "Ground", "Fit Selection"])
         self.assertEqual(self.labels("editing"),
                          ["Line", "Rectangle", "Circle", "Arc", "Polygon", "Slot", "Spline", "Ellipse", "Point",
                           "Text", "Pattern", "Construction", "Dimension", "Fully Constrain", "Close Sketch"])

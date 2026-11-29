@@ -26,10 +26,10 @@ class StudioWorkbench(FreeCADGui.Workbench):
                 self.removeMenu(name)
 
     def Activated(self):
-        from studio.shell import (appearance, display, emboss, environment, export_threads, extrude_direction,
-                                  extrude_regions, feature_panels, field_defaults, home, new_features, pipe,
-                                  shaft_threads, shortcuts, sketching, spline3d, tasks_panel, thread_fit, tool_groups,
-                                  units, warmup, window)
+        from studio.shell import (appearance, assembly, display, emboss, environment, export_threads,
+                                  extrude_direction, extrude_regions, feature_panels, field_defaults, home,
+                                  new_features, pipe, shaft_threads, shortcuts, sketching, spline3d, tasks_panel,
+                                  thread_fit, tool_groups, units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -66,6 +66,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         # 3D splines and pipes: theirs too (PLAN 4.5, 4.6).
         spline3d.install_once()
         pipe.install_once()
+        # A modeling tool started on another part's geometry works in that part (PLAN 5.1).
+        assembly.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).
@@ -445,7 +447,35 @@ class _Ground:
         assembly.toggle_ground()
 
 
+class _ActivatePart:
+    """The picked part becomes the one new sketches and features go into (PLAN 5.1)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Work on This Part",
+            "ToolTip": "New sketches and features go into the picked part from now on (its name is highlighted in "
+                       "the model tree). Starting a tool on a part's face does it too",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "part-active.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_activate()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.activate_picked()
+
+
 FreeCADGui.addCommand("Studio_NewPart", _NewPart())
+FreeCADGui.addCommand("Studio_ActivatePart", _ActivatePart())
 FreeCADGui.addCommand("Studio_Ground", _Ground())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))
 FreeCADGui.addCommand("Studio_Cancel", _PanelButton(accept=False))
