@@ -5,7 +5,7 @@ A fast, fully local, lightweight CAD/CAM application built on top of [FreeCAD](h
 > **Status:** Phases 1 (foundation) and 2 (the clean, unified shell) are done: one environment with a
 > toolbar that follows the selection, keyboard shortcuts by context, a command palette, a Home page
 > with recent files and its own look (light and dark following Windows, line icons), checked against
-> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Next: Phase 5 (parts and assemblies in one environment). See [docs/PLAN.md](docs/PLAN.md).
+> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Now: Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect). See [docs/PLAN.md](docs/PLAN.md).
 > Nothing below is implemented yet unless marked ✅.
 
 ## Principles
@@ -51,6 +51,11 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 | No part-vs-assembly distinction | Partial — Std Part / App::Link exist but the UX separates them | One document type; a body becomes an assembly when you add parts |
 | Import as clone or link; "file out of sync — reimport?" keeping local adjustments | Partial — App::Link to external files | Explicit clone/link prompt + change detection with reimport |
 | Exploded views + animation | Partial — Assembly exploded views; animation is addon-only | Built-in |
+| **Building blocks:** parts that know how they connect (pin into hole, tongue into groove, screw into its hole) snap together, the right joint made for you | Missing — every joint is set by hand | New: building block points on parts, found from features or placed by hand; snapping |
+| Interactions: gears by their teeth, cams and followers, a part pushing another (hammer and pin) | Partial — gear and belt joints; no cams or contact | Cams, followers and contact on top of the joints |
+| Library of off-the-shelf parts and sub-assemblies (yours too), snapped to building block points, features or sketch points | Missing in core — Fasteners is an external addon | Built in, from the standards' tables, no download |
+| Screws and pins that cut their own holes, heads flush unless told otherwise | Missing | New, like the Hole feature |
+| Construction (reference-only) solids: never combined, left out of drawings and exports | Missing | New |
 
 ### CAM
 

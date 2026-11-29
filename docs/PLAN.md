@@ -290,16 +290,53 @@ and only the font's name is kept in the file.
 | 4.5 | **3D sketch splines:** points placed in 3D, dragged, the curve extended by adding points. Built ✅ 2026-11-28 ([ADR 0017](adr/0017-3d-sketch-splines.md)), tried by the user 2026-11-28 ("thumbs up") ✅: Create > **3D Spline**, Studio's own `Part::Part2DObjectPython` in the body (as Draft's wires are), so Part Design's pipe can follow it and the body's tip stays; the curve is OCC's interpolation through every point in order, cubic and C2 (no kinks, no jumps in how sharply it bends), a closed one a smooth loop. Clicks place points on the model under the cursor or in space on the plane through the last point facing you, at the end or the start; a click on the curve puts a point between its neighbours; a dot dragged moves its point (onto the model, or across the view at its depth); the picked point's X, Y, Z typed in the document's units; Delete or Remove takes it out; mistakes named (too few points, two neighbours at one place) and refused. The view's picking is off while the panel is open, as in FreeCAD's sketcher (`StudioGui.view_picking`), and Delete is the panel's (Studio's key filter). The rules live in `studio/interaction/spline_points.py`, tested with synthetic events on a fake view, perspective too. 16 headless tests of the curve (through the points, smooth, in the body's coordinates, a loop, every edit, the mistakes, saved and reopened, a Part Design pipe following it), 17 of the clicks and drags, 10 in the app through FreeCAD's 3D view with real mouse events (on the model and in space, Finish one undo step, Cancel, a dot dragged in space and onto the model, a click on the curve, Delete, typed coordinates, picking off and back, reopened). | Node edits keep a smooth curve through the points |
 | 4.6 | **Pipe along a path** (wires, cables, tubing): a round or hollow section swept along a 3D spline or edges, following it when it changes. Built ✅ 2026-11-28 ([ADR 0018](adr/0018-pipe-along-a-path.md)), tried by the user 2026-11-28 ("magnificent") ✅: Fusion's Pipe, Studio's own Part Design feature (**Pipe** adds, **Pipe Cut** cuts a channel, swapped in place), along a 3D Spline, a sketch (its edges joined) or a feature's edges in the same body; section Circle (diameter), Square or Triangle (side), square to the path and centered on it; Hollow with a wall; OCC's sweep (corrected Frenet, round corners). Mistakes named: edges that don't join up, a path in another body, no size, a wall as thick as the pipe, a pipe thicker than its path's tightest bend (with that radius). A cable may stand apart from the part (`AllowCompound`). In the app: Create > Pipe and the toolbar for a picked 3D spline (a new "path" kind); the panel shows it at once, 1/4 in round (wall 1/32 in) in inches, 6 mm (1 mm) in millimeters; OK one undo step, hiding the spline (shown again while the spline is edited); double-click edits it. Measured: along lines and arcs the volume is exact; along 3D splines the surface is within 3.4e-6 mm of the radius, while OCC's volume figure can be off by 5e-4 (its integration), so spline tubes are tested by their side's area and distance from the path. 20 headless tests (sections, hollow, a line and an arc, a spline, a node edit updating it, a closed loop, joined to the part, apart from it, a cut, add and cut swapped, a feature's edge, the mistakes, saved and reopened) and 9 in the app. | A node edit updates the pipe with a valid solid |
 
-### Phase 5 — Parts & assemblies in one environment
+### Phase 5 — Parts & assemblies in one environment *(current, started 2026-11-28)*
+
+**Goal:** put parts together and move them the way Fusion does, without an assembly mode; and, the user's
+idea (2026-11-28), **building blocks**: parts that know how they connect snap together.
 
 - No part-vs-assembly split: adding a part to a body makes it an assembly.
 - Joints (incl. ball/spherical) usable in place; drag to move with the solver live.
 - Import as **clone or link**; detect when a linked file changed ("out of sync — reimport?") while
   keeping local adjustments.
 - Exploded views.
+- **Building blocks** (the user's idea, 2026-11-28, in their words: "known connections should be able to
+  intuitively snap together instead of fiddling around with a 1000 different constraints"). Many things
+  have known connections: pins into holes, tongues into grooves, screws tightening down. Others aren't
+  connections but known interactions: a hammer and a pin, gears and their teeth, a cam and what it presses
+  against. A part carries building block points that say how it connects; a library holds off-the-shelf
+  parts and sub-assemblies, and new ones join it by defining their building block points. Parts from it go
+  into assemblies or into a part, snapping to building block points, to a part's features or to points of a
+  sketch. Screws and pins can make their own holes, as the Hole feature does, the head flush unless asked
+  otherwise. And a solid can be a **construction solid**, there for reference only: never combined with
+  real solids, and left out of drawings. The user asked for these at the end of Phase 5, in the best order.
+
+What FreeCAD has: the Assembly workbench (joints including ball, screw, gears and belts; its solver; dragging
+in its own edit mode; exploded views; a parts list; motion simulation), in a workbench of its own, with parts
+and assemblies as different containers; links to other files, with no "out of date" prompt. Studio builds on
+it. Nothing like building block points, a fastener library or construction solids.
+
+**Test project:** the user picks one later (2026-11-28: "decide later"). Proposed: the sunflower assembled,
+the flower head screwed onto the stem (the threads are there), a drag turning it down the thread.
+
+| # | Task | Done when |
+|---|---|---|
+| 5.1 | **One design, many parts:** a second part (new or inserted) makes the design an assembly, quietly; the model tree shows parts and their joints; the assembly tools in the top bar's groups, no workbench to switch to; **Ground** fixes a part. | A new part in a design with one makes an assembly holding both, one undo step |
+| 5.2 | **Insert a part from another file**, asked: **Link** (tied to the file, updating with it) or **Copy** (on its own). | A linked part follows its file; a copy doesn't |
+| 5.3 | **"Out of date — update?"**: a linked file changed on disk shows a badge on its part; updating keeps where it was placed, its joints and its color. | A change is detected; updating keeps the placement, joints and color |
+| 5.4 | **Joints like Fusion's:** a spot on each part (a face, an edge, a hole's center), the type (rigid, revolute, slider, cylindrical, ball, screw…), a short preview of the motion, limits. | Each joint type moves as it should (the solver's results per type) |
+| 5.5 | **Drag to move, the solver live:** a part grabbed in the view moves only as its joints allow. | A dragged part keeps its joints |
+| 5.6 | **Exploded views:** one click spreads the parts, a slider sets how far, its steps adjustable, saved with the file (played as an animation in Phase 9). | Auto-explode moves parts apart along their joints and back together at zero |
+| 5.7 | **Construction solids:** a solid marked for reference only (a motor's envelope, a stand-in for a bought part): shown see-through, never combined with real solids, left out of drawings, exports, mass and the parts list. First of the building blocks: they help while placing the rest. | A construction solid is never fused or cut, and is left out of exports, drawings and mass |
+| 5.8 | **Building block points:** a part's points that say how it connects (a pin, a hole, a screw, a threaded hole, a tongue, a groove, gear teeth, a cam's face), with their size and axis; found on their own from features (a hole, a round boss, a slot) and placed by hand on a feature or a sketch point. | Holes, pins and slots get points of their own; a placed point keeps its place when the part changes |
+| 5.9 | **Snap together:** a part brought near another snaps where its building block points fit (a pin into a hole of its size, a tongue into its groove, a screw into its hole), making the right joint itself (a pin turns in its hole, a tongue slides in its groove, a screw fastens, its head flush). | A pin dropped near a hole of its size snaps in with the right joint; a screw is fastened, head flush |
+| 5.10 | **Interactions:** gears turning by their tooth ratio, a cam pushing its follower, a part pushed by another (a hammer and a pin), never passing through it. | Gears turn by their ratio; a follower stays against its cam; a pushed part never passes through |
+| 5.11 | **The library:** off-the-shelf parts and sub-assemblies (screws, nuts, washers, pins, bearings, gears; Studio's own, made from the standards' tables, nothing downloaded) and the user's own parts and sub-assemblies saved with their building block points; added to an assembly or a part, snapping to building block points, a part's features or a sketch's points (one per point). | A library part snaps to a building block point, a feature or each point of a sketch |
+| 5.12 | **Screws and pins make their own holes**, if wanted, as the Hole feature does: a clearance, threaded or blind hole, counterbored or countersunk so the head is flush unless set otherwise, following the screw when it changes. | A screw dropped on a face cuts its hole, head flush, and the hole follows the screw |
 
 *Tests first:* link change detection; reimport keeps placement overrides; joint solver
-results for each joint type.
+results for each joint type; snapping picks the fitting building block points; a construction solid takes
+no part in booleans or exports.
 
 ### Phase 6 — Sheet metal (built in)
 
