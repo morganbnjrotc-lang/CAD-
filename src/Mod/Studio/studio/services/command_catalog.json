@@ -1593,12 +1593,28 @@
    "icon": "src/Mod/Studio/Resources/icons/line/fully-constrain.svg"
   },
   {
+   "name": "Studio_Ground",
+   "workbench": null,
+   "menu_text": "Ground",
+   "tooltip": "Holds the picked part still, so the others move against it; again to free it",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/ground.svg"
+  },
+  {
    "name": "Studio_HoleChamfer",
    "workbench": null,
    "menu_text": "Chamfer Hole",
    "tooltip": "Bevels the openings of the selected hole, sized for the hole; adjust it in the panel",
    "shortcut": "",
    "icon": "src/Mod/Studio/Resources/icons/line/hole-chamfer.svg"
+  },
+  {
+   "name": "Studio_NewPart",
+   "workbench": null,
+   "menu_text": "New Part",
+   "tooltip": "A new part in the design, to model in. With a second part the design becomes an assembly: its parts can then be joined and moved; the first one is held still (Ground)",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/new-part.svg"
   },
   {
    "name": "Studio_Pipe",

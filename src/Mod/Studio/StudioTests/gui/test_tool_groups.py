@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Fusion's tool groups on the top bar and pinned tools, in the app (PLAN 3.17; studio.shell.tool_groups).
 
-The top bar reads ☰ · Panel · Create Modify Construct Inspect Insert · Display … Search tools; while a sketch is
+The top bar reads ☰ · Panel · Create Modify Assemble Construct Inspect Insert · Display … Search tools; while a sketch is
 edited the groups are Create Modify Constrain Inspect. Picking a tool runs it through the command service;
 right-clicking it pins it to the toolbar for the kind of selection there is; right-clicking the pinned
 button unpins it. Kinds that need other modules (sketches) are shown through `show_tools_for`, and commands
@@ -107,7 +107,7 @@ class ToolGroupsBar(unittest.TestCase):
 
     # -- the groups --------------------------------------------------------------------------------
     def test_the_top_bar_reads_like_fusions(self):
-        self.assertEqual(self.top_bar(), ["☰", "Panel", "|", "Create", "Modify", "Construct", "Inspect", "Insert",
+        self.assertEqual(self.top_bar(), ["☰", "Panel", "|", "Create", "Modify", "Assemble", "Construct", "Inspect", "Insert",
                                           "|", "Display", "Search tools"])
 
     def test_while_sketching_the_sketchs_groups(self):
@@ -115,7 +115,7 @@ class ToolGroupsBar(unittest.TestCase):
         self.assertEqual(self.bar.labels(), ["Create", "Modify", "Constrain", "Inspect"])
         self.assertEqual(self.filled("Create").actions()[0].text(), "Line")  # a side menu of its ways
         self.window.show_tools_for([], None)
-        self.assertEqual(self.bar.labels(), ["Create", "Modify", "Construct", "Inspect", "Insert"])
+        self.assertEqual(self.bar.labels(), ["Create", "Modify", "Assemble", "Construct", "Inspect", "Insert"])
 
     def test_a_group_lists_its_tools_with_icons_and_keys(self):
         seen = []

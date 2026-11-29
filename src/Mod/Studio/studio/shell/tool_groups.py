@@ -2,7 +2,7 @@
 """Fusion's tool groups on the top bar, and pinning a tool to the toolbar (PLAN 3.17, docs/adr/0013;
 studio.viewmodels.tool_groups lists them).
 
-The top bar reads ☰ · Panel · Create Modify Construct Inspect Insert · Display … Search; while a sketch is
+The top bar reads ☰ · Panel · Create Modify Assemble Construct Inspect Insert · Display … Search; while a sketch is
 being edited the groups are Create Modify Constrain Inspect. Each group is a menu of every tool in it, with
 icons, plain names and keys; a tool drawing more than one way, and Part Design's primitives, open a side
 menu. A tool that can't run now is grayed, as on the toolbar.
@@ -19,7 +19,7 @@ from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 from studio.viewmodels.tool_groups import KIND_WORDS, SubMenu
 
 Qt = QtCore.Qt
-MOST_GROUPS = 5  # Create, Modify, Construct, Inspect, Insert; four while sketching
+MOST_GROUPS = 6  # Create, Modify, Assemble, Construct, Inspect, Insert; four while sketching
 
 
 class GroupBar:

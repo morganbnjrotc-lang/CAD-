@@ -59,7 +59,7 @@ class Groups(_WithGroups):
     # -- the groups ---------------------------------------------------------------------------------
     def test_fusions_group_words(self):
         self.assertEqual([g.label for g in self.groups.groups(False)],
-                         ["Create", "Modify", "Construct", "Inspect", "Insert"])
+                         ["Create", "Modify", "Assemble", "Construct", "Inspect", "Insert"])
         self.assertEqual([g.label for g in self.groups.groups(True)], ["Create", "Modify", "Constrain", "Inspect"])
 
     def test_every_tool_is_a_catalog_command(self):
@@ -84,6 +84,10 @@ class Groups(_WithGroups):
                 keys += [i.key for s in group.items if isinstance(s, SubMenu) for i in s.items]
                 with self.subTest(sketching=sketching, group=group.label):
                     self.assertEqual(len(keys), len(set(keys)), keys)
+
+    def test_assemble(self):
+        self.assertEqual(self.labels(False, "Assemble"), ["New Part", "Ground"])
+        self.assertEqual(self.labels(False, "Create")[-1], "New Part", "in place of Part Design's New Body")
 
     def test_create(self):
         self.assertEqual(self.labels(False, "Create")[:8],

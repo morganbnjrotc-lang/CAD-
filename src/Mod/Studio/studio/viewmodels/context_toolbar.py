@@ -23,7 +23,7 @@ PATH = "Part::Part2DObjectPython"  # a 3D Spline (PLAN 4.5), as Draft's wires ar
 
 # Kind of selection -> (command, label if the toolbar names it differently from display_title).
 TOOLS = {
-    "nothing": [("PartDesign_NewSketch", None), ("PartDesign_Body", None), ("PartDesign_LinearPattern", "Pattern"),
+    "nothing": [("PartDesign_NewSketch", None), ("Studio_NewPart", None), ("PartDesign_LinearPattern", "Pattern"),
                 ("Std_Import", None), ("Std_Measure", None), ("Studio_Section", None),
                 ("Studio_CommandPalette", "Search")],
     "sketch": [("PartDesign_Pad", None), ("PartDesign_Pocket", None), ("PartDesign_Revolution", None),

@@ -390,6 +390,63 @@ class _Pipe:
 
 
 FreeCADGui.addCommand("Studio_Pipe", _Pipe())
+
+
+class _NewPart:
+    """A new part in the design; the second makes it an assembly, quietly (PLAN 5.1, docs/adr/0019)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "New Part",
+            "ToolTip": "A new part in the design, to model in. With a second part the design becomes an assembly: "
+                       "its parts can then be joined and moved; the first one is held still (Ground)",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "new-part.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_add_part()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.new_part()
+
+
+class _Ground:
+    """Holds the picked parts still in their assembly, or frees them (PLAN 5.1)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Ground",
+            "ToolTip": "Holds the picked part still, so the others move against it; again to free it",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "ground.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_ground()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.toggle_ground()
+
+
+FreeCADGui.addCommand("Studio_NewPart", _NewPart())
+FreeCADGui.addCommand("Studio_Ground", _Ground())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))
 FreeCADGui.addCommand("Studio_Cancel", _PanelButton(accept=False))
 

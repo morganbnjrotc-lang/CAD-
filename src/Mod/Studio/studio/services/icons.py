@@ -212,6 +212,7 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "emboss": "emboss",  # Emboss on a round face (PLAN 4.3)
                "spline-3d": "spline-3d",  # a 3D spline (PLAN 4.5)
                "pipe": "pipe",  # a pipe along a path (PLAN 4.6)
+               "new-part": "new-part", "ground": "ground",  # one design, many parts (PLAN 5.1)
                # ways to draw FreeCAD has no command for (studio.viewmodels.context_toolbar.WAYS)
                "rectangle-3-point": "rectangle-3-point", "rectangle-3-point-center": "rectangle-3-point-center",
                "line-center": "line-center", "circle-2-point": "circle-2-point",

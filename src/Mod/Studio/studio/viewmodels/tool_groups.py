@@ -2,8 +2,8 @@
 """Every tool in Fusion's groups on the top bar, and tools pinned to the toolbar (PLAN 3.17, docs/adr/0013).
 
 The toolbar follows the selection (context_toolbar) and shows a few tools; the rest had to be searched for.
-The top bar now has Fusion's group words as menus holding every tool: Create, Modify, Construct, Inspect,
-Insert, and while sketching Create, Modify, Constrain, Inspect. A tool drawing more than one way lists its
+The top bar now has Fusion's group words as menus holding every tool: Create, Modify, Assemble (PLAN 5.1),
+Construct, Inspect, Insert, and while sketching Create, Modify, Constrain, Inspect. A tool drawing more than one way lists its
 ways in a side menu, as Part Design's primitives (one FreeCAD command for all, told which by an item number).
 A tool from a group can be pinned to the toolbar for one kind of selection (faces, sketches…): it shows
 after that kind's tools, remembered in the settings by the item's `key`. No Qt here.
@@ -83,7 +83,7 @@ MODEL = (
                          Tool("PartDesign_MultiTransform"))),
         Side("Gear", (Tool("PartDesign_InvoluteGear"), Tool("PartDesign_Sprocket"))),
         _,
-        Tool("PartDesign_Body"),
+        Tool("Studio_NewPart"),
     )),
     ("Modify", (
         Tool("PartDesign_Fillet"), Tool("PartDesign_Chamfer"), Tool("PartDesign_Thickness"), Tool("PartDesign_Draft"),
@@ -99,6 +99,10 @@ MODEL = (
         Tool("PartDesign_MoveFeatureInTree", "Move Later in the Tree"),
         _,
         Tool("Std_Delete", "Delete"),
+    )),
+    # Fusion's Assemble group (PLAN 5.1): more of Phase 5's tools join it as they come.
+    ("Assemble", (
+        Tool("Studio_NewPart"), Tool("Studio_Ground"),
     )),
     ("Construct", (
         Tool("PartDesign_Plane", "Plane"), Tool("PartDesign_Line", "Axis"), Tool("PartDesign_Point", "Point"),
