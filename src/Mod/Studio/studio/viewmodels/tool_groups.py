@@ -103,7 +103,7 @@ MODEL = (
     )),
     # Fusion's Assemble group (PLAN 5.1): more of Phase 5's tools join it as they come.
     ("Assemble", (
-        Tool("Studio_NewPart"), Tool("Studio_ActivatePart"), Tool("Studio_Ground"),
+        Tool("Studio_NewPart"), Tool("Studio_InsertPart"), Tool("Studio_ActivatePart"), Tool("Studio_Ground"),
     )),
     ("Construct", (
         Tool("PartDesign_Plane", "Plane"), Tool("PartDesign_Line", "Axis"), Tool("PartDesign_Point", "Point"),
@@ -116,7 +116,7 @@ MODEL = (
         Tool("Part_CheckGeometry"),
     )),
     ("Insert", (
-        Tool("Std_Import", "Import"), Tool("Std_Export", "Export"),
+        Tool("Std_Import", "Import"), Tool("Studio_InsertPart"), Tool("Std_Export", "Export"),
         _,
         Tool("Spreadsheet_CreateSheet", "Spreadsheet"),
     )),

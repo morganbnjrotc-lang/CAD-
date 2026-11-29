@@ -66,6 +66,11 @@ from StudioTests.test_assembly import ActivePart as AssemblyActivePart  # noqa: 
 from StudioTests.test_assembly import Ground as AssemblyGround  # noqa: F401
 from StudioTests.test_assembly import Kept as AssemblyKept  # noqa: F401
 from StudioTests.test_assembly import NewPart as AssemblyNewPart  # noqa: F401
+from StudioTests.test_insert import Copy as InsertCopy  # noqa: F401
+from StudioTests.test_insert import Link as InsertLink  # noqa: F401
+from StudioTests.test_insert import Mistakes as InsertMistakes  # noqa: F401
+from StudioTests.test_insert import Placing as InsertPlacing  # noqa: F401
+from StudioTests.test_insert import Step as InsertStep  # noqa: F401
 from StudioTests.test_settings import (  # noqa: F401
     Choices,
     DefaultsAndOverrides,

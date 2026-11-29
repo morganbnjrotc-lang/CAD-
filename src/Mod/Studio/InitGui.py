@@ -474,7 +474,35 @@ class _ActivatePart:
         assembly.activate_picked()
 
 
+class _InsertPart:
+    """A part from another file, linked or copied (PLAN 5.2, docs/adr/0020)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Insert Part",
+            "ToolTip": "A part from another design (linked, so it follows the file, or copied, to be yours) or a "
+                       "STEP file, next to this design's parts",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "insert-part.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_insert()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.start_insert()
+
+
 FreeCADGui.addCommand("Studio_NewPart", _NewPart())
+FreeCADGui.addCommand("Studio_InsertPart", _InsertPart())
 FreeCADGui.addCommand("Studio_ActivatePart", _ActivatePart())
 FreeCADGui.addCommand("Studio_Ground", _Ground())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))

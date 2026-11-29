@@ -86,7 +86,8 @@ class Groups(_WithGroups):
                     self.assertEqual(len(keys), len(set(keys)), keys)
 
     def test_assemble(self):
-        self.assertEqual(self.labels(False, "Assemble"), ["New Part", "Work on This Part", "Ground"])
+        self.assertEqual(self.labels(False, "Assemble"), ["New Part", "Insert Part", "Work on This Part", "Ground"])
+        self.assertEqual(self.labels(False, "Insert")[:3], ["Import", "Insert Part", "Export"])
         self.assertEqual(self.labels(False, "Create")[-1], "New Part", "in place of Part Design's New Body")
 
     def test_create(self):

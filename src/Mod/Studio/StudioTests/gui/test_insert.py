@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Insert Part in the app (PLAN 5.2, docs/adr/0020; studio.shell.assembly): a part from another file comes in as
+one undo step; a refused insert says why and changes nothing; the question offers Link, Copy and Cancel."""
+
+import os
+import shutil
+import tempfile
+import unittest
+import uuid
+
+import FreeCAD
+import FreeCADGui
+from PySide import QtWidgets  # FreeCAD's PySide shim
+
+from StudioTests.gui.sketch_input import settle
+from studio.services import assembly
+from studio.shell import assembly as assembly_shell
+
+
+class InsertPart(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        source = FreeCAD.newDocument("Bracket")
+        body = source.addObject("PartDesign::Body", "Body")
+        body.newObject("PartDesign::AdditiveBox", "Box")
+        source.recompute()
+        self.source = os.path.join(self.folder, "Bracket.FCStd")
+        source.saveAs(self.source)
+        FreeCAD.closeDocument(source.Name)
+        self.doc = FreeCAD.newDocument("Insert" + uuid.uuid4().hex[:8])
+        self.addCleanup(self.close)
+        self.first = self.doc.addObject("PartDesign::Body", "Body")
+        self.first.newObject("PartDesign::AdditiveCylinder", "Cylinder")
+        self.doc.recompute()
+        settle(100)
+
+    def close(self):
+        for name in list(FreeCAD.listDocuments()):
+            if name.startswith(("Insert", "Bracket")):
+                FreeCAD.closeDocument(name)
+        settle(50)
+
+    def test_it_is_in_assemble_and_active_with_a_design(self):
+        self.assertTrue(FreeCADGui.Command.get("Studio_InsertPart").isActive())
+
+    def test_a_copy_comes_in_as_one_undo_step(self):
+        parts, problem = assembly_shell.insert_file(self.source, link=False)
+        self.assertEqual(problem, "")
+        self.assertEqual([p.Label for p in parts], ["Bracket"])
+        self.assertEqual(len(assembly.parts(self.doc)), 2)
+        self.assertEqual(self.doc.UndoNames[:1], ["Insert Part"])
+        self.doc.undo()
+        self.doc.recompute()
+        self.assertEqual(assembly.parts(self.doc), [self.first])
+
+    def test_a_link_comes_in_once_the_design_is_saved(self):
+        self.doc.saveAs(os.path.join(self.folder, "Design.FCStd"))
+        (part,), problem = assembly_shell.insert_file(self.source, link=True)
+        self.assertEqual(problem, "")
+        self.assertEqual(part.TypeId, "App::Link")
+        self.assertTrue(part.isValid())
+
+    def test_a_refused_insert_says_why_and_changes_nothing(self):
+        parts, problem = assembly_shell.insert_file(self.source, link=True)  # the design isn't saved
+        self.assertEqual(parts, [])
+        self.assertIn("save this design", problem)
+        self.assertEqual(assembly.parts(self.doc), [self.first])
+        self.assertNotIn("Insert Part", self.doc.UndoNames)
+
+    def test_the_question_offers_link_copy_and_cancel(self):
+        box, link, copy = assembly_shell.link_or_copy_question("Bracket")
+        self.addCleanup(box.deleteLater)
+        self.assertIn("Bracket", box.text())
+        self.assertEqual([b.text() for b in box.buttons() if b.text() in ("Link", "Copy")], ["Link", "Copy"])
+        self.assertIsNotNone(box.button(QtWidgets.QMessageBox.Cancel))
+        self.assertEqual(box.defaultButton(), link)
+
+
+if __name__ == "__main__":
+    unittest.main()

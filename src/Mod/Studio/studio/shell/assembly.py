@@ -10,7 +10,13 @@ the model tree). Work on This Part (the toolbar for a part picked, and Assemble)
 active one; and a modeling tool started on another part's geometry (a face of it picked, then New Sketch,
 Extrude…) makes that part the active one first, as in Fusion (`follow_picked_part`, run by the command
 service just before any tool).
+
+Insert Part (Assemble, and Insert; PLAN 5.2, docs/adr/0020) picks a design or a STEP file; a design asks Link
+or Copy, and a link from a design never saved offers to save it first. The parts come in as one undo step,
+the view fitted to show them; a refused insert says why and changes nothing.
 """
+
+import os
 
 import FreeCAD
 import FreeCADGui
@@ -69,6 +75,82 @@ def install_once():
 
         app.command_service().before_run.append(follow_picked_part)
         _installed = True
+
+
+def can_insert():
+    return FreeCAD.ActiveDocument is not None and FreeCADGui.ActiveDocument is not None \
+        and not FreeCADGui.Control.activeDialog()
+
+
+def insert_file(path, link):
+    """Parts from the file at `path` into the active design, as one undo step: (the parts, "") or ([], why
+    not)."""
+    doc = FreeCAD.ActiveDocument
+    doc.openTransaction("Insert Part")
+    try:
+        parts = assembly_service.insert(doc, path, link)
+    except ValueError as e:
+        doc.abortTransaction()
+        return [], str(e)
+    except Exception as e:  # noqa: BLE001 (a file FreeCAD can't read: say so)
+        doc.abortTransaction()
+        return [], f"{os.path.basename(path)} couldn't be inserted ({e})"
+    doc.commitTransaction()
+    FreeCADGui.Selection.clearSelection()
+    FreeCADGui.SendMsgToActiveView("ViewFit")
+    return parts, ""
+
+
+def link_or_copy_question(name):
+    """(the question box, its Link button, its Copy button) for inserting the design `name`."""
+    from PySide import QtWidgets  # FreeCAD's PySide shim
+
+    box = QtWidgets.QMessageBox(FreeCADGui.getMainWindow())
+    box.setWindowTitle("Insert Part")
+    box.setText(f"Insert {name} as a link or a copy?")
+    box.setInformativeText("Link: stays tied to the file, and updates when the file changes.\n"
+                           "Copy: yours to change; later changes to the file don't come.")
+    link = box.addButton("Link", QtWidgets.QMessageBox.AcceptRole)
+    copy = box.addButton("Copy", QtWidgets.QMessageBox.AcceptRole)
+    box.addButton(QtWidgets.QMessageBox.Cancel)
+    box.setDefaultButton(link)
+    return box, link, copy
+
+
+def start_insert():
+    """Insert Part: pick the file, Link or Copy for a design (saving the design first for a link), insert."""
+    from PySide import QtWidgets  # FreeCAD's PySide shim
+
+    doc = FreeCAD.ActiveDocument
+    main = FreeCADGui.getMainWindow()
+    folder = os.path.dirname(doc.FileName) if doc.FileName else os.path.expanduser("~/Documents")
+    path, _ = QtWidgets.QFileDialog.getOpenFileName(
+        main, "Insert Part", folder,
+        "Designs and STEP files (*.FCStd *.step *.stp);;Designs (*.FCStd);;STEP files (*.step *.stp)")
+    if not path:
+        return
+    link = False
+    if path.lower().endswith(".fcstd"):
+        box, link_button, copy_button = link_or_copy_question(os.path.splitext(os.path.basename(path))[0])
+        box.exec_()
+        clicked = box.clickedButton()
+        box.deleteLater()
+        if clicked not in (link_button, copy_button):
+            return
+        link = clicked == link_button
+        if link and not doc.FileName:
+            answer = QtWidgets.QMessageBox.question(
+                main, "Insert Part", "To link a part from another file, save this design first: the link is "
+                "kept relative to its file.\n\nSave it now?",
+                QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Cancel, QtWidgets.QMessageBox.Save)
+            if answer != QtWidgets.QMessageBox.Save:
+                return
+            FreeCADGui.runCommand("Std_SaveAs", 0)
+            if not doc.FileName:
+                return
+    _, problem = insert_file(path, link)
+    if problem:
+        QtWidgets.QMessageBox.warning(main, "Insert Part", problem)
 
 
 def can_add_part():

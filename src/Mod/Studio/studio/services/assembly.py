@@ -9,7 +9,14 @@ the others to move against), and the new part joins them, named "Part 2", "Part 
 in directly, not wrapped and linked as FreeCAD's own New Part does. Ground fixes or frees a part: FreeCAD's
 grounded joint in the assembly's Joints group. No GUI here (the view provider of a grounded joint is added
 when the GUI is up).
+
+Insert Part (PLAN 5.2, docs/adr/0020) brings parts from another file: a design's linked (an `App::Link`
+following the file: its assembly whole, or each of its parts; the design must have been saved, as FreeCAD
+keeps the link relative to it) or copied (each of its parts, the design's own); a STEP file copied as one part
+named after it (a container holding its solids). They join the design as New Part's do, beside its parts.
 """
+
+import os
 
 import FreeCAD
 
@@ -71,25 +78,144 @@ def part_of(obj):
     return found
 
 
-def new_part(doc):
-    """A new part (a body) in the design; the second makes the design an assembly. Returns it."""
-    existing = parts(doc)
+def _move_in(made, obj):
+    group = obj.getParentGroup()
+    if group is not None and group != made:
+        group.removeObject(obj)  # a folder of the tree: the part goes into the assembly instead
+    if obj.getParentGeoFeatureGroup() != made:
+        made.addObject(obj)
+
+
+def _join(doc, existing, new):
+    """`new` parts join the design's `existing` ones: in its assembly, made (the first part grounded) once there
+    are two parts; the assembly, or None."""
     made = assembly_of(doc)
-    if existing and made is None:
+    if made is None:
+        if len(existing) + len(new) < 2:
+            return None
         made = doc.addObject(ASSEMBLY, "Assembly")
         made.Label = "Assembly"
         made.newObject(JOINTS, "Joints")
-        for part in existing:
-            group = part.getParentGroup()
-            if group is not None:
-                group.removeObject(part)  # a folder of the tree: the part goes into the assembly instead
-            made.addObject(part)
-        set_grounded(existing[0], True)
+        everyone = existing + new
+        for part in everyone:
+            _move_in(made, part)
+        set_grounded(everyone[0], True)
+        return made
+    for part in new:
+        _move_in(made, part)
+    return made
+
+
+def new_part(doc):
+    """A new part (a body) in the design; the second makes the design an assembly. Returns it."""
+    existing = parts(doc)
     body = doc.addObject(BODY, "Body")
-    if made is not None:
-        made.addObject(body)
+    if _join(doc, existing, [body]) is not None:
         body.Label = f"Part {len(existing) + 1}"
     return body
+
+
+# -- inserting from another file (PLAN 5.2) ------------------------------------------------------------------
+
+STEP = (".step", ".stp")
+
+
+def _same_file(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def _open(path):
+    """(the design at `path`, whether it was opened here): one already open, or opened hidden."""
+    for doc in FreeCAD.listDocuments().values():
+        if doc.FileName and _same_file(doc.FileName, path):
+            return doc, False
+    return FreeCAD.openDocument(path, True), True
+
+
+def _shape_box(objs):
+    box = FreeCAD.BoundBox()
+    for obj in objs:
+        shape = getattr(obj, "Shape", None)
+        if shape is not None and not shape.isNull() and shape.BoundBox.isValid():
+            box.add(shape.BoundBox)
+    return box
+
+
+def _beside(doc, existing, new):
+    """`new` moved past `existing` along X, a gap between, keeping their places to each other."""
+    doc.recompute()
+    there, coming = _shape_box(existing), _shape_box(new)
+    if not there.isValid() or not coming.isValid():
+        return
+    gap = max(10.0, 0.1 * there.DiagonalLength)
+    shift = FreeCAD.Placement(FreeCAD.Vector(there.XMax + gap - coming.XMin, 0, 0), FreeCAD.Rotation())
+    for part in new:
+        part.Placement = shift.multiply(part.Placement)
+
+
+def _insert_step(doc, path, name):
+    import Import  # FreeCAD's STEP reader
+
+    before = {obj.Name for obj in doc.Objects}
+    Import.insert(path, doc.Name)
+    brought = [obj for obj in doc.Objects if obj.Name not in before]
+    tops = [obj for obj in brought if obj.getParentGeoFeatureGroup() is None and obj.getParentGroup() is None]
+    if not any(getattr(obj, "Shape", None) is not None and obj.Shape.Solids for obj in brought):
+        for obj in reversed(brought):
+            doc.removeObject(obj.Name)
+        raise ValueError(f"{name} has no solids to insert")
+    if len(tops) == 1 and tops[0].TypeId == "App::Part":
+        part = tops[0]
+    else:
+        part = doc.addObject("App::Part", "Part")
+        for obj in tops:
+            part.addObject(obj)
+    part.Label = name
+    return part
+
+
+def insert(doc, path, link=True):
+    """Parts from the file at `path` brought into the design `doc`: a design's linked (`link`) or copied, a
+    STEP file's copied; they join the design beside its parts. Returns them."""
+    name, suffix = os.path.splitext(os.path.basename(path))
+    suffix = suffix.lower()
+    existing = parts(doc)
+    if suffix in STEP:
+        new = [_insert_step(doc, path, name)]
+    elif suffix == ".fcstd":
+        if doc.FileName and _same_file(doc.FileName, path):
+            raise ValueError("That is this design: a design can't be inserted into itself")
+        if link and not doc.FileName:
+            raise ValueError("To link a part from another file, save this design first: the link is kept "
+                             "relative to its file")
+        source, opened = _open(path)
+        try:
+            made = assembly_of(source)
+            targets = [made] if link and made is not None else parts(source)
+            if not targets:
+                raise ValueError(f"{name} has no parts to insert")
+            new = []
+            for target in targets:
+                if link:
+                    part = doc.addObject("App::Link", "Link")
+                    part.LinkedObject = target
+                else:
+                    part = doc.copyObject(target, True)
+                part.Placement = target.getGlobalPlacement()  # a link's own; where it was in its file
+                part.Label = target.Label
+                new.append(part)
+        finally:
+            if opened and (not link or "new" not in locals()):
+                FreeCAD.closeDocument(source.Name)
+        if len(new) == 1:
+            new[0].Label = name
+    else:
+        raise ValueError(f"Insert Part takes a design (.FCStd) or a STEP file (.step, .stp), not "
+                         f"{os.path.basename(path)}")
+    _beside(doc, existing, new)
+    _join(doc, existing, new)
+    doc.recompute()
+    return new
 
 
 def _grounds(part):

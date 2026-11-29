@@ -144,6 +144,10 @@ Seen again 2026-11-26 with the screen unlocked: `test_palette_window.Wiring` fai
 Seen again 2026-11-26 and 2026-11-27, the screen locking in the middle of a run: in TestStudioModelingGui `test_tasks_panel.MediumSize` (twice: the empty panel stays shown, since FreeCAD hides it only once the 3D view takes the focus back) and `test_extrude_direction.Typing.test_a_cut_typed_out_of_the_part_extrudes` (Return never reaches the panel); TestStudioGui hung, in `test_extrude_regions` one day and `test_appearance.StudioWidgets` the next, until the runner killed it after 600 s. Nothing in those days' changes touched them.
 Seen once 2026-11-28 with the user's app open (unlocked): `test_snaps.Snaps.test_the_center_stays_put_without_hovering_the_edge` errored with "Invalid geometry Id" (a click drew nothing). It passed alone and in the next full TestStudioGui run (200 OK); that day's change (3D splines) doesn't touch sketching.
 Seen again 2026-11-28 with the user's app open (responding, unlocked): `test_tasks_panel.MediumSize`'s two hide checks failed in the full TestStudioModelingGui run (94 of 96 OK); run after that day's new 3D Spline and Pipe app tests in one session, all 23 passed.
+Seen again 2026-11-28 late: `test_palette_window.Wiring.test_s_and_ctrl_k_open_the_palette_from_the_studio_command`
+failed (the palette never visible), in the full TestStudioGui run and alone, while Windows' "Your battery is
+running low." notification held the foreground (found with GetForegroundWindow). Once it had gone (the laptop
+plugged in), the palette tests passed, and the next full run had 200 OK.
 
 ### Known upstream issue: a geometry's text extension is saved unescaped
 
