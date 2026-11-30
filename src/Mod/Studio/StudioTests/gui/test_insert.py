@@ -54,6 +54,33 @@ class InsertPart(unittest.TestCase):
         self.doc.recompute()
         self.assertEqual(assembly.parts(self.doc), [self.first])
 
+    def test_undo_takes_a_copy_away_with_its_file_open(self):
+        """The user's way: the file open in its own tab (a body built on another, as their sunflower), Copy
+        into the design, then Ctrl+Z (Std_Undo) there: everything the copy brought goes."""
+        source = FreeCAD.newDocument("BracketStack")
+        base = source.addObject("PartDesign::Body", "Base")
+        base.newObject("PartDesign::AdditiveBox", "Box")
+        source.recompute()
+        top = source.addObject("PartDesign::Body", "Top")
+        sketch = top.newObject("Sketcher::SketchObject", "Sketch")
+        sketch.AttachmentSupport = [(base, "Box.Face6")]
+        sketch.MapMode = "FlatFace"
+        source.recompute()
+        path = os.path.join(self.folder, "BracketStack.FCStd")
+        source.saveAs(path)
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        settle(100)
+        self.assertIs(FreeCADGui.activeDocument().Document, self.doc)
+        before, in_file = {o.Name for o in self.doc.Objects}, len(source.Objects)
+        parts, problem = assembly_shell.insert_file(path, link=False)
+        self.assertEqual(problem, "")
+        settle(100)
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(100)
+        self.assertEqual(sorted(o.Name for o in self.doc.Objects if o.Name not in before), [],
+                         "Ctrl+Z took the copy away")
+        self.assertEqual(len(source.Objects), in_file, "the file untouched")
+
     def test_a_link_comes_in_once_the_design_is_saved(self):
         self.doc.saveAs(os.path.join(self.folder, "Design.FCStd"))
         (part,), problem = assembly_shell.insert_file(self.source, link=True)

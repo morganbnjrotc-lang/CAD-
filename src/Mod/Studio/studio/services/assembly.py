@@ -195,12 +195,14 @@ def insert(doc, path, link=True):
             if not targets:
                 raise ValueError(f"{name} has no parts to insert")
             new = []
-            for target in targets:
+            # copied together, so a part built on another (a sketch on its face) brings that part once
+            copies = [] if link else list(doc.copyObject(targets, True))
+            for n, target in enumerate(targets):
                 if link:
                     part = doc.addObject("App::Link", "Link")
                     part.LinkedObject = target
                 else:
-                    part = doc.copyObject(target, True)
+                    part = copies[n]
                 part.Placement = target.getGlobalPlacement()  # a link's own; where it was in its file
                 part.Label = target.Label
                 new.append(part)

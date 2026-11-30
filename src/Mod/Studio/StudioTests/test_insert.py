@@ -35,7 +35,7 @@ class _Files:
 
     def close_all(self):
         for name in list(FreeCAD.listDocuments()):
-            if name.startswith(("Insert_", "Peg", "Pair", "Unit", "Empty")):
+            if name.startswith(("Insert_", "Peg", "Pair", "Unit", "Empty", "Stack")):
                 FreeCAD.closeDocument(name)
 
     def path(self, name):
@@ -53,6 +53,23 @@ class _Files:
         if as_assembly:
             assembly.new_part(doc)
             doc.recompute()
+        path = self.path(name + ".FCStd")
+        doc.saveAs(path)
+        FreeCAD.closeDocument(doc.Name)
+        return path
+
+    def stacked(self, name="Stack"):
+        """A saved design of two bodies, the second built on the first (its sketch on the first's top face, as
+        the user's sunflower has one); its path."""
+        doc = FreeCAD.newDocument(name)
+        base = doc.addObject("PartDesign::Body", "Base")
+        base.newObject("PartDesign::AdditiveBox", "Box")
+        doc.recompute()
+        top = doc.addObject("PartDesign::Body", "Top")
+        sketch = top.newObject("Sketcher::SketchObject", "Sketch")
+        sketch.AttachmentSupport = [(base, "Box.Face6")]
+        sketch.MapMode = "FlatFace"
+        doc.recompute()
         path = self.path(name + ".FCStd")
         doc.saveAs(path)
         FreeCAD.closeDocument(doc.Name)
@@ -158,6 +175,21 @@ class Copy(_Files, unittest.TestCase):
         parts = assembly.insert(doc, source, link=False)
         self.assertEqual([p.TypeId for p in parts], ["PartDesign::Body"] * 3, "the assembly's parts, each")
         self.assertEqual(len(assembly.parts(doc)), 4)
+
+    def test_a_part_built_on_another_is_copied_once(self):
+        """The user's sunflower: a body whose sketch sits on another body's face. Copied one by one, that body
+        came in twice, the second loose outside the assembly."""
+        source = self.stacked()
+        doc = self.design()
+        base, top = assembly.insert(doc, source, link=False)
+        bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
+        self.assertEqual(len(bodies), 3, "the design's own body and the file's two, each once")
+        self.assertEqual(assembly.parts(doc)[1:], [base, top])
+        (sketch,) = [o for o in top.Group if o.TypeId == "Sketcher::SketchObject"]
+        self.assertIs(sketch.AttachmentSupport[0][0], base, "still built on the copied base")
+        loose = [o for o in doc.Objects if o.getParentGeoFeatureGroup() is None and o.TypeId not in
+                 (assembly.ASSEMBLY,)]
+        self.assertEqual(loose, [], "nothing copied outside the assembly")
 
 
 class Step(_Files, unittest.TestCase):

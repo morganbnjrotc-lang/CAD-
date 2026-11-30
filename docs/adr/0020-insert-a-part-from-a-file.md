@@ -28,6 +28,9 @@ one at the top for one solid, a container (`App::Part`) holding them for several
      or else each of its parts. Its shape follows the file; its place in the design is its own. The design
      must have been saved (FreeCAD keeps the link relative to it), so Studio asks to save it first.
    - **Copy**: each of the file's parts copied in (a body with its features), the design's own from then on.
+     They are copied together, in one `copyObject`: a part built on another (a sketch on another body's face,
+     as in the user's sunflower) needs that part, so copying them one by one brought it in twice, the second
+     loose outside the assembly (found in the user's first try, 2026-11-29).
 3. **A STEP file comes in as a copy**, one part named after the file: a container holding its solids, as
    FreeCAD imports them. Modeling on an imported solid (making it a body) can come later.
 4. **It joins the design as 5.1's New Part does**: the first part of an empty design, or, with a part there
