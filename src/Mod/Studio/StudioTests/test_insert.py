@@ -2,8 +2,8 @@
 """Insert a part from another file, as a link or a copy (PLAN 5.2, docs/adr/0020): studio.services.assembly.
 
 A design's parts come in linked (following the file, in the session and after it changed elsewhere, keeping
-their place in the design) or copied (the design's own). A STEP file comes in as a copy, one part named after
-it. Inserted parts join the design as New Part's do, beside its parts. Mistakes are named.
+their place in the design) or copied (the design's own). A STEP or IGES file comes in as a copy, one part named
+after it. Inserted parts join the design as New Part's do, beside its parts. Mistakes are named.
 """
 
 import os
@@ -218,6 +218,80 @@ class Step(_Files, unittest.TestCase):
         self.assertIsNone(assembly.assembly_of(doc), "the first part of an empty design")
 
 
+# Two solids, Pin and Block (Block lifted 30 mm by its instance), each in a named subfigure: laid out as Fusion
+# writes an assembly, as in the user's 148-part rifle (the importer made a folder, an App::Part with its
+# origin, around every solid: 1498 objects). Made from FreeCAD's solid IGES export; its first lines say how.
+PIN_AND_BLOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "files", "pin_and_block.igs")
+
+
+class Iges(_Files, unittest.TestCase):
+    """An IGES file comes in as a STEP file does, one part named after it, its solids straight inside: named
+    solids as the file names them, bare surfaces (FreeCAD's own export, many other apps') sewn into solids."""
+
+    def fixture(self, name="Rifle.igs"):
+        path = self.path(name)
+        shutil.copyfile(PIN_AND_BLOCK, path)
+        return path
+
+    def iges(self, *shapes, name="Plate.iges"):
+        path = self.path(name)
+        Part.makeCompound(list(shapes)).exportIges(path)
+        self.assertEqual(Part.read(path).Solids, [], "FreeCAD's own IGES: bare surfaces, no solids")
+        return path
+
+    def solids_of(self, part):
+        return {o.Label: o for o in part.Group if o.TypeId == "Part::Feature"}
+
+    def test_named_solids_come_in_as_one_part_named_after_the_file(self):
+        doc = self.design()
+        before = {o.Name for o in doc.Objects}
+        (part,) = assembly.insert(doc, self.fixture(), link=True)  # an IGES file can only be copied
+        self.assertEqual((part.TypeId, part.Label), ("App::Part", "Rifle"))
+        self.assertEqual(assembly.parts(doc)[-1], part)
+        solids = self.solids_of(part)
+        self.assertEqual(sorted(solids), ["Block", "Pin"], "the file's names")
+        self.assertAlmostEqual(solids["Pin"].Shape.Volume, 3.14159265358979 * 4 * 20, places=6)
+        self.assertAlmostEqual(solids["Block"].Shape.Volume, 1000, places=6)
+        folders = [o for o in doc.Objects if o.Name not in before and o.TypeId == "App::Part"]
+        self.assertEqual(folders, [part], "no folder around each solid")
+
+    def test_each_solid_keeps_its_place(self):
+        doc = self.design()
+        (part,) = assembly.insert(doc, self.fixture(), link=False)
+        doc.recompute()
+        solids = self.solids_of(part)
+        pin, block = solids["Pin"].Shape.BoundBox, solids["Block"].Shape.BoundBox
+        self.assertAlmostEqual(block.ZMin - pin.ZMin, 30, places=9, msg="lifted by its instance")
+        self.assertAlmostEqual(block.XMin - pin.XMin, 12, places=9)  # the pin's radius 2, the block at x 10
+
+    def test_bare_surfaces_are_sewn_into_solids(self):
+        path = self.iges(Part.makeBox(10, 10, 10), Part.makeBox(5, 5, 20, V(30, 0, 0)))
+        doc = self.design()
+        (part,) = assembly.insert(doc, path, link=False)
+        self.assertEqual(part.Label, "Plate")
+        solids = list(self.solids_of(part).values())
+        self.assertEqual(sorted(round(o.Shape.Volume, 6) for o in solids), [500, 1000])
+        self.assertTrue(all(len(o.Shape.Solids) == 1 for o in solids), "each a solid")
+
+    def test_surfaces_that_dont_close_come_in_as_surfaces(self):
+        path = self.iges(Part.makeBox(10, 10, 10), Part.makePlane(20, 20, V(0, 0, 30)))
+        doc = self.design()
+        (part,) = assembly.insert(doc, path, link=False)
+        solids = self.solids_of(part)
+        surfaces = solids.pop("Surfaces")
+        self.assertEqual((len(surfaces.Shape.Solids), len(surfaces.Shape.Faces)), (0, 1), "nothing lost")
+        self.assertEqual([round(o.Shape.Volume, 6) for o in solids.values()], [1000])
+
+    def test_a_file_with_no_solids_or_surfaces(self):
+        path = self.path("Line.igs")
+        Part.makeLine(V(0, 0, 0), V(10, 0, 0)).exportIges(path)
+        doc = self.design()
+        count = len(doc.Objects)
+        with self.assertRaisesRegex(ValueError, "Line has no solids or surfaces to insert"):
+            assembly.insert(doc, path, link=False)
+        self.assertEqual(len(doc.Objects), count, "nothing left behind")
+
+
 class Placing(_Files, unittest.TestCase):
     def test_beside_the_designs_parts(self):
         source = self.source()
@@ -251,11 +325,12 @@ class Mistakes(_Files, unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no parts"):
             assembly.insert(doc, path, link=False)
 
-    def test_not_a_design_or_step_file(self):
+    def test_not_a_design_step_or_iges_file(self):
         path = self.path("notes.txt")
         open(path, "w").close()
         doc = self.design()
-        with self.assertRaisesRegex(ValueError, r"a design \(\.FCStd\) or a STEP file"):
+        with self.assertRaisesRegex(ValueError, r"a design \(\.FCStd\), a STEP file \(\.step, \.stp\) or an IGES "
+                                                r"file \(\.iges, \.igs\), not notes\.txt"):
             assembly.insert(doc, path, link=False)
 
 

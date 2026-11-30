@@ -8,6 +8,7 @@ file(GLOB_RECURSE Studio_Package_SRCS
     studio/*.py
     studio/*.json
     StudioTests/*.py
+    StudioTests/files/*.igs
     Resources/icons/*.svg
 )
 
@@ -73,7 +74,7 @@ install(FILES ${Studio_Scripts} DESTINATION Mod/Studio)
 install(
     DIRECTORY studio StudioTests
     DESTINATION Mod/Studio
-    FILES_MATCHING PATTERN "*.py" PATTERN "*.json"
+    FILES_MATCHING PATTERN "*.py" PATTERN "*.json" PATTERN "*.igs"
 )
 install(DIRECTORY Resources DESTINATION Mod/Studio)
 install(FILES branding/branding.xml DESTINATION ${CMAKE_INSTALL_BINDIR})

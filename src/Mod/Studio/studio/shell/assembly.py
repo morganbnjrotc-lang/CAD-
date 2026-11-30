@@ -11,9 +11,10 @@ active one; and a modeling tool started on another part's geometry (a face of it
 Extrude…) makes that part the active one first, as in Fusion (`follow_picked_part`, run by the command
 service just before any tool).
 
-Insert Part (Assemble, and Insert; PLAN 5.2, docs/adr/0020) picks a design or a STEP file; a design asks Link
-or Copy, and a link from a design never saved offers to save it first. The parts come in as one undo step,
-the view fitted to show them; a refused insert says why and changes nothing.
+Insert Part (Assemble, and Insert; PLAN 5.2, docs/adr/0020) picks a design, a STEP or an IGES file; a design
+asks Link or Copy, and a link from a design never saved offers to save it first. The parts come in as one undo
+step, the wait cursor showing meanwhile (a big file takes a while), the view fitted to show them; a refused
+insert says why and changes nothing.
 """
 
 import os
@@ -82,19 +83,29 @@ def can_insert():
         and not FreeCADGui.Control.activeDialog()
 
 
+FILE_TYPES = ("Designs, STEP and IGES files (*.FCStd *.step *.stp *.iges *.igs);;Designs (*.FCStd);;"
+              "STEP files (*.step *.stp);;IGES files (*.iges *.igs)")
+
+
 def insert_file(path, link):
     """Parts from the file at `path` into the active design, as one undo step: (the parts, "") or ([], why
     not)."""
+    from PySide import QtCore, QtWidgets  # FreeCAD's PySide shim
+
     doc = FreeCAD.ActiveDocument
     doc.openTransaction("Insert Part")
+    QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)  # a big file takes a while (the rifle: 40 s)
     try:
-        parts = assembly_service.insert(doc, path, link)
+        parts, problem = assembly_service.insert(doc, path, link), ""
     except ValueError as e:
-        doc.abortTransaction()
-        return [], str(e)
+        parts, problem = [], str(e)
     except Exception as e:  # noqa: BLE001 (a file FreeCAD can't read: say so)
+        parts, problem = [], f"{os.path.basename(path)} couldn't be inserted ({e})"
+    finally:
+        QtWidgets.QApplication.restoreOverrideCursor()
+    if problem:
         doc.abortTransaction()
-        return [], f"{os.path.basename(path)} couldn't be inserted ({e})"
+        return [], problem
     doc.commitTransaction()
     FreeCADGui.Selection.clearSelection()
     FreeCADGui.SendMsgToActiveView("ViewFit")
@@ -126,7 +137,7 @@ def start_insert():
     folder = os.path.dirname(doc.FileName) if doc.FileName else os.path.expanduser("~/Documents")
     path, _ = QtWidgets.QFileDialog.getOpenFileName(
         main, "Insert Part", folder,
-        "Designs and STEP files (*.FCStd *.step *.stp);;Designs (*.FCStd);;STEP files (*.step *.stp)")
+        FILE_TYPES)
     if not path:
         return
     link = False

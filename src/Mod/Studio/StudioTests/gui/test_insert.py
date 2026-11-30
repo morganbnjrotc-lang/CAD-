@@ -7,10 +7,11 @@ import shutil
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 import FreeCAD
 import FreeCADGui
-from PySide import QtWidgets  # FreeCAD's PySide shim
+from PySide import QtCore, QtWidgets  # FreeCAD's PySide shim
 
 from StudioTests.gui.sketch_input import settle
 from studio.services import assembly
@@ -94,6 +95,26 @@ class InsertPart(unittest.TestCase):
         self.assertIn("save this design", problem)
         self.assertEqual(assembly.parts(self.doc), [self.first])
         self.assertNotIn("Insert Part", self.doc.UndoNames)
+        self.assertIsNone(QtWidgets.QApplication.overrideCursor(), "not left busy")
+
+    def test_the_app_shows_it_is_busy_while_a_file_comes_in(self):
+        """A big file (the user's 126 MB IGES rifle) takes half a minute: the wait cursor shows meanwhile."""
+        seen = []
+        real = assembly.insert
+
+        def watching(*args):
+            cursor = QtWidgets.QApplication.overrideCursor()
+            seen.append(cursor.shape() if cursor is not None else None)
+            return real(*args)
+
+        with mock.patch.object(assembly, "insert", watching):
+            assembly_shell.insert_file(self.source, link=False)
+        self.assertEqual(seen, [QtCore.Qt.WaitCursor])
+        self.assertIsNone(QtWidgets.QApplication.overrideCursor(), "back to normal after")
+
+    def test_the_file_picker_offers_designs_step_and_iges(self):
+        for kind in ("*.FCStd", "*.step *.stp", "*.iges *.igs"):
+            self.assertIn(kind, assembly_shell.FILE_TYPES.split(";;")[0])
 
     def test_the_question_offers_link_copy_and_cancel(self):
         box, link, copy = assembly_shell.link_or_copy_question("Bracket")

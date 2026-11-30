@@ -1620,7 +1620,7 @@
    "name": "Studio_InsertPart",
    "workbench": null,
    "menu_text": "Insert Part",
-   "tooltip": "A part from another design (linked, so it follows the file, or copied, to be yours) or a STEP file, next to this design's parts",
+   "tooltip": "A part from another design (linked, so it follows the file, or copied, to be yours) or a STEP or IGES file, next to this design's parts",
    "shortcut": "",
    "icon": "src/Mod/Studio/Resources/icons/line/insert-part.svg"
   },

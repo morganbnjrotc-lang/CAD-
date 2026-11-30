@@ -12,8 +12,9 @@ when the GUI is up).
 
 Insert Part (PLAN 5.2, docs/adr/0020) brings parts from another file: a design's linked (an `App::Link`
 following the file: its assembly whole, or each of its parts; the design must have been saved, as FreeCAD
-keeps the link relative to it) or copied (each of its parts, the design's own); a STEP file copied as one part
-named after it (a container holding its solids). They join the design as New Part's do, beside its parts.
+keeps the link relative to it) or copied (each of its parts together, the design's own); a STEP or IGES file
+copied as one part named after it (a container holding its solids; an IGES file's straight inside, bare
+surfaces sewn into solids). They join the design as New Part's do, beside its parts.
 """
 
 import os
@@ -118,6 +119,7 @@ def new_part(doc):
 # -- inserting from another file (PLAN 5.2) ------------------------------------------------------------------
 
 STEP = (".step", ".stp")
+IGES = (".iges", ".igs")
 
 
 def _same_file(a, b):
@@ -153,16 +155,26 @@ def _beside(doc, existing, new):
         part.Placement = shift.multiply(part.Placement)
 
 
-def _insert_step(doc, path, name):
-    import Import  # FreeCAD's STEP reader
+def _import(doc, path):
+    """What FreeCAD's STEP and IGES reader brought into `doc` from `path`, in the order it made them."""
+    import Import  # FreeCAD's STEP and IGES reader
 
     before = {obj.Name for obj in doc.Objects}
     Import.insert(path, doc.Name)
-    brought = [obj for obj in doc.Objects if obj.Name not in before]
+    return [obj for obj in doc.Objects if obj.Name not in before]
+
+
+def _remove(doc, names):
+    for name in reversed(names):
+        if doc.getObject(name) is not None:  # a folder takes its origin with it
+            doc.removeObject(name)
+
+
+def _insert_step(doc, path, name):
+    brought = _import(doc, path)
     tops = [obj for obj in brought if obj.getParentGeoFeatureGroup() is None and obj.getParentGroup() is None]
     if not any(getattr(obj, "Shape", None) is not None and obj.Shape.Solids for obj in brought):
-        for obj in reversed(brought):
-            doc.removeObject(obj.Name)
+        _remove(doc, [obj.Name for obj in brought])
         raise ValueError(f"{name} has no solids to insert")
     if len(tops) == 1 and tops[0].TypeId == "App::Part":
         part = tops[0]
@@ -170,6 +182,75 @@ def _insert_step(doc, path, name):
         part = doc.addObject("App::Part", "Part")
         for obj in tops:
             part.addObject(obj)
+    part.Label = name
+    return part
+
+
+def _sewn(shape):
+    """`shape`'s faces sewn together: (the solids their closed shells make, the surfaces left open)."""
+    import Part
+
+    sewn = shape.copy()
+    sewn.sewShape()
+    solids, surfaces, pieces = [], [], [sewn]
+    while pieces:
+        piece = pieces.pop()
+        if piece.ShapeType == "Compound":
+            pieces.extend(reversed(piece.childShapes()))
+        elif piece.ShapeType == "Solid":
+            solids.append(piece)
+        elif piece.ShapeType == "Shell" and piece.isClosed():
+            solid = Part.Solid(piece)
+            if solid.Volume < 0:  # its faces turned inward
+                solid.complement()
+            solids.append(solid)
+        elif piece.ShapeType in ("Shell", "Face"):
+            surfaces.append(piece)
+    return solids, surfaces
+
+
+def _sew_in(doc, path):
+    """A file of bare surfaces (FreeCAD's own IGES, and many apps'; FreeCAD's reader makes nothing of them):
+    a feature per solid they close into, and one with the surfaces left open, so nothing is lost."""
+    import Part
+
+    solids, surfaces = _sewn(Part.read(path))
+    made = []
+    for n, solid in enumerate(solids, 1):
+        obj = doc.addObject("Part::Feature", "Solid")
+        obj.Shape = solid
+        obj.Label = f"Solid {n}"
+        made.append(obj)
+    if surfaces:
+        obj = doc.addObject("Part::Feature", "Surfaces")
+        obj.Shape = Part.makeCompound(surfaces)
+        obj.Label = "Surfaces"
+        made.append(obj)
+    return made
+
+
+def _insert_iges(doc, path, name):
+    """An IGES file's solids, with the names it gives them, straight inside one part named after the file. IGES
+    has no assemblies: FreeCAD's reader puts each named solid (a subfigure) in a folder of its own, an App::Part
+    with its origin (the user's 148-part rifle came in as 1498 objects), so the solids leave their folders,
+    keeping where they were."""
+    brought = _import(doc, path)
+    shapes = [obj for obj in brought if obj.TypeId == "Part::Feature" and not obj.Shape.isNull()
+              and (obj.Shape.Solids or obj.Shape.Faces)]
+    places = {obj.Name: obj.getGlobalPlacement() for obj in shapes}
+    for obj in shapes:
+        holder = obj.getParentGeoFeatureGroup()
+        if holder is not None:
+            holder.removeObject(obj)
+    _remove(doc, [obj.Name for obj in brought if obj not in shapes])
+    if not shapes:
+        shapes = _sew_in(doc, path)
+    if not shapes:
+        raise ValueError(f"{name} has no solids or surfaces to insert")
+    part = doc.addObject("App::Part", "Part")
+    for obj in shapes:
+        part.addObject(obj)
+        obj.Placement = places.get(obj.Name, obj.Placement)
     part.Label = name
     return part
 
@@ -182,6 +263,8 @@ def insert(doc, path, link=True):
     existing = parts(doc)
     if suffix in STEP:
         new = [_insert_step(doc, path, name)]
+    elif suffix in IGES:
+        new = [_insert_iges(doc, path, name)]
     elif suffix == ".fcstd":
         if doc.FileName and _same_file(doc.FileName, path):
             raise ValueError("That is this design: a design can't be inserted into itself")
@@ -212,8 +295,8 @@ def insert(doc, path, link=True):
         if len(new) == 1:
             new[0].Label = name
     else:
-        raise ValueError(f"Insert Part takes a design (.FCStd) or a STEP file (.step, .stp), not "
-                         f"{os.path.basename(path)}")
+        raise ValueError(f"Insert Part takes a design (.FCStd), a STEP file (.step, .stp) or an IGES file (.iges, "
+                         f".igs), not {os.path.basename(path)}")
     _beside(doc, existing, new)
     _join(doc, existing, new)
     doc.recompute()

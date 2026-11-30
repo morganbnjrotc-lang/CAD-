@@ -1,0 +1,2 @@
+# IGES is a fixed-column format: keep the test files byte for byte (no line-ending conversion).
+*.igs -text

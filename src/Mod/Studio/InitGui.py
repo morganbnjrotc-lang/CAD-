@@ -485,7 +485,7 @@ class _InsertPart:
         return {
             "MenuText": "Insert Part",
             "ToolTip": "A part from another design (linked, so it follows the file, or copied, to be yours) or a "
-                       "STEP file, next to this design's parts",
+                       "STEP or IGES file, next to this design's parts",
             "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
                                    "insert-part.svg"),
         }
