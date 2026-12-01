@@ -49,9 +49,11 @@ class OutOfDate(_Linked, unittest.TestCase):
         badged = StudioGui.tree_icon(self.doc.Name, self.part.Name)
         size = plain.width()
         corner = [(x, y) for x in range(size // 2, size) for y in range(size // 2)]
-        rest = [(x, y) for x in range(size // 2) for y in range(size // 2, size)]
+        # the badge is FreeCAD's overlays' size, 10 px on a 16 px icon at 100% scaling: past the icon's middle,
+        # so the icon's far corner is what stays as it was
+        far = [(x, y) for x in range(size // 4) for y in range(3 * size // 4, size)]
         self.assertTrue(any(plain.pixel(x, y) != badged.pixel(x, y) for x, y in corner), "drawn in the top right")
-        self.assertTrue(all(plain.pixel(x, y) == badged.pixel(x, y) for x, y in rest), "only there")
+        self.assertTrue(all(plain.pixel(x, y) == badged.pixel(x, y) for x, y in far), "not over the whole icon")
 
     def test_a_part_whose_file_is_as_loaded_has_none(self):
         back_in_the_app()
