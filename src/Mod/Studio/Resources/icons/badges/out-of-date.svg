@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Studio: on a linked part's tree icon (its top right corner) while its file changed on disk (PLAN 5.3) -->
+  <circle cx="8" cy="8" r="7.4" fill="#E8890C" stroke="#FFFFFF" stroke-width="1.2"/>
+  <path d="M11.5 8 A3.5 3.5 0 1 1 9.75 4.97" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M11.4 5.9 L8.7 6.6 L10.6 3.3 Z" fill="#FFFFFF"/>
+</svg>

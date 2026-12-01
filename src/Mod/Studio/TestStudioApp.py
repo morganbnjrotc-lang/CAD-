@@ -72,6 +72,7 @@ from StudioTests.test_insert import Link as InsertLink  # noqa: F401
 from StudioTests.test_insert import Mistakes as InsertMistakes  # noqa: F401
 from StudioTests.test_insert import Placing as InsertPlacing  # noqa: F401
 from StudioTests.test_insert import Step as InsertStep  # noqa: F401
+from StudioTests.test_linked_files import OutOfDate, SavedDate, Updating  # noqa: F401
 from StudioTests.test_settings import (  # noqa: F401
     Choices,
     DefaultsAndOverrides,

@@ -28,8 +28,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (appearance, assembly, display, emboss, environment, export_threads,
                                   extrude_direction, extrude_regions, feature_panels, field_defaults, home,
-                                  new_features, pipe, shaft_threads, shortcuts, sketching, spline3d, tasks_panel,
-                                  thread_fit, tool_groups, units, warmup, window)
+                                  linked_files, new_features, pipe, shaft_threads, shortcuts, sketching, spline3d,
+                                  tasks_panel, thread_fit, tool_groups, units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -68,6 +68,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         pipe.install_once()
         # A modeling tool started on another part's geometry works in that part (PLAN 5.1).
         assembly.install_once()
+        # Back in the app, linked parts whose file was saved elsewhere get a badge and the Update bar (PLAN 5.3).
+        linked_files.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).

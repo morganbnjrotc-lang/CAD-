@@ -436,6 +436,16 @@ public:
      */
     virtual QIcon mergeColorfulOverlayIcons(const QIcon& orig) const;
 
+    /** A badge on this object's tree icon, in its top right corner, for this session only: it is not
+     * saved. \a pixmap is a name BitmapFactory knows (an SVG); empty removes the badge. For modules marking
+     * objects whose view providers aren't theirs (Studio: a linked part whose file changed on disk).
+     */
+    void setBadge(const std::string& pixmap);
+    const std::string& getBadge() const
+    {
+        return badge;
+    }
+
     /// Additional information shown when hovering over this object's tree item.
     virtual QString getToolTip() const
     {
@@ -884,6 +894,7 @@ private:
     int viewOverrideMode {-1};
     std::string _sCurrentMode;
     std::map<std::string, int> _sDisplayMaskModes;
+    std::string badge;
 };
 
 }  // namespace Gui

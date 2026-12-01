@@ -389,7 +389,22 @@ QIcon ViewProvider::mergeColorfulOverlayIcons(const QIcon& orig) const
         }
     }
 
+    if (!badge.empty()) {
+        QPixmap px = BitmapFactory().pixmapFromSvg(badge.c_str(), QSizeF(10, 10));
+        if (!px.isNull()) {
+            overlayedIcon = BitmapFactoryInst::mergePixmap(overlayedIcon, px, BitmapFactoryInst::TopRight);
+        }
+    }
+
     return overlayedIcon;
+}
+
+void ViewProvider::setBadge(const std::string& pixmap)
+{
+    if (badge != pixmap) {
+        badge = pixmap;
+        signalChangeIcon();  // the tree draws the icon again
+    }
 }
 
 void ViewProvider::setTransformation(const Base::Matrix4D& rcMatrix)

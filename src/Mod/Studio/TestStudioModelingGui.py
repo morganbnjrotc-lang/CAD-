@@ -25,3 +25,4 @@ from StudioTests.gui.test_spline3d import SplineTool  # noqa: F401
 from StudioTests.gui.test_pipe import PipeTool  # noqa: F401
 from StudioTests.gui.test_assembly import Parts as AssemblyParts  # noqa: F401
 from StudioTests.gui.test_insert import InsertPart  # noqa: F401
+from StudioTests.gui.test_linked_files import OutOfDate as LinkedOutOfDate  # noqa: F401

@@ -71,6 +71,7 @@
 
 #include <App/Application.h>
 #include <App/Document.h>
+#include <App/DocumentObject.h>
 
 #include <Gui/Action.h>
 #include <Gui/Application.h>
@@ -91,6 +92,7 @@
 #include <Gui/TaskView/TaskView.h>
 #include <Gui/View3DInventor.h>
 #include <Gui/View3DInventorViewer.h>
+#include <Gui/ViewProvider.h>
 #include <Gui/Workbench.h>
 #include <Gui/WorkbenchManager.h>
 
@@ -1241,6 +1243,28 @@ public:
             "remove_task_panel(widget) -> bool\n\n"
             "Takes out a widget add_task_panel showed; FreeCAD deletes it. False if it isn't there."
         );
+        add_varargs_method(
+            "set_badge",
+            &Module::setBadge,
+            "set_badge(document, object, pixmap, tooltip) -> bool\n\n"
+            "Puts a badge on an object's icon in the model tree (its top right corner; pixmap: an SVG's path,\n"
+            "or empty for none) and sets its tree item's tooltip, for this session only (FreeCAD's\n"
+            "ViewProvider::setBadge, docs/CORE_PATCHES.md). PLAN 5.3: a linked part whose file changed on\n"
+            "disk. False if there is no such object."
+        );
+        add_varargs_method(
+            "badge",
+            &Module::getBadge,
+            "badge(document, object) -> str\n\n"
+            "The badge set_badge put on an object's tree icon ('' for none); None if there is no such object."
+        );
+        add_varargs_method(
+            "tree_icon",
+            &Module::treeIcon,
+            "tree_icon(document, object, size=32) -> QImage\n\n"
+            "For tests: an object's icon with its view provider's badges, as the model tree draws it\n"
+            "(without the tree's own marks: hidden, error, recompute). None if there is no such object."
+        );
         initialize("Studio's C++ helpers for the shell (docs/adr/0007, 0008, 0010).");
     }
 
@@ -2047,6 +2071,62 @@ private:
             Py::Long(panel->width()),
             Py::Long(panel->height())
         );
+    }
+
+    static Gui::ViewProvider* viewProviderOf(const char* document, const char* object)
+    {
+        App::Document* doc = App::GetApplication().getDocument(document);
+        App::DocumentObject* obj = doc != nullptr ? doc->getObject(object) : nullptr;
+        return obj != nullptr ? Gui::Application::Instance->getViewProvider(obj) : nullptr;
+    }
+
+    Py::Object setBadge(const Py::Tuple& args)
+    {
+        char* document = nullptr;
+        char* object = nullptr;
+        char* pixmap = nullptr;
+        char* tip = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "ssss", &document, &object, &pixmap, &tip)) {
+            throw Py::Exception();
+        }
+        Gui::ViewProvider* vp = viewProviderOf(document, object);
+        if (vp == nullptr) {
+            return Py::False();
+        }
+        vp->setBadge(pixmap);
+        vp->signalChangeToolTip(QString::fromUtf8(tip));  // the tree item's tooltip
+        return Py::True();
+    }
+
+    Py::Object getBadge(const Py::Tuple& args)
+    {
+        char* document = nullptr;
+        char* object = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "ss", &document, &object)) {
+            throw Py::Exception();
+        }
+        Gui::ViewProvider* vp = viewProviderOf(document, object);
+        return vp != nullptr ? Py::Object(Py::String(vp->getBadge())) : Py::None();
+    }
+
+    Py::Object treeIcon(const Py::Tuple& args)
+    {
+        char* document = nullptr;
+        char* object = nullptr;
+        int size = 32;
+        if (!PyArg_ParseTuple(args.ptr(), "ss|i", &document, &object, &size)) {
+            throw Py::Exception();
+        }
+        Gui::ViewProvider* vp = viewProviderOf(document, object);
+        if (vp == nullptr) {
+            return Py::None();
+        }
+        QIcon icon = vp->mergeColorfulOverlayIcons(vp->getIcon());  // as the tree merges it
+        Gui::PythonWrapper wrap;
+        if (!wrap.loadGuiModule()) {
+            return Py::None();
+        }
+        return wrap.fromQImage(icon.pixmap(size, size).toImage());
     }
 
     static QWidget* widgetFrom(PyObject* object)
