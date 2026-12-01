@@ -476,6 +476,34 @@ class _ActivatePart:
         assembly.activate_picked()
 
 
+class _Joint:
+    """A joint like Fusion's between two parts: rigid, revolute, slider, cylindrical, ball or screw (PLAN 5.4,
+    docs/adr/0022)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Joint",
+            "ToolTip": "Holds a part to another at a spot on each (a face, an edge, a hole's center) and lets it "
+                       "move only as you choose: rigid, turning, sliding, both, any way about a ball, or as a screw",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "joint.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import joints
+
+        return joints.can_join()
+
+    def Activated(self):
+        from studio.shell import joints
+
+        joints.start()
+
+
 class _InsertPart:
     """A part from another file, linked or copied (PLAN 5.2, docs/adr/0020)."""
 
@@ -505,6 +533,7 @@ class _InsertPart:
 
 FreeCADGui.addCommand("Studio_NewPart", _NewPart())
 FreeCADGui.addCommand("Studio_InsertPart", _InsertPart())
+FreeCADGui.addCommand("Studio_Joint", _Joint())
 FreeCADGui.addCommand("Studio_ActivatePart", _ActivatePart())
 FreeCADGui.addCommand("Studio_Ground", _Ground())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))

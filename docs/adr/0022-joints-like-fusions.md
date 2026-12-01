@@ -1,0 +1,66 @@
+# 0022 — Joints like Fusion's
+
+- **Status:** proposed (2026-11-30: PLAN 5.4, Fusion's way as the user has picked for each tool so far; the
+  screw between two parts the user's pick, which needs a small core patch; accepted once the user has tried it)
+- **Date:** 2026-11-30
+
+## Context
+
+PLAN 5.4: a joint between two parts at a spot on each (a face, an edge, a hole's center), its kind (rigid,
+revolute, slider, cylindrical, ball, screw…), a short preview of the motion, limits; done when each kind moves
+as it should, by the solver's results. Fusion's Joint picks a snap point on each component, brings them
+together, offers its motion types in a row (Rigid, Revolute, Slider, Cylindrical, Pin-slot, Planar, Ball) and
+animates the chosen motion.
+
+FreeCAD's Assembly has most of it: a joint panel (`JointObject.TaskAssemblyCreateJoint`) where the pointer shows
+the spot's frame as it moves over a face, edge or vertex and a pick takes it (the face's middle, a circle's
+center, or the nearest corner, by where the click is); thirteen joint types; offsets; limits for revolute,
+cylindrical and slider; and a solver (Ondsel). But its joint tools work only in its assembly mode (the assembly
+"in edit"), a mode Studio has none of.
+
+Measured 2026-11-30:
+
+- In the app, the assembly put in edit by Studio is invisible to Studio's toolbar (it looks at the object in
+  edit, and the assembly's view provider has no `Object`); FreeCAD's joint commands become active; a sketch
+  started meanwhile takes the edit and gives it back when closed.
+- Headless, a block grounded and a pin joined to it, the pin nudged in the joint's frame (turned, slid along,
+  moved across, tilted) and the assembly solved: Fixed holds it; Revolute keeps the turn only; Slider the slide
+  only; Cylindrical both; Ball any turn about the spot. FreeCAD's Screw held nothing: it is a coupling that
+  needs a separate slider (a lead screw driving a carriage) and is dropped without one.
+- The solver's screw constraint ties the slide to the turn by the pitch from where the parts are when a solve
+  starts, so nudging and solving can't show it; driving the joint can. FreeCAD's simulation (a motion on a
+  joint, `generateSimulation`, `updateForFrame`) worked out frame by frame: a revolute turned 90° without
+  sliding, a slider slid 5 mm without turning, and (patched) a screw of 2 mm pitch turned 90° and slid 0.5 mm.
+  Frame 0 puts the parts back.
+
+## Decision
+
+1. **Joint** (Assemble, after Insert Part) opens FreeCAD's joint panel; Studio puts the assembly in edit for it
+   and takes it out once the panel has closed and FreeCAD has finished its undo step (leaving earlier ended the
+   step: a cancelled joint stayed). No mode for the user.
+2. **Fusion's kinds, in Fusion's order** (`studio.services.joints.KINDS`): Rigid (FreeCAD's Fixed), Revolute,
+   Slider, Cylindrical, Ball, Screw, as a row of drawings at the top of the panel, with a sentence saying how
+   the part moves. FreeCAD's list stays below with its other kinds (distance, angle, parallel, gears…), Fixed
+   named Rigid. Fusion's Pin-slot and Planar have no FreeCAD joint; not offered. The joint is named by its kind.
+3. **Screw between two parts** (the user's pick, 2026-11-30): a small core patch in
+   `AssemblyObject.cpp`. A screw with no slider to drive holds its two parts itself: a cylindrical joint on
+   its spots plus the screw constraint, counted as connecting them. FreeCAD's lead screw (a slider found) is
+   unchanged. Studio brings a screw's parts together as FreeCAD does for its other kinds (`preSolve`). The
+   pitch is the panel's Thread pitch.
+4. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
+   (a turn of 45° each way, a slide of a quarter of the part's size, a screw one turn), played once by itself
+   when both spots are picked or the kind changes, and again with Show motion. Its objects (a simulation, its
+   motions) are made for it and removed after; the part ends where it was. Rigid has nothing to show; Ball turns
+   any way, so it shows by dragging (5.5).
+5. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
+6. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
+   for the kinds that hold positions, driven for the screw; the tool in the app (`StudioTests.gui.test_joints`).
+
+## Consequences
+
+- FreeCAD's joint panel, its spot picking and its limits come for free and follow upstream; Studio's row sits
+  on top of it (FreeCAD's panel is made to be subclassed) and names Fixed Rigid in its list.
+- The assembly is in edit only while the tool is open: dragging a part with the solver live (5.5) will need it
+  in edit at other times too, or the same move done by Studio.
+- `CommandCreateSimulation` can't be imported without the GUI (its classes use Qt at import), so `Drive` makes
+  the simulation's objects itself, with the properties FreeCAD's solver reads.

@@ -214,6 +214,9 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "pipe": "pipe",  # a pipe along a path (PLAN 4.6)
                "new-part": "new-part", "ground": "ground", "part-active": "part-active",  # many parts (PLAN 5.1)
                "insert-part": "insert-part",  # a part from another file (PLAN 5.2)
+               "joint": "joint",  # joints like Fusion's, and their kinds (PLAN 5.4)
+               "joint-rigid": "joint-rigid", "joint-revolute": "joint-revolute", "joint-slider": "joint-slider",
+               "joint-cylindrical": "joint-cylindrical", "joint-ball": "joint-ball", "joint-screw": "joint-screw",
                # ways to draw FreeCAD has no command for (studio.viewmodels.context_toolbar.WAYS)
                "rectangle-3-point": "rectangle-3-point", "rectangle-3-point-center": "rectangle-3-point-center",
                "line-center": "line-center", "circle-2-point": "circle-2-point",

@@ -148,6 +148,11 @@ Seen again 2026-11-28 late: `test_palette_window.Wiring.test_s_and_ctrl_k_open_t
 failed (the palette never visible), in the full TestStudioGui run and alone, while Windows' "Your battery is
 running low." notification held the foreground (found with GetForegroundWindow). Once it had gone (the laptop
 plugged in), the palette tests passed, and the next full run had 200 OK.
+Seen again 2026-11-30 late, unlocked, the user back at the machine (VS Code in the foreground): `test_tasks_panel.MediumSize`'s
+two hide checks failed in the full TestStudioModelingGui run (122 of 124 OK), alone, and alone with the last
+commit's Studio files copied back into the build: not that day's change (5.4 Joint). FreeCAD hides the empty
+panel once the 3D view takes the focus, which a test window can't take while another app the user is working in
+holds it. CI (no one at the keyboard) is the check.
 
 ### Known upstream issue: a geometry's text extension is saved unescaped
 

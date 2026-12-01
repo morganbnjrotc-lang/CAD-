@@ -1606,8 +1606,12 @@ bool AssemblyObject::isJointTypeConnecting(App::DocumentObject* joint)
     }
 
     JointType jointType = getJointType(joint);
-    return jointType != JointType::RackPinion && jointType != JointType::Screw
-        && jointType != JointType::Gears && jointType != JointType::Belt;
+    if (jointType == JointType::Screw) {
+        // Studio (docs/CORE_PATCHES.md): a screw with no slider to drive holds its two parts itself
+        return slidingPartIndex(joint) == 0;
+    }
+    return jointType != JointType::RackPinion && jointType != JointType::Gears
+        && jointType != JointType::Belt;
 }
 
 
@@ -1859,13 +1863,11 @@ std::shared_ptr<ASMTJoint> AssemblyObject::makeMbdJointOfType(App::DocumentObjec
 
         case JointType::Screw: {
             int slidingIndex = slidingPartIndex(joint);
-            if (slidingIndex == 0) {  // invalid this joint needs a slider
-                return nullptr;
-            }
-
-            if (slidingIndex != 1) {
+            if (slidingIndex == 2) {
                 swapJCS(joint);  // make sure that sliding is first.
             }
+            // Studio (docs/CORE_PATCHES.md): with no slider to drive (0), the screw holds its two parts
+            // itself, a nut on a bolt: makeMbdJoint adds the cylindrical joint keeping them on one axis.
 
             auto mbdJoint = CREATE<ASMTScrewJoint>::With();
             mbdJoint->pitch = getJointDistance(joint);
@@ -2083,6 +2085,17 @@ std::vector<std::shared_ptr<MbD::ASMTJoint>> AssemblyObject::makeMbdJoint(App::D
     mbdJoint->setMarkerI(fullMarkerNameI);
     mbdJoint->setMarkerJ(fullMarkerNameJ);
 
+    std::vector<std::shared_ptr<MbD::ASMTJoint>> mbdJoints {mbdJoint};
+    if (jointType == JointType::Screw && slidingPartIndex(joint) == 0) {
+        // Studio (docs/CORE_PATCHES.md): a screw holding its two parts itself turns and slides on one
+        // axis (this cylindrical joint), the screw tying the slide to the turn by its pitch.
+        auto axis = CREATE<ASMTCylindricalJoint>::With();
+        axis->setName(joint->getFullName() + "-Cylindrical");
+        axis->setMarkerI(fullMarkerNameI);
+        axis->setMarkerJ(fullMarkerNameJ);
+        mbdJoints.insert(mbdJoints.begin(), axis);
+    }
+
     // Add limits if needed. We do not add if this is a simulation or their might clash.
     if (motions.empty()) {
         if (jointType == JointType::Slider || jointType == JointType::Cylindrical) {
@@ -2295,7 +2308,7 @@ std::vector<std::shared_ptr<MbD::ASMTJoint>> AssemblyObject::makeMbdJoint(App::D
         }
     }
 
-    return {mbdJoint};
+    return mbdJoints;
 }
 
 std::string AssemblyObject::handleOneSideOfJoint(

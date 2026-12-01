@@ -1625,6 +1625,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/insert-part.svg"
   },
   {
+   "name": "Studio_Joint",
+   "workbench": null,
+   "menu_text": "Joint",
+   "tooltip": "Holds a part to another at a spot on each (a face, an edge, a hole's center) and lets it move only as you choose: rigid, turning, sliding, both, any way about a ball, or as a screw",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/joint.svg"
+  },
+  {
    "name": "Studio_NewPart",
    "workbench": null,
    "menu_text": "New Part",
