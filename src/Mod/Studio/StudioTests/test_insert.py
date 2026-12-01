@@ -144,6 +144,14 @@ class Link(_Files, unittest.TestCase):
             assembly.insert(doc, source, link=True)
         self.assertEqual(len(assembly.parts(doc)), 1, "nothing inserted")
 
+    def test_the_design_stays_the_active_one(self):
+        """The file opened hidden for the link became the active design: the next tools worked on it."""
+        source = self.source()
+        doc = self.design()
+        FreeCAD.setActiveDocument(doc.Name)
+        assembly.insert(doc, source, link=True)
+        self.assertEqual(FreeCAD.ActiveDocument, doc)
+
 
 class Copy(_Files, unittest.TestCase):
     def test_a_copy_is_the_designs_own(self):
@@ -190,6 +198,15 @@ class Copy(_Files, unittest.TestCase):
         loose = [o for o in doc.Objects if o.getParentGeoFeatureGroup() is None and o.TypeId not in
                  (assembly.ASSEMBLY,)]
         self.assertEqual(loose, [], "nothing copied outside the assembly")
+
+    def test_the_design_stays_the_active_one(self):
+        """The file opened hidden for the copy, then closed, left no active design: Ctrl+Z did nothing (the
+        user's try, 2026-11-29)."""
+        source = self.source()
+        doc = self.design()
+        FreeCAD.setActiveDocument(doc.Name)
+        assembly.insert(doc, source, link=False)
+        self.assertEqual(FreeCAD.ActiveDocument, doc)
 
 
 class Step(_Files, unittest.TestCase):

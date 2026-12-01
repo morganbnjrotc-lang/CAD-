@@ -82,12 +82,30 @@ class InsertPart(unittest.TestCase):
                          "Ctrl+Z took the copy away")
         self.assertEqual(len(source.Objects), in_file, "the file untouched")
 
+    def test_ctrl_z_takes_a_copy_away_from_a_file_not_open(self):
+        """The user's try (2026-11-29): Copy from a file picked, not open here, then Ctrl+Z. The file, opened
+        hidden for the copy and closed again, left no design active, so Undo had nothing to work on."""
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        settle(100)
+        parts, problem = assembly_shell.insert_file(self.source, link=False)
+        self.assertEqual(problem, "")
+        settle(100)
+        self.assertIs(FreeCADGui.activeDocument().Document, self.doc, "the design is still the one in front")
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(100)
+        self.assertEqual(assembly.parts(self.doc), [self.first], "Ctrl+Z took the copy away")
+
     def test_a_link_comes_in_once_the_design_is_saved(self):
         self.doc.saveAs(os.path.join(self.folder, "Design.FCStd"))
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        settle(100)
         (part,), problem = assembly_shell.insert_file(self.source, link=True)
         self.assertEqual(problem, "")
         self.assertEqual(part.TypeId, "App::Link")
         self.assertTrue(part.isValid())
+        settle(100)
+        self.assertIs(FreeCAD.ActiveDocument, self.doc, "not the file, opened hidden for the link")
+        self.assertIs(FreeCADGui.activeDocument().Document, self.doc)
 
     def test_a_refused_insert_says_why_and_changes_nothing(self):
         parts, problem = assembly_shell.insert_file(self.source, link=True)  # the design isn't saved

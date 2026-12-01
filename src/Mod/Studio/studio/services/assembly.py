@@ -271,6 +271,7 @@ def insert(doc, path, link=True):
         if link and not doc.FileName:
             raise ValueError("To link a part from another file, save this design first: the link is kept "
                              "relative to its file")
+        active = FreeCAD.ActiveDocument
         source, opened = _open(path)
         try:
             made = assembly_of(source)
@@ -292,6 +293,10 @@ def insert(doc, path, link=True):
         finally:
             if opened and (not link or "new" not in locals()):
                 FreeCAD.closeDocument(source.Name)
+            # opening the file hidden made it the active design, and closing it left none: the next tool (or
+            # Ctrl+Z) would work on the wrong one, or on nothing
+            if active is not None and active.Name in FreeCAD.listDocuments():
+                FreeCAD.setActiveDocument(active.Name)
         if len(new) == 1:
             new[0].Label = name
     else:

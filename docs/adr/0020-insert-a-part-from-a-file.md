@@ -54,3 +54,6 @@ one at the top for one solid, a container (`App::Part`) holding them for several
   tells when its file changed and keeps the placement on updating.
 - A linked file opens (hidden) with the design; moving or renaming it breaks the link (FreeCAD's), which 5.3's
   badge can point out.
+- Opening a file hidden makes it FreeCAD's active document, and closing it leaves none: after a link the next
+  tools worked on the linked file, after a copy on nothing (Ctrl+Z did nothing: the user's report, 2026-11-29;
+  found 2026-11-30). Insert Part makes the design that was active the active one again.
