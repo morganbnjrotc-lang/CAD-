@@ -1,7 +1,7 @@
 # 0021 — A linked part out of date
 
-- **Status:** proposed (2026-11-30: PLAN 5.3; the badge in the model tree the user's pick, which needs a small
-  core patch; accepted once the user has tried it)
+- **Status:** accepted (2026-11-30: PLAN 5.3; the badge in the model tree the user's pick, which needs a small
+  core patch; the user tried it the same day, a bracket changed from outside the app then updated: "it works")
 - **Date:** 2026-11-30
 
 ## Context
