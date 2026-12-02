@@ -57,7 +57,7 @@ def start():
     """Joint: the assembly in edit while the panel is open, the panel with Fusion's kinds."""
     global _panel
     doc = FreeCAD.ActiveDocument
-    made = assembly_service.assembly_of(doc)
+    made = assembly_service.mark(assembly_service.assembly_of(doc))  # a design made before the mark
     gui = FreeCADGui.getDocument(doc.Name)
     entered = not _in_edit(gui)
     if entered:

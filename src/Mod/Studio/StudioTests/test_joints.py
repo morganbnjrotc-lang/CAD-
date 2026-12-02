@@ -254,6 +254,69 @@ class FaceToFace(_Joined, unittest.TestCase):
         self.assertGreater(self.overlap(), 1, "and it stays so")
 
 
+class Grounded(unittest.TestCase):
+    """The grounded part never moves, whatever the joints: the user's try (2026-12-01), their practice design (a
+    base block grounded, a pin, a wheel), a first joint pin to base, then a second wheel to pin, and the base
+    moved (FreeCAD's solver turned it over: a screw's in the chain)."""
+
+    IN = 25.4
+
+    def design(self):
+        """The practice design: the base (grounded, the first part), the pin and the wheel, apart."""
+        doc = FreeCAD.newDocument(f"Grounded_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(FreeCAD.closeDocument, doc.Name)
+
+        def part(kind, where, **sizes):
+            body = assembly.new_part(doc)
+            feature = body.newObject(kind, "Shape")
+            for name, value in sizes.items():
+                setattr(feature, name, value)
+            doc.recompute()
+            body.Placement.Base = where
+            return body
+
+        base = part("PartDesign::AdditiveBox", V(), Length=4 * self.IN, Width=3 * self.IN, Height=self.IN)
+        pin = part("PartDesign::AdditiveCylinder", V(6 * self.IN, 0.5 * self.IN, 0), Radius=0.25 * self.IN,
+                   Height=2 * self.IN)
+        wheel = part("PartDesign::AdditiveCylinder", V(9 * self.IN, 1.5 * self.IN, 0), Radius=self.IN,
+                     Height=0.25 * self.IN)
+        doc.recompute()
+        return doc, base, pin, wheel
+
+    def test_a_second_joint_leaves_the_grounded_part_where_it_is(self):
+        # the wheel onto the pin's bottom (FreeCAD's joint, the assembly unmarked, moved the pin and so the base),
+        # then onto its top with screws in the chain (FreeCAD's solver turned the base: docs/CORE_PATCHES.md)
+        for first, second, pin_spot in (("Revolute", "Screw", "Face2"), ("Screw", "Ball", "Face2"),
+                                        ("Screw", "Screw", "Face3"), ("Screw", "Ball", "Face3"),
+                                        ("Ball", "Screw", "Face3")):
+            with self.subTest(first=first, second=second, pin_spot=pin_spot):
+                doc, base, pin, wheel = self.design()
+                start = FreeCAD.Placement(base.Placement)
+                joints.make(doc, first, (base, ["Shape.Face6"]), (pin, ["Shape.Face3"]))
+                self.assertTrue(base.Placement.isSame(start, 1e-6), f"first joint: {base.Placement}")
+                joints.make(doc, second, (wheel, ["Shape.Face3"]), (pin, [f"Shape.{pin_spot}"]))
+                self.assertTrue(base.Placement.isSame(start, 1e-6), f"second joint: {base.Placement}")
+
+    def test_the_grounded_part_picked_second_stays_and_the_other_comes_to_it(self):
+        for kind in joints.KINDS:
+            with self.subTest(kind=kind):
+                doc, base, pin, wheel = self.design()
+                start = FreeCAD.Placement(base.Placement)
+                joints.make(doc, kind, (wheel, ["Shape.Face3"]), (base, ["Shape.Face6"]))
+                self.assertTrue(base.Placement.isSame(start, 1e-6), f"the base: {base.Placement}")
+                doc.recompute()
+                self.assertAlmostEqual(wheel.Shape.BoundBox.ZMin, self.IN, places=4, msg="the wheel on the base")
+
+    def test_a_design_made_before_its_assembly_was_marked(self):
+        """Designs made by New Part before the fix: their assembly isn't marked as FreeCAD's; a joint marks it."""
+        doc, base, pin, wheel = self.design()
+        assembly.assembly_of(doc).Type = ""
+        start = FreeCAD.Placement(base.Placement)
+        joints.make(doc, "Rigid", (wheel, ["Shape.Face3"]), (base, ["Shape.Face6"]))
+        self.assertTrue(base.Placement.isSame(start, 1e-6), f"the base: {base.Placement}")
+        self.assertEqual(assembly.assembly_of(doc).Type, "Assembly")
+
+
 class Mistakes(unittest.TestCase):
     def test_a_design_with_one_part(self):
         doc = FreeCAD.newDocument(f"Joints_{uuid.uuid4().hex[:8]}")

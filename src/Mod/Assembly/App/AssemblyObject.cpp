@@ -358,6 +358,14 @@ int AssemblyObject::solve(bool enableRedo)
         return -1;
     }
 
+    // Studio (docs/CORE_PATCHES.md): a solve that moved a grounded part is refused, as a drag step's is
+    // (doDragStep). The solver can return one: a screw in the chain turned a grounded base over.
+    if (!validateNewPlacements()) {
+        lastSolverStatus = -1;
+        updateSolveStatus();
+        return -1;
+    }
+
     setNewPlacements();
     updateRigidPlacementCache();
 
@@ -731,6 +739,11 @@ bool AssemblyObject::validateNewPlacements()
     // First we check if a grounded object has moved. It can happen that they flip.
     auto groundedParts = getGroundedParts();
     for (auto* obj : groundedParts) {
+        if (!obj) {
+            // Studio (docs/CORE_PATCHES.md): the assembly's Origin, not restored yet while a file opens
+            // (solve() checks too now; a drag never met one)
+            continue;
+        }
         auto* propPlacement = obj->getPlacementProperty();
         if (propPlacement) {
             Base::Placement oldPlc = propPlacement->getValue();

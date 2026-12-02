@@ -136,6 +136,21 @@ class JointTool(unittest.TestCase):
         self.doc.recompute()
         self.assertGreater(self.block.Shape.common(self.pin.Shape).Volume, 1, "kept as the user turned it")
 
+    def test_the_grounded_part_stays_whichever_is_picked_first(self):
+        """The user's try (2026-12-01): a joint moved the grounded part. Their design was made before Studio marked
+        its assembly as FreeCAD's New Assembly does; unmarked, FreeCAD's joint moved the part picked second."""
+        self.made.Type = ""  # as New Part made it before the mark
+        start = FreeCAD.Placement(self.block.Placement)
+        panel = self.open_tool()
+        self.pick(self.pin, "Cylinder.Face2")  # the free part first
+        self.pick(self.block, "Box.Face6")  # the grounded one second
+        self.assertTrue(self.block.Placement.isSame(start, 1e-6), f"the block stays: {self.block.Placement}")
+        self.doc.recompute()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg="the pin comes onto the block")
+        self.assertTrue(panel.accept())
+        settle(100)
+        self.assertTrue(self.block.Placement.isSame(start, 1e-6), "and stays once made")
+
     def test_a_rigid_joint_is_called_rigid(self):
         panel = self.open_tool()
         self.pick(self.block, "Box.Face6")

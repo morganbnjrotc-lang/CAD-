@@ -43,6 +43,10 @@ module when one is made; its joints and grounding (`JointObject`) work without t
    the active one first, as in Fusion. Studio's command service runs a hook just before every tool; view,
    measure and assembly tools leave the active part alone.
 
+Amended 2026-12-01: the assembly is marked as FreeCAD's New Assembly marks one (`Type = "Assembly"`); left
+unmarked, FreeCAD's joint code treated it as no assembly and moved the part picked second, even a grounded one
+(ADR 0022, decision 5).
+
 ## Consequences
 
 - Making a second part is one click, and the design is ready for joints (5.4) and dragging (5.5).

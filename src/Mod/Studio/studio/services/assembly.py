@@ -87,6 +87,15 @@ def _move_in(made, obj):
         made.addObject(obj)
 
 
+def mark(made):
+    """`made` marked as FreeCAD's New Assembly marks an assembly (its Type), returned: FreeCAD's joint code treats
+    it as an assembly only then. Unmarked, a joint moved the part picked second, even a grounded one (the user's
+    try, 2026-12-01: designs made before the mark get it when a joint is made)."""
+    if made is not None and made.Type != "Assembly":
+        made.Type = "Assembly"
+    return made
+
+
 def _join(doc, existing, new):
     """`new` parts join the design's `existing` ones: in its assembly, made (the first part grounded) once there
     are two parts; the assembly, or None."""
@@ -94,7 +103,7 @@ def _join(doc, existing, new):
     if made is None:
         if len(existing) + len(new) < 2:
             return None
-        made = doc.addObject(ASSEMBLY, "Assembly")
+        made = mark(doc.addObject(ASSEMBLY, "Assembly"))
         made.Label = "Assembly"
         made.newObject(JOINTS, "Joints")
         everyone = existing + new

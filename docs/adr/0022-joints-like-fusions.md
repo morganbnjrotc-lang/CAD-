@@ -38,6 +38,14 @@ Measured 2026-11-30:
   (a cylinder's two ends: both +Z). So a pin joined by its top face sank into the block; by its bottom face, it
   stood on it. Turning the moving part round (FreeCAD's Reverse, `flipOnePart`) and solving keeps it turned,
   for every kind.
+- 2026-12-01, the user's next try: a second joint moved the grounded part. A copy of their practice design,
+  every kind for two joints and six pairs of picks (432 runs): 41 of 216 moved it, every one where the free
+  part was picked before the grounded one, or before a part joined to it. Studio's assembly wasn't marked as
+  FreeCAD's New Assembly marks one (`Type = "Assembly"`), and FreeCAD's joint code treats an unmarked one as
+  no assembly: it moves the part picked second, doesn't swap the grounded part first, doesn't solve. Marked,
+  5 were left, all with screws in a chain (Screw then Screw, Screw then Ball, Ball then Screw): FreeCAD's
+  solver itself returned the grounded part turned (1 to 72 degrees), and `solve()` applied it; its drag
+  step already refused such a result. One run hung, in the unmarked design; none once marked.
 
 ## Decision
 
@@ -59,13 +67,17 @@ Measured 2026-11-30:
    circle the flat face it lies on (a hole's or a pin's end); a corner, a straight edge or a round face has no
    one way out and is left as FreeCAD puts it. Done once, when the second spot is picked, so Reverse after it
    stays the user's choice.
-5. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
+5. **The grounded part never moves** (the user's report, 2026-12-01): Studio marks its assembly as FreeCAD's
+   New Assembly does (`assembly.mark`: when New Part or Insert Part makes it, and when a joint is made in a
+   design made before), and FreeCAD's `solve()` refuses a result that moved a grounded part (a core patch,
+   the user's pick; `docs/CORE_PATCHES.md`). A refused solve leaves the parts where FreeCAD brought them.
+6. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
    (a turn of 45° each way, a slide of a quarter of the part's size, a screw one turn), played once by itself
    when both spots are picked or the kind changes, and again with Show motion. Its objects (a simulation, its
    motions) are made for it and removed after; the part ends where it was. Rigid has nothing to show; Ball turns
    any way, so it shows by dragging (5.5).
-6. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
-7. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
+7. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
+8. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
    for the kinds that hold positions, driven for the screw; the tool in the app (`StudioTests.gui.test_joints`).
 
 ## Consequences
@@ -74,5 +86,8 @@ Measured 2026-11-30:
   on top of it (FreeCAD's panel is made to be subclassed) and names Fixed Rigid in its list.
 - The assembly is in edit only while the tool is open: dragging a part with the solver live (5.5) will need it
   in edit at other times too, or the same move done by Studio.
+- With screws in a chain FreeCAD's solver can fail to find where the parts go (its result refused): the
+  joint is kept, the parts stay where they were brought. Worth a look with dragging (5.5), which solves
+  over and over.
 - `CommandCreateSimulation` can't be imported without the GUI (its classes use Qt at import), so `Drive` makes
   the simulation's objects itself, with the properties FreeCAD's solver reads.

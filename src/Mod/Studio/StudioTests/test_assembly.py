@@ -58,6 +58,13 @@ class NewPart(_Design, unittest.TestCase):
         self.assertFalse(assembly.is_grounded(part))
         self.assertIsNotNone(assembly.joint_group(made))
 
+    def test_the_assembly_is_marked_as_freecads_new_assembly_marks_it(self):
+        """FreeCAD's joint code treats it as an assembly only if its Type says so; unmarked, a joint moved the
+        part picked second even when grounded (the user's try, 2026-12-01)."""
+        self.body_with_a_box()
+        assembly.new_part(self.doc)
+        self.assertEqual(assembly.assembly_of(self.doc).Type, "Assembly")
+
     def test_later_parts_join_the_same_assembly(self):
         self.body_with_a_box()
         second = assembly.new_part(self.doc)

@@ -158,6 +158,7 @@ def make(doc, kind, first, second, pitch=None):
     made = assembly.assembly_of(doc)
     if made is None:
         raise ValueError("A joint holds a part to another: the design needs two parts (New Part, Insert Part)")
+    assembly.mark(made)  # a design made before the mark: FreeCAD's joint would move the grounded part
     import JointObject  # FreeCAD's Assembly
 
     joint = assembly.joint_group(made).newObject("App::FeaturePython", kind)
