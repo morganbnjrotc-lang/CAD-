@@ -46,6 +46,11 @@ Measured 2026-11-30:
   5 were left, all with screws in a chain (Screw then Screw, Screw then Ball, Ball then Screw): FreeCAD's
   solver itself returned the grounded part turned (1 to 72 degrees), and `solve()` applied it; its drag
   step already refused such a result. One run hung, in the unmarked design; none once marked.
+- Then the user grounded the pin as well as the base (grounded by itself as the first part: nothing showed it),
+  joined the wheel to the pin, and tried to join the base to the pin: neither could move. Each try kept its
+  joint (FreeCAD's panel keeps whatever OK is pressed on), five in all, among them a slider fighting a rigid
+  joint between the same parts: the design couldn't be solved any more, even with the pin freed (freeing
+  re-solves: Ground recomputes). With only the two joints meant, it solved.
 
 ## Decision
 
@@ -71,13 +76,23 @@ Measured 2026-11-30:
    New Assembly does (`assembly.mark`: when New Part or Insert Part makes it, and when a joint is made in a
    design made before), and FreeCAD's `solve()` refuses a result that moved a grounded part (a core patch,
    the user's pick; `docs/CORE_PATCHES.md`). A refused solve leaves the parts where FreeCAD brought them.
-6. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
+6. **A joint that can't be met isn't kept by itself** (the user's pick, 2026-12-01; `joints.problem`): once
+   both spots are picked the panel says why in plain words, in red: both parts grounded (neither can move:
+   unground one), the two parts already joined by another joint (it would fight or repeat it), or, solved,
+   it isn't met (`joints.is_met`: its spots together, on the axis for a slider, cylindrical or screw, their
+   axes lined up but a ball's; FreeCAD's solve can return no error and leave a joint unmet). OK then asks
+   *Remove it* (the default, and Esc) or *Keep it*. No motion is shown for such a joint.
+7. **Grounded parts show a pin** on their tree icon, as Fusion shows them (the user's pick;
+   `studio.shell.grounded`, a badge through `studio.shell.badges`, which shows an out-of-date badge first: one
+   badge per icon). It follows Ground both ways, a new assembly, undo and redo, and designs opened, checking
+   once a design is recomputed, opened, undone or redone, not on every change.
+8. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
    (a turn of 45° each way, a slide of a quarter of the part's size, a screw one turn), played once by itself
    when both spots are picked or the kind changes, and again with Show motion. Its objects (a simulation, its
    motions) are made for it and removed after; the part ends where it was. Rigid has nothing to show; Ball turns
    any way, so it shows by dragging (5.5).
-7. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
-8. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
+9. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
+10. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
    for the kinds that hold positions, driven for the screw; the tool in the app (`StudioTests.gui.test_joints`).
 
 ## Consequences

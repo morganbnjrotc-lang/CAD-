@@ -151,6 +151,60 @@ def face_each_other(joint):
     return True
 
 
+def _parts(joint):
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    return UtilsAssembly.getMovingPart(joint.Reference1), UtilsAssembly.getMovingPart(joint.Reference2)
+
+
+def _joins(joint):
+    """The two parts `joint` joins, as a set; empty for one that isn't a joint between two parts."""
+    if not hasattr(joint, "Reference1") or not joint.Reference1 or not joint.Reference2:
+        return set()
+    return {p for p in _parts(joint) if p is not None}
+
+
+def is_met(joint, tolerance=1e-3):
+    """Whether the assembly holds `joint` as its kind says: its spots together (on its axis for a slider,
+    cylindrical or screw), their axes lined up (but a ball's). FreeCAD's other kinds aren't judged: True."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    kind = joint.JointType
+    if kind not in KINDS.values():
+        return True
+    first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
+    second = UtilsAssembly.getJcsGlobalPlc(joint.Placement2, joint.Reference2)
+    z = FreeCAD.Vector(0, 0, 1)
+    axis, other = first.Rotation.multVec(z), second.Rotation.multVec(z)
+    apart = second.Base - first.Base
+    on_axis = kind in ("Slider", "Cylindrical", "Screw")
+    together = (apart.cross(axis).Length if on_axis else apart.Length) < tolerance
+    lined_up = kind == "Ball" or axis.cross(other).Length < 1e-6
+    return together and lined_up
+
+
+def problem(joint):
+    """Why `joint` can't be met, in a sentence for the user, or None (the Joint tool says it, and doesn't keep
+    such a joint unless asked): both its parts grounded, so neither can move; the two parts already joined by
+    another joint, which it would fight or repeat; or, the assembly solved, it isn't met: it fights the joints
+    already there. Solves the assembly."""
+    first, second = _parts(joint)
+    if first is None or second is None:
+        return None
+    names = f"{first.Label} and {second.Label}"
+    if assembly.is_grounded(first) and assembly.is_grounded(second):
+        return f"{names} are both grounded, so neither can move. Unground one (Ground) to join them."
+    pair = {first, second}
+    made = next(o for o in joint.InListRecursive if o.TypeId == assembly.ASSEMBLY)
+    others = [o.Label for o in assembly.joint_group(made).Group
+              if o is not joint and not getattr(o, "Suppressed", False) and _joins(o) == pair]
+    if others:
+        return f"{names} are already joined ({', '.join(others)}): a second joint would fight or repeat it."
+    if made.solve() != 0 or not is_met(joint):
+        return f"It can't be met: it fights the joints already holding {names}."
+    return None
+
+
 def make(doc, kind, first, second, pitch=None):
     """A `kind` joint holding `second` to `first`, each (a part, [the spot: its element]); returns it."""
     if kind not in KINDS:

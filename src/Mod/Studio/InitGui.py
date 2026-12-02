@@ -27,7 +27,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
 
     def Activated(self):
         from studio.shell import (appearance, assembly, display, emboss, environment, export_threads,
-                                  extrude_direction, extrude_regions, feature_panels, field_defaults, home,
+                                  extrude_direction, extrude_regions, feature_panels, field_defaults, grounded, home,
                                   linked_files, new_features, pipe, shaft_threads, shortcuts, sketching, spline3d,
                                   tasks_panel, thread_fit, tool_groups, units, warmup, window)
 
@@ -70,6 +70,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         assembly.install_once()
         # Back in the app, linked parts whose file was saved elsewhere get a badge and the Update bar (PLAN 5.3).
         linked_files.install_once()
+        # Grounded parts get a pin on their tree icon, as Fusion shows them (PLAN 5.4).
+        grounded.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).

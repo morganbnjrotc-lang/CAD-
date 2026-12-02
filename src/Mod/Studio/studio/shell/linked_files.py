@@ -35,9 +35,9 @@ def message(paths):
 
 
 def _set_badge(part, pixmap, tip):
-    import StudioGui  # Studio's C++ helpers
+    from studio.shell import badges  # one badge per icon: out of date shown before grounded
 
-    return StudioGui.set_badge(part[0], part[1], pixmap, tip)
+    return badges.put(part, "out-of-date", pixmap, tip)
 
 
 class Bar(QtWidgets.QFrame):

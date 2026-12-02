@@ -9,6 +9,7 @@ from StudioTests.test_local_only import (  # noqa: F401
     NoNetworkGuardTest,
     StudioIsLocalOnlyTest,
 )
+from StudioTests.test_badges import Badges  # noqa: F401
 from StudioTests.test_branding import BrandingTest  # noqa: F401
 from StudioTests.test_commands import (  # noqa: F401
     Catalog,
@@ -73,6 +74,7 @@ from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401
 from StudioTests.test_joints import Mistakes as JointMistakes  # noqa: F401
 from StudioTests.test_joints import Motion as JointMotion  # noqa: F401
 from StudioTests.test_joints import Preview as JointPreview  # noqa: F401
+from StudioTests.test_joints import Problems as JointProblems  # noqa: F401
 from StudioTests.test_insert import Iges as InsertIges  # noqa: F401
 from StudioTests.test_insert import Link as InsertLink  # noqa: F401
 from StudioTests.test_insert import Mistakes as InsertMistakes  # noqa: F401

@@ -254,10 +254,8 @@ class FaceToFace(_Joined, unittest.TestCase):
         self.assertGreater(self.overlap(), 1, "and it stays so")
 
 
-class Grounded(unittest.TestCase):
-    """The grounded part never moves, whatever the joints: the user's try (2026-12-01), their practice design (a
-    base block grounded, a pin, a wheel), a first joint pin to base, then a second wheel to pin, and the base
-    moved (FreeCAD's solver turned it over: a screw's in the chain)."""
+class _Practice:
+    """The user's practice design (2026-12-01): a base block (grounded, the first part), a pin and a wheel."""
 
     IN = 25.4
 
@@ -280,8 +278,15 @@ class Grounded(unittest.TestCase):
                    Height=2 * self.IN)
         wheel = part("PartDesign::AdditiveCylinder", V(9 * self.IN, 1.5 * self.IN, 0), Radius=self.IN,
                      Height=0.25 * self.IN)
+        base.Label, pin.Label, wheel.Label = "Base", "Pin", "Wheel"
         doc.recompute()
         return doc, base, pin, wheel
+
+
+class Grounded(_Practice, unittest.TestCase):
+    """The grounded part never moves, whatever the joints: the user's try (2026-12-01), a first joint pin to base,
+    then a second wheel to pin, and the base moved (Studio's assembly unmarked, and FreeCAD's solver turned it
+    over with screws in the chain)."""
 
     def test_a_second_joint_leaves_the_grounded_part_where_it_is(self):
         # the wheel onto the pin's bottom (FreeCAD's joint, the assembly unmarked, moved the pin and so the base),
@@ -307,6 +312,17 @@ class Grounded(unittest.TestCase):
                 doc.recompute()
                 self.assertAlmostEqual(wheel.Shape.BoundBox.ZMin, self.IN, places=4, msg="the wheel on the base")
 
+    def test_ungrounding_lets_a_joint_made_meanwhile_take_effect(self):
+        """The user's try: the pin grounded too, a joint to the base couldn't move either; freed, the pin goes."""
+        doc, base, pin, wheel = self.design()
+        assembly.set_grounded(pin, True)
+        joints.make(doc, "Rigid", (pin, ["Shape.Face2"]), (base, ["Shape.Face6"]))
+        self.assertAlmostEqual(pin.Placement.Base.x, 6 * self.IN, places=4, msg="held: it stays")
+        assembly.set_grounded(pin, False)
+        doc.recompute()
+        self.assertAlmostEqual(pin.Shape.BoundBox.ZMin, self.IN, places=4, msg="freed: onto the base")
+        self.assertTrue(base.Placement.isSame(FreeCAD.Placement(), 1e-6), "the base stays")
+
     def test_a_design_made_before_its_assembly_was_marked(self):
         """Designs made by New Part before the fix: their assembly isn't marked as FreeCAD's; a joint marks it."""
         doc, base, pin, wheel = self.design()
@@ -315,6 +331,42 @@ class Grounded(unittest.TestCase):
         joints.make(doc, "Rigid", (wheel, ["Shape.Face3"]), (base, ["Shape.Face6"]))
         self.assertTrue(base.Placement.isSame(start, 1e-6), f"the base: {base.Placement}")
         self.assertEqual(assembly.assembly_of(doc).Type, "Assembly")
+
+
+class Problems(_Practice, unittest.TestCase):
+    """Why a joint can't be met, in plain words (joints.problem), so the Joint tool doesn't keep it silently: the
+    user's try (2026-12-01) left five joints behind, each try kept, and the design couldn't be solved."""
+
+    def test_a_joint_that_is_met_has_no_problem(self):
+        doc, base, pin, wheel = self.design()
+        joint = joints.make(doc, "Rigid", (pin, ["Shape.Face2"]), (base, ["Shape.Face6"]))
+        self.assertIsNone(joints.problem(joint))
+
+    def test_both_parts_grounded(self):
+        doc, base, pin, wheel = self.design()
+        assembly.set_grounded(pin, True)
+        joint = joints.make(doc, "Rigid", (pin, ["Shape.Face2"]), (base, ["Shape.Face6"]))
+        reason = joints.problem(joint)
+        self.assertIn("both grounded", reason)
+        self.assertIn("Pin", reason)
+        self.assertIn("Base", reason)
+
+    def test_parts_already_joined(self):
+        doc, base, pin, wheel = self.design()
+        first = joints.make(doc, "Rigid", (pin, ["Shape.Face2"]), (base, ["Shape.Face6"]))
+        first.Label = "Pin on base"
+        again = joints.make(doc, "Slider", (base, ["Shape.Face6"]), (pin, ["Shape.Face2"]))
+        reason = joints.problem(again)
+        self.assertIn("already joined", reason)
+        self.assertIn("Pin on base", reason)
+
+    def test_a_joint_fighting_the_others(self):
+        """The wheel on the pin on the base, then the wheel to the base's top as well: it can't be in both."""
+        doc, base, pin, wheel = self.design()
+        joints.make(doc, "Rigid", (pin, ["Shape.Face2"]), (base, ["Shape.Face6"]))
+        joints.make(doc, "Rigid", (wheel, ["Shape.Face2"]), (pin, ["Shape.Face3"]))
+        fighting = joints.make(doc, "Rigid", (wheel, ["Shape.Face3"]), (base, ["Shape.Face6"]))
+        self.assertIn("can't be met", joints.problem(fighting))
 
 
 class Mistakes(unittest.TestCase):

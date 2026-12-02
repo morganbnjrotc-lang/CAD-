@@ -9,6 +9,7 @@ Show motion plays the joint's motion and puts the part back.
 
 import unittest
 import uuid
+from unittest import mock
 
 import FreeCAD
 import FreeCADGui
@@ -150,6 +151,56 @@ class JointTool(unittest.TestCase):
         self.assertTrue(panel.accept())
         settle(100)
         self.assertTrue(self.block.Placement.isSame(start, 1e-6), "and stays once made")
+
+    def test_a_joint_that_cant_be_met_says_why_and_isnt_kept(self):
+        """The user's try (2026-12-01): the pin grounded as well as the base, each try at joining them kept a joint
+        that couldn't be met, and the design couldn't be solved any more."""
+        assembly.set_grounded(self.pin, True)
+        start = FreeCAD.Placement(self.pin.Placement)
+        panel = self.open_tool()
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face2")
+        self.assertIn("both grounded", panel.problem.text(), "the panel says why")
+        self.assertFalse(panel.problem.isHidden())
+        asked = []
+        with mock.patch.object(joints_shell, "keep_anyway", lambda reason: asked.append(reason) or False):
+            self.assertTrue(panel.accept())
+        settle(100)
+        self.assertEqual(len(asked), 1, "OK asks")
+        self.assertEqual(self.joint_objects(), [], "Remove it: nothing kept")
+        self.assertTrue(self.pin.Placement.isSame(start, 1e-6))
+        self.assertFalse(self.in_edit(), "and no mode left behind")
+
+    def test_a_joint_that_cant_be_met_is_kept_when_asked(self):
+        assembly.set_grounded(self.pin, True)
+        panel = self.open_tool()
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face2")
+        with mock.patch.object(joints_shell, "keep_anyway", lambda reason: True):
+            self.assertTrue(panel.accept())
+        settle(100)
+        self.assertEqual(len(self.joint_objects()), 1, "Keep it")
+
+    def test_a_joint_that_is_met_says_nothing_and_asks_nothing(self):
+        panel = self.open_tool()
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face2")
+        self.assertTrue(panel.problem.isHidden())
+
+        def never(reason):
+            raise AssertionError(f"asked: {reason}")
+
+        with mock.patch.object(joints_shell, "keep_anyway", never):
+            self.assertTrue(panel.accept())
+        settle(100)
+        self.assertEqual(len(self.joint_objects()), 1)
+
+    def test_the_question_offers_remove_and_keep(self):
+        box, remove, keep = joints_shell.problem_question("Base and Pin are both grounded.")
+        self.assertIn("both grounded", box.text())
+        self.assertEqual((remove.text(), keep.text()), ("Remove it", "Keep it"))
+        self.assertIs(box.defaultButton(), remove, "removing is the default")
+        box.deleteLater()
 
     def test_a_rigid_joint_is_called_rigid(self):
         panel = self.open_tool()

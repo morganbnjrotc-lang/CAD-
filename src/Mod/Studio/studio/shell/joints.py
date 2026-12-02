@@ -4,7 +4,9 @@
 Joint (Assemble) opens FreeCAD's joint panel, which already works as Fusion's does: pick a spot on each part (a
 face, an edge, a hole's center; the spot's frame shows as the pointer moves), and the second part comes to the
 first, the spots against each other (Studio's: FreeCAD's could put one part inside the other; its Reverse still
-turns it round). Studio adds a row of Fusion's kinds at its top, each with its drawing, a sentence saying how the part
+turns it round). A joint that can't be met (both parts grounded, the parts already joined, or fighting the
+joints already there: services.joints.problem) says why in red, and OK asks Remove it (the default) or Keep it
+(the user's try, 2026-12-01: every try was kept). Studio adds a row of Fusion's kinds at its top, each with its drawing, a sentence saying how the part
 moves, and Show motion: the joint's motion played (FreeCAD's solver, joints.Drive), there and back, the part
 back where it was. It plays once by itself when both spots are picked or the kind changes. FreeCAD's own list
 keeps its other kinds (distance, angle, gears…), Fixed named Rigid. A screw's parts are brought together too
@@ -70,6 +72,30 @@ def start():
         dialog.setDocumentName(doc.Name)
 
 
+def problem_question(reason):
+    """What OK asks of a joint that can't be met: (the box, its Remove it and Keep it buttons). Removing is the
+    default, and Esc."""
+    box = QtWidgets.QMessageBox(FreeCADGui.getMainWindow())
+    box.setIcon(QtWidgets.QMessageBox.Warning)
+    box.setWindowTitle("Joint")
+    box.setText(reason)
+    box.setInformativeText("This joint can't be met. Remove it, or keep it anyway?")
+    remove = box.addButton("Remove it", QtWidgets.QMessageBox.AcceptRole)
+    keep = box.addButton("Keep it", QtWidgets.QMessageBox.RejectRole)
+    box.setDefaultButton(remove)
+    box.setEscapeButton(remove)
+    return box, remove, keep
+
+
+def keep_anyway(reason):
+    """Whether the user keeps a joint that can't be met (the user's try, 2026-12-01: every try was kept)."""
+    box, _remove, keep = problem_question(reason)
+    box.exec_()
+    kept = box.clickedButton() is keep
+    box.deleteLater()
+    return kept
+
+
 def _panel_class():
     """FreeCAD's joint panel with Studio's row (made once: FreeCAD's Assembly loads on first use)."""
     global _Panel
@@ -82,6 +108,7 @@ def _panel_class():
             self._made, self._entered_edit = made, entered_edit
             self._drive, self._frame = None, 0
             self.kind_buttons, self.kind_label, self.motion_button = [], None, None  # the row: after FreeCAD's
+            self.problem = None  # why the joint can't be met, said under the kind (services.joints.problem)
             self._timer = QtCore.QTimer()
             self._timer.timeout.connect(self._step)
             super().__init__(JointObject.JointTypes.index("Fixed"), subclass=True)
@@ -113,6 +140,11 @@ def _panel_class():
             self.kind_label = QtWidgets.QLabel()
             self.kind_label.setWordWrap(True)
             column.addWidget(self.kind_label)
+            self.problem = QtWidgets.QLabel()
+            self.problem.setWordWrap(True)
+            self.problem.setStyleSheet("color: #C0392B")
+            self.problem.hide()
+            column.addWidget(self.problem)
             self.motion_button = QtWidgets.QPushButton("Show motion")
             self.motion_button.setToolTip("Plays how the part moves on this joint, then puts it back")
             self.motion_button.clicked.connect(self.play)
@@ -140,13 +172,23 @@ def _panel_class():
                 self.joint.Proxy.preSolve(self.joint)
                 JointObject.solveIfAllowed(self.assembly)
 
+        def _check(self):
+            """Why the joint can't be met, said in the panel; whether it can (services.joints.problem)."""
+            reason = service.problem(self.joint) if len(self.refs) == 2 else None
+            if self.problem is not None:
+                self.problem.setText(reason or "")
+                self.problem.setVisible(bool(reason))
+            return reason is None
+
         # FreeCAD's panel
         def onJointTypeChanged(self, index):
             self.stop()
             super().onJointTypeChanged(index)
             self._snap_screw()
+            met = self._check()
             self._sync()
-            self.play()
+            if met:
+                self.play()
 
         def _face_each_other(self):
             """The spots just picked against each other, the parts side by side (services.joints): once, when
@@ -161,17 +203,23 @@ def _panel_class():
             self._snap_screw()
             if picked == 1 and len(self.refs) == 2:
                 self._face_each_other()
+            met = self._check()
             self._sync()
-            self.play()
+            if met:
+                self.play()
 
         def removeSelection(self, doc_name, obj_name, sub_name, mousePos=None):
             self.stop()
             super().removeSelection(doc_name, obj_name, sub_name, mousePos)
+            self._check()
             self._sync()
 
         def accept(self):
             self.stop()
             if len(self.refs) == 2:
+                reason = service.problem(self.joint)
+                if reason and not keep_anyway(reason):
+                    return self.reject()  # FreeCAD's: the joint's undo step dropped, the parts back
                 self.joint.Label = self.kind()
             done = super().accept()
             if done:
