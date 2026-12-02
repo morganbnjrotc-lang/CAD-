@@ -1,7 +1,8 @@
 # 0022 — Joints like Fusion's
 
-- **Status:** proposed (2026-11-30: PLAN 5.4, Fusion's way as the user has picked for each tool so far; the
-  screw between two parts the user's pick, which needs a small core patch; accepted once the user has tried it)
+- **Status:** accepted (2026-12-02: PLAN 5.4, Fusion's way as the user has picked for each tool so far; the
+  screw between two parts the user's pick, which needs a small core patch; tried by the user over three
+  rounds of fixes, then: "it appears to work")
 - **Date:** 2026-11-30
 
 ## Context

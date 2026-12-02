@@ -5,7 +5,7 @@ A fast, fully local, lightweight CAD/CAM application built on top of [FreeCAD](h
 > **Status:** Phases 1 (foundation) and 2 (the clean, unified shell) are done: one environment with a
 > toolbar that follows the selection, keyboard shortcuts by context, a command palette, a Home page
 > with recent files and its own look (light and dark following Windows, line icons), checked against
-> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Now: Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect). See [docs/PLAN.md](docs/PLAN.md).
+> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Now: Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect). Next: Phase 5R, the user's play testing and a polish pass over everything built so far, before anything new. See [docs/PLAN.md](docs/PLAN.md).
 > Nothing below is implemented yet unless marked ✅.
 
 ## Principles

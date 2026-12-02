@@ -1,0 +1,22 @@
+# Polish log
+
+Rough edges waiting for [Phase 5R](PLAN.md#phase-5r--refine-play-testing-and-polish-after-phase-5-planned-2026-12-02)
+(play testing and polish), so they aren't lost while Phase 5 is finished. Anything that blocks the step being
+built is fixed then instead, not logged.
+
+How to add one: say it in chat in your own words ("the fillet panel…", "I couldn't find…"). It is written down
+here with where it happened. Claude's own finds are marked as such.
+
+**Kinds** (given in 5R.3 triage, with the user): **Blocks** (can't finish, a wrong result, lost work),
+**Confuses** (didn't know what to do or what happened), **Annoys** (works, but takes extra steps), **Looks**
+(looks off), **Wish** (something new: goes to a later phase), **Code** (nothing a user sees: cleanup).
+
+| # | Seen | Where | What happened | Kind | Status |
+|---|---|---|---|---|---|
+| 1 | 2026-12-01, the user | Joint, an assembly that can't be solved | FreeCAD's solver message, "over-constrained", was the only sign; it didn't say which joints fight or what to do. Joint now explains a joint that can't be met before it is kept (5.4), but FreeCAD's message is still what an already broken design shows. | Confuses | open |
+| 2 | 2026-12-02, Claude | Joint panel | Studio's row of Fusion's kinds sits on top of FreeCAD's own panel, which repeats the kinds in a list and adds its own words (Reverse, offsets, limits, "Joint Connector"). | Confuses | open |
+| 3 | 2026-12-02, Claude | Model tree, an assembly | FreeCAD's inner objects show by FreeCAD's names: the Joints group, "GroundedJoint" (the pin on the part's icon already says it is grounded). | Confuses | open |
+| 4 | 2026-12-02, Claude | Model tree and Assemble | The assembly's icons (the assembly, its Joints group, the joints) and the Assemble tools' icons are FreeCAD's colored ones, not Studio's line drawings (3.19 left them for their phase). | Looks | open |
+| 5 | 2026-11-17, Claude (3.2) | Sketch dimensions | Dimension labels show up to 6 significant digits: "2 in", but "0.23622 in" for a 6 mm size. | Looks | open |
+| 6 | 2026-11-21, Claude (3.8) | Display › Pretty, Gray Box, Realistic | Shadow edges are a little stepped (Coin's smoothing is off). | Looks | open |
+| 7 | 2026-12-02, Claude | Code: emboss, pipe, shaft threads, 3D spline | Each listens for FreeCAD's "file read" signal, which Python's observers never get (found with the grounded pin, 5.4). Harmless, since FreeCAD restores their views itself, but it is code that never runs. | Code | open |
