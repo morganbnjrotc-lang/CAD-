@@ -4,12 +4,15 @@
 The user's try (2026-12-01): a design's first part is grounded by itself (the solver needs one part held still)
 and nothing said so; they grounded a second part, and joining the two couldn't move either. The pin follows
 Ground (both ways), a new assembly, undo and redo, and designs opened. It checks once a design is recomputed
-(every command that grounds or frees a part recomputes), opened, undone or redone, not on every change.
+(every command that grounds or frees a part recomputes), opened, undone or redone, not on every change. FreeCAD
+tells Python's observers nothing once a design has been read, so a design made or opened is looked at when FreeCAD
+is back to its events, once it is read.
 """
 
 import os
 
 import FreeCAD
+from PySide import QtCore  # FreeCAD's PySide shim
 
 from studio.services import assembly
 from studio.shell import badges
@@ -17,6 +20,7 @@ from studio.shell import badges
 KIND = "grounded"
 PIN = os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "badges", "grounded.svg")
 TOOLTIP = "Grounded: held still, the other parts joined to it. Ground frees it."
+WAIT_MS = 100  # between looks at a design still being read
 
 _watch = None
 
@@ -40,11 +44,25 @@ class Watch:
     def pinned(self, doc):
         return set(self._pinned.get(doc.Name, ()))
 
-    # FreeCAD's document observer
-    def slotRecomputedDocument(self, doc):
+    def later(self, name, wait=0):
+        """The design named `name` looked at once FreeCAD is back to its events and has read it (opening shows
+        progress, which runs events while it reads)."""
+        QtCore.QTimer.singleShot(wait, lambda: self._read(name))
+
+    def _read(self, name):
+        doc = FreeCAD.listDocuments().get(name)
+        if doc is None:  # closed meanwhile
+            return
+        if FreeCAD.isRestoring() or doc.Restoring:
+            self.later(name, WAIT_MS)
+            return
         self.refresh(doc)
 
-    def slotFinishRestoreDocument(self, doc):
+    # FreeCAD's document observer
+    def slotCreatedDocument(self, doc):
+        self.later(doc.Name)  # made, or being opened: FreeCAD has yet to read it
+
+    def slotRecomputedDocument(self, doc):
         self.refresh(doc)
 
     def slotUndoDocument(self, doc):
