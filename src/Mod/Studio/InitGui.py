@@ -28,8 +28,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (appearance, assembly, display, emboss, environment, export_threads,
                                   extrude_direction, extrude_regions, feature_panels, field_defaults, grounded, home,
-                                  linked_files, new_features, pipe, shaft_threads, shortcuts, sketching, spline3d,
-                                  tasks_panel, thread_fit, tool_groups, units, warmup, window)
+                                  linked_files, new_features, part_drag, pipe, shaft_threads, shortcuts, sketching,
+                                  spline3d, tasks_panel, thread_fit, tool_groups, units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -72,6 +72,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         linked_files.install_once()
         # Grounded parts get a pin on their tree icon, as Fusion shows them (PLAN 5.4).
         grounded.install_once()
+        # A part grabbed in the view is dragged as its joints allow, the solver live, no assembly mode (PLAN 5.5).
+        part_drag.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).

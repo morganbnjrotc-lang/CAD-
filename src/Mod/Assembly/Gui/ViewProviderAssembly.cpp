@@ -480,9 +480,8 @@ bool ViewProviderAssembly::mouseMove(const SbVec2s& cursorPos, Gui::View3DInvent
 
 bool ViewProviderAssembly::tryMouseMove(const SbVec2s& cursorPos, Gui::View3DInventorViewer* viewer)
 {
-    if (!isInEditMode()) {
-        return false;
-    }
+    // Studio (docs/CORE_PATCHES.md): no edit-mode check. FreeCAD's viewer passes the mouse only to the view
+    // provider in edit; Studio passes it here outside edit mode too, to drag parts without the assembly mode.
 
     // Initialize or cancel the dragging of parts
     if (canStartDragging) {
@@ -666,9 +665,8 @@ bool ViewProviderAssembly::mouseButtonPressed(
     Q_UNUSED(cursorPos);
     Q_UNUSED(viewer);
 
-    if (!isInEditMode()) {
-        return false;
-    }
+    // Studio (docs/CORE_PATCHES.md): no edit-mode check, as in tryMouseMove; outside edit mode a press only
+    // starts a drag (no double-click editing of joints).
 
     // Left Mouse button ****************************************************
     if (Button == 1) {
@@ -677,7 +675,7 @@ bool ViewProviderAssembly::mouseButtonPressed(
             auto now = std::chrono::steady_clock::now();
             long nowMillis
                 = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
-            if (nowMillis - lastClickTime < 500) {
+            if (isInEditMode() && nowMillis - lastClickTime < 500) {
                 auto* joint = getSelectedJoint();
                 if (joint) {
                     // Double-click detected
@@ -807,7 +805,11 @@ bool ViewProviderAssembly::getSelectedObjectsWithinAssembly(bool addPreselection
         return false;
     }
 
-    if (!moveOnlyPreselected) {
+    // Studio (docs/CORE_PATCHES.md): outside edit mode (Studio's drag) only the part under the pointer moves, so
+    // a drag on a grounded part or beside the parts doesn't move the parts that are picked.
+    const bool onlyPreselected = moveOnlyPreselected || !isInEditMode();
+
+    if (!onlyPreselected) {
         for (auto& selObj : Gui::Selection().getSelectionEx(
                  "",
                  App::DocumentObject::getClassTypeId(),
@@ -859,7 +861,7 @@ bool ViewProviderAssembly::getSelectedObjectsWithinAssembly(bool addPreselection
 
             if (!alreadyIn) {
                 auto* pPlc = obj->getPlacementProperty();
-                if (!ctrlPressed && !moveOnlyPreselected) {
+                if (!ctrlPressed && !onlyPreselected) {
                     docsToMove.clear();
                 }
 

@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Parts dragged in the view as their joints allow (PLAN 5.5, docs/adr/0023; studio.shell.part_drag), the mouse
+going through FreeCAD's 3D view (StudioGui's synthetic events), seen from the top.
+
+The design: a base (grounded, the first part), an arm on a revolute joint on its top, a block on a slider on its
+right side, and a free part with no joint. A part grabbed and dragged moves as its joints allow, the solver
+live (FreeCAD's drag, without its assembly mode); one undo step. A click still only picks; a drag that starts
+beside the parts, on the grounded base, or with a tool open moves nothing.
+"""
+
+import math
+import unittest
+import uuid
+
+import FreeCAD
+import FreeCADGui
+from PySide import QtWidgets  # FreeCAD's PySide shim
+from pivy import coin  # noqa: F401  (FreeCAD hands out Coin nodes, the camera's, only once pivy is loaded)
+
+import StudioGui
+from StudioTests.gui.sketch_input import CUBE, TASKS, camera_still, settle
+from studio.services import assembly
+from studio.services import joints
+
+V = FreeCAD.Vector
+HEIGHT = 250.0  # mm across the view's height
+MIDDLE = (35.0, 30.0)  # mm: the middle of the design, seen from the top
+NEAR = 1.5  # mm: a few pixels' worth (250 mm over some 700 pixels), where a drag ends
+
+
+class _Tool:
+    """A tool's panel, open while a drag is tried."""
+
+    def __init__(self):
+        self.form = QtWidgets.QWidget()
+
+    def accept(self):
+        return True
+
+    def reject(self):
+        return True
+
+
+class PartDrag(unittest.TestCase):
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("PartDrag" + uuid.uuid4().hex[:8])
+        self.addCleanup(self.close)
+        self.base = self.part(V(0, 0, 0), 100, 60, 20)  # the first part: grounded
+        self.arm = self.part(V(0, 100, 0), 60, 10, 5)
+        self.block = self.part(V(150, 0, 0), 10, 10, 10)
+        self.free = self.part(V(-50, -5, 0), 10, 10, 10)
+        # the arm's bottom on the base's top, turning about the middle of both; the block's left side on the base's
+        # right side, sliding along X
+        self.revolute = joints.make(self.doc, "Revolute", (self.base, ["Shape.Face6"]), (self.arm, ["Shape.Face5"]))
+        self.slider = joints.make(self.doc, "Slider", (self.base, ["Shape.Face2"]), (self.block, ["Shape.Face1"]))
+        self.doc.recompute()
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        view = FreeCADGui.ActiveDocument.ActiveView
+        view.setCameraType("Orthographic")
+        view.viewTop()
+        self.assertTrue(camera_still(view), "the camera kept moving after turning to the top")
+        camera = view.getCameraNode()
+        camera.height.setValue(HEIGHT)
+        camera.position.setValue(MIDDLE[0], MIDDLE[1], 300)
+        self.assertTrue(camera_still(view), "the camera kept moving after zooming")
+        self.assertTrue(assembly.is_grounded(self.base), "the first part is grounded")
+        self.assertTrue(joints.is_met(self.revolute) and joints.is_met(self.slider), "the joints hold to start")
+        self.placements = {part.Name: FreeCAD.Placement(part.Placement) for part in self.parts()}
+
+    def part(self, where, length, width, height):
+        body = assembly.new_part(self.doc)
+        box = body.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = length, width, height
+        self.doc.recompute()
+        body.Placement.Base = where
+        return body
+
+    def parts(self):
+        return self.base, self.arm, self.block, self.free
+
+    def close(self):
+        if FreeCADGui.Control.activeDialog():
+            FreeCADGui.Control.closeDialog()
+            settle(100)
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(50)
+
+    # -- input ------------------------------------------------------------------------------------------
+
+    def at(self, point):
+        px, py = StudioGui.view_point(point.x, point.y, point.z)
+        width, height = StudioGui.view_size()
+        where = f"{point} is at pixel ({px:.0f}, {py:.0f}) of a {width} x {height} view"
+        self.assertTrue(20 <= px <= width - 20 and 20 <= py <= height - 20, f"{where}: outside it")
+        self.assertFalse(px > width - CUBE and py < CUBE, f"{where}: under the navigation cube")
+        if FreeCADGui.Control.activeDialog():
+            self.assertFalse(px > width - TASKS and py > CUBE, f"{where}: under the Tasks panel")
+        return px, py
+
+    def drag(self, start, end, steps=8):
+        (x0, y0), (x1, y1) = self.at(start), self.at(end)
+        StudioGui.view_mouse("press", x0, y0)  # the pointer comes over the part first, as a real one does
+        settle()
+        for n in range(1, steps + 1):
+            StudioGui.view_mouse("move", x0 + (x1 - x0) * n / steps, y0 + (y1 - y0) * n / steps)
+            settle(30)
+        StudioGui.view_mouse("release", x1, y1)
+        settle(150)
+
+    # -- checks -----------------------------------------------------------------------------------------
+
+    def moved(self, part):
+        return not part.Placement.isSame(self.placements[part.Name], 1e-6)
+
+    def assertStill(self, *parts):
+        for part in parts:
+            self.assertFalse(self.moved(part), f"{part.Label} moved: {part.Placement}")
+
+    def turned(self, part):
+        """How far `part` has turned about Z since the start, in degrees (-180..180)."""
+        start = self.placements[part.Name].Rotation.multVec(V(1, 0, 0))
+        now = part.Placement.Rotation.multVec(V(1, 0, 0))
+        return math.degrees(math.atan2(start.cross(now).z, start.dot(now)))
+
+    # -- tests ------------------------------------------------------------------------------------------
+
+    def test_a_part_on_a_revolute_joint_turns_about_its_axis(self):
+        # the arm's right end (on top of it, x 75) dragged round to above the axis (50, 30): a quarter turn
+        self.drag(V(75, 30, 25), V(50, 55, 25))
+        self.assertTrue(60 < abs(self.turned(self.arm)) < 120, f"the arm turned {self.turned(self.arm):.1f}°")
+        self.assertTrue(joints.is_met(self.revolute), "the arm still on its joint")
+        self.assertAlmostEqual(self.arm.Placement.Base.z, self.placements[self.arm.Name].Base.z, places=6)
+        self.assertStill(self.base, self.block, self.free)
+
+    def test_a_part_on_a_slider_moves_only_along_it(self):
+        # the block's top dragged right and up: it slides right only (the slider runs along X)
+        start = self.block.Placement.Base
+        self.drag(V(105, 30, 10), V(125, 50, 10))
+        moved = self.block.Placement.Base - start
+        self.assertGreater(moved.x, 10, f"the block slid {moved}")
+        self.assertAlmostEqual(moved.y, 0, places=4)
+        self.assertAlmostEqual(moved.z, 0, places=4)
+        self.assertTrue(joints.is_met(self.slider), "the block still on its slider")
+        self.assertStill(self.base, self.arm, self.free)
+
+    def test_a_free_part_follows_the_pointer(self):
+        start = self.free.Placement.Base
+        self.drag(V(-45, 0, 10), V(-45, 40, 10))
+        moved = self.free.Placement.Base - start
+        self.assertLess((moved - V(0, 40, 0)).Length, NEAR, f"the free part moved {moved}")
+        self.assertStill(self.base, self.arm, self.block)
+
+    def test_the_grounded_part_stays_and_nothing_else_moves(self):
+        steps = self.doc.UndoCount
+        self.drag(V(10, 10, 20), V(10, 50, 20))
+        self.assertStill(*self.parts())
+        self.assertEqual(self.doc.UndoCount, steps, "no undo step for nothing")
+
+    def test_a_drag_is_one_undo_step(self):
+        steps = self.doc.UndoCount
+        self.drag(V(75, 30, 25), V(50, 55, 25))
+        self.assertTrue(self.moved(self.arm))
+        self.assertEqual(self.doc.UndoCount, steps + 1)
+        self.doc.undo()
+        settle(100)
+        self.assertStill(*self.parts())
+
+    def test_a_drag_on_the_grounded_part_leaves_the_picked_parts_too(self):
+        # FreeCAD's own drag (in its assembly mode) moves the picked parts when the one grabbed can't move
+        FreeCADGui.Selection.addSelection(self.free)
+        settle()
+        self.drag(V(10, 10, 20), V(10, 50, 20))
+        self.assertStill(*self.parts())
+
+    def test_a_click_picks_and_moves_nothing(self):
+        # a hand's click: the pointer moves a few pixels between press and release
+        steps = self.doc.UndoCount
+        x, y = self.at(V(-45, 0, 10))
+        StudioGui.view_mouse("move", x, y)
+        settle()
+        StudioGui.view_mouse("press", x, y)
+        settle()
+        StudioGui.view_mouse("move", x + 3, y + 2)
+        settle()
+        StudioGui.view_mouse("release", x + 3, y + 2)
+        settle(150)
+        picked = [assembly.part_of(obj) for obj in FreeCADGui.Selection.getSelection()]  # its shape, in the part
+        self.assertEqual([part.Name for part in picked if part is not None], [self.free.Name])
+        self.assertStill(*self.parts())
+        self.assertEqual(self.doc.UndoCount, steps)
+
+    def test_a_drag_beside_the_parts_moves_nothing_picked(self):
+        # FreeCAD's own drag (in its assembly mode) moves what is picked wherever the drag starts
+        FreeCADGui.Selection.addSelection(self.free)
+        settle()
+        self.drag(V(-20, 110, 0), V(-20, 140, 0))
+        self.assertStill(*self.parts())
+
+    def test_nothing_moves_while_a_tool_is_open(self):
+        FreeCADGui.Control.showDialog(_Tool())
+        settle(200)
+        self.drag(V(-45, 0, 10), V(-45, 40, 10))
+        self.assertStill(*self.parts())
+
+
+if __name__ == "__main__":
+    unittest.main()

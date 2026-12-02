@@ -39,6 +39,7 @@
 
 #include <CXX/Extensions.hxx>
 
+#include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
 #include <Base/PyObjectBase.h>  // PyMOD_INIT_FUNC
@@ -53,6 +54,9 @@
 #include <Inventor/annex/FXViz/nodes/SoShadowDirectionalLight.h>
 #include <Inventor/annex/FXViz/nodes/SoShadowGroup.h>
 #include <Inventor/annex/FXViz/nodes/SoShadowStyle.h>
+#include <Inventor/events/SoLocation2Event.h>
+#include <Inventor/events/SoMouseButtonEvent.h>
+#include <Inventor/nodes/SoEventCallback.h>
 #include <Inventor/nodes/SoClipPlane.h>
 #include <Inventor/nodes/SoCoordinate3.h>
 #include <Inventor/nodes/SoFaceSet.h>
@@ -829,6 +833,195 @@ private:
     SoNodeSensor* sensor = nullptr;
 };
 
+/// Parts dragged in the view as their joints allow, without an assembly mode (PLAN 5.5, docs/adr/0023).
+/// FreeCAD's assembly drags its parts with the solver live (a part on a revolute joint turns, on a slider
+/// slides, a free one follows the pointer, grounded ones stay; one undo step), but only in its assembly mode,
+/// where FreeCAD's viewer passes the mouse to the assembly's view provider. Studio passes it outside that mode
+/// (FreeCAD's drag runs there too, moving only the part under the pointer: docs/CORE_PATCHES.md): a left press
+/// on a part of the design's assembly, once the pointer has moved a few pixels (a click still only picks),
+/// then the pointer's moves and the release. Nothing is passed while a tool or an edit is open, or with Ctrl,
+/// Shift or another button held (FreeCAD's picking and orbiting).
+class PartDrag
+{
+public:
+    /// Watches `viewer`'s mouse, once; whether it wasn't watched yet.
+    static bool install(Gui::View3DInventorViewer* viewer)
+    {
+        if (viewer->property(marker).toBool()) {
+            return false;
+        }
+        viewer->setProperty(marker, true);
+        viewer->addEventCallback(SoEvent::getClassTypeId(), &PartDrag::event, nullptr);
+        return true;
+    }
+
+private:
+    /// A left press on a part, until it is let go.
+    struct Grab
+    {
+        Gui::View3DInventorViewer* viewer = nullptr;
+        SbVec2s at;
+        std::string document;
+        std::string assembly;  // what was under the pointer (FreeCAD's preselection): the assembly, and the
+        std::string sub;       // path in it to the part's face, edge or corner
+        float x = 0;
+        float y = 0;
+        float z = 0;
+        bool dragging = false;
+    };
+
+    static void event(void* /*data*/, SoEventCallback* node)
+    {
+        auto* viewer = static_cast<Gui::View3DInventorViewer*>(node->getUserData());
+        const SoEvent* ev = node->getEvent();
+        try {
+            if (ev->isOfType(SoMouseButtonEvent::getClassTypeId())) {
+                if (SoMouseButtonEvent::isButtonPressEvent(ev, SoMouseButtonEvent::BUTTON1)) {
+                    finish(ev->getPosition());  // a release never heard
+                    grab = pressed(viewer, ev);
+                }
+                else if (SoMouseButtonEvent::isButtonReleaseEvent(ev, SoMouseButtonEvent::BUTTON1)) {
+                    if (grab && grab->viewer == viewer && finish(ev->getPosition())) {
+                        node->setHandled();
+                    }
+                    grab.reset();
+                }
+                else if (grab && !grab->dragging) {
+                    grab.reset();  // another button: FreeCAD's navigation (orbiting is middle and left)
+                }
+            }
+            else if (ev->isOfType(SoLocation2Event::getClassTypeId()) && grab && grab->viewer == viewer) {
+                if (moved(ev->getPosition())) {
+                    node->setHandled();
+                }
+            }
+        }
+        catch (const Base::Exception& error) {
+            grab.reset();
+            error.reportException();
+        }
+        catch (...) {
+            grab.reset();
+            Base::Console().error("Studio: a part's drag failed\n");
+        }
+    }
+
+    static std::optional<Grab> pressed(Gui::View3DInventorViewer* viewer, const SoEvent* ev)
+    {
+        constexpr auto otherButtons = Qt::MiddleButton | Qt::RightButton;
+        if (ev->wasCtrlDown() || ev->wasShiftDown() || (QApplication::mouseButtons() & otherButtons).toInt() != 0
+            || viewer->isEditing() || viewer->isSelecting() || !viewer->isSelectionEnabled()
+            || Gui::Control().activeDialog() || !Gui::Selection().hasPreselection()) {
+            return std::nullopt;
+        }
+        Gui::Document* gui = viewer->getDocument();
+        const SelectionChangesView pre(Gui::Selection().getPreselection());
+        if (!gui || pre.document != gui->getDocument()->getName()) {
+            return std::nullopt;
+        }
+        App::DocumentObject* root = gui->getDocument()->getObject(pre.object.c_str());
+        if (!root || !root->isDerivedFrom(Base::Type::fromName("Assembly::AssemblyObject"))) {
+            return std::nullopt;  // not a part of the design's assembly
+        }
+        Grab made;
+        made.viewer = viewer;
+        made.at = ev->getPosition();
+        made.document = pre.document;
+        made.assembly = pre.object;
+        made.sub = pre.sub;
+        made.x = pre.x;
+        made.y = pre.y;
+        made.z = pre.z;
+        return made;
+    }
+
+    /// The pointer moved with the part grabbed: the drag started once it is far enough, then followed.
+    /// Whether FreeCAD's drag has the move.
+    static bool moved(const SbVec2s& at)
+    {
+        Gui::ViewProvider* assembly = assemblyView();
+        if (!assembly) {
+            grab.reset();
+            return false;
+        }
+        Gui::View3DInventorViewer* viewer = grab->viewer;
+        if (!grab->dragging) {
+            const double reach = QApplication::startDragDistance() * viewer->getGLWidget()->devicePixelRatioF();
+            const double dx = at[0] - grab->at[0];
+            const double dy = at[1] - grab->at[1];
+            if (dx * dx + dy * dy < reach * reach) {
+                return false;
+            }
+            // FreeCAD's drag takes the part under the pointer when it starts: the one grabbed, not what the
+            // pointer has come over since
+            Gui::Selection().rmvPreselect();
+            Gui::Selection().setPreselect(
+                grab->document.c_str(),
+                grab->assembly.c_str(),
+                grab->sub.c_str(),
+                grab->x,
+                grab->y,
+                grab->z,
+                Gui::SelectionChanges::MsgSource::Internal
+            );
+            const bool picking = viewer->isSelectionEnabled();
+            assembly->mouseButtonPressed(1, true, grab->at, viewer);
+            assembly->mouseMove(grab->at, viewer);  // the drag starts where the part was grabbed
+            if (!picking || viewer->isSelectionEnabled()) {  // FreeCAD's drag turns picking off while it runs
+                grab.reset();  // nothing to move there (a grounded part)
+                return false;
+            }
+            grab->dragging = true;
+        }
+        assembly->mouseMove(at, viewer);
+        return true;
+    }
+
+    /// The drag ended at `at`, if one was running; whether one was.
+    static bool finish(const SbVec2s& at)
+    {
+        if (!grab || !grab->dragging) {
+            return false;
+        }
+        Gui::ViewProvider* assembly = assemblyView();
+        Gui::View3DInventorViewer* viewer = grab->viewer;
+        grab.reset();
+        if (assembly) {
+            assembly->mouseButtonPressed(1, false, at, viewer);  // FreeCAD's endMove: its undo step closed
+        }
+        return true;
+    }
+
+    static Gui::ViewProvider* assemblyView()
+    {
+        App::Document* doc = App::GetApplication().getDocument(grab->document.c_str());
+        App::DocumentObject* made = doc ? doc->getObject(grab->assembly.c_str()) : nullptr;
+        return made ? Gui::Application::Instance->getViewProvider(made) : nullptr;
+    }
+
+    /// FreeCAD's preselection message, its strings kept.
+    struct SelectionChangesView
+    {
+        explicit SelectionChangesView(const Gui::SelectionChanges& msg)
+            : document(msg.pDocName ? msg.pDocName : "")
+            , object(msg.pObjectName ? msg.pObjectName : "")
+            , sub(msg.pSubName ? msg.pSubName : "")
+            , x(msg.x)
+            , y(msg.y)
+            , z(msg.z)
+        {}
+        std::string document;
+        std::string object;
+        std::string sub;
+        float x;
+        float y;
+        float z;
+    };
+
+    static constexpr const char* marker = "StudioPartDrag";
+    static inline std::optional<Grab> grab;
+};
+
 /// Construction on and off while sketching (PLAN 3.13; Fusion's X). It runs FreeCAD's
 /// Sketcher_ToggleConstruction: with sketch geometry selected that switches the geometry to or from
 /// construction, otherwise it switches what gets drawn next. Python can't read whether construction
@@ -1264,6 +1457,14 @@ public:
             "tree_icon(document, object, size=32) -> QImage\n\n"
             "For tests: an object's icon with its view provider's badges, as the model tree draws it\n"
             "(without the tree's own marks: hidden, error, recompute). None if there is no such object."
+        );
+        add_varargs_method(
+            "drag_parts",
+            &Module::dragParts,
+            "drag_parts() -> int\n\n"
+            "Every 3D view not yet watched gets Studio's part drag (PLAN 5.5): a part of the design's assembly\n"
+            "grabbed and dragged moves as its joints allow, FreeCAD's drag without its assembly mode\n"
+            "(docs/CORE_PATCHES.md). Call it again for views opened later; how many views were new."
         );
         initialize("Studio's C++ helpers for the shell (docs/adr/0007, 0008, 0010).");
     }
@@ -2107,6 +2308,20 @@ private:
         }
         Gui::ViewProvider* vp = viewProviderOf(document, object);
         return vp != nullptr ? Py::Object(Py::String(vp->getBadge())) : Py::None();
+    }
+
+    Py::Object dragParts(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        long added = 0;
+        for (Gui::View3DInventor* view : allViews()) {
+            if (PartDrag::install(view->getViewer())) {
+                ++added;
+            }
+        }
+        return Py::Long(added);
     }
 
     Py::Object treeIcon(const Py::Tuple& args)

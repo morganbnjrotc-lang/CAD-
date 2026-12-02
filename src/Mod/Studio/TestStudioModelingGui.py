@@ -28,3 +28,4 @@ from StudioTests.gui.test_insert import InsertPart  # noqa: F401
 from StudioTests.gui.test_linked_files import OutOfDate as LinkedOutOfDate  # noqa: F401
 from StudioTests.gui.test_joints import JointTool  # noqa: F401
 from StudioTests.gui.test_grounded import GroundedBadge  # noqa: F401
+from StudioTests.gui.test_drag import PartDrag  # noqa: F401
