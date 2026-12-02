@@ -53,7 +53,7 @@ class _Joined:
             FreeCAD.closeDocument(self.doc.Name)
 
     def join(self, kind, **options):
-        """The pin's top face center onto the block's top face center (the joint's axis: up through both)."""
+        """The pin's bottom face center onto the block's top face center (the joint's axis: up through both)."""
         joint = joints.make(self.doc, kind, (self.block, ["Box.Face6"]), (self.pin, ["Cylinder.Face2"]), **options)
         self.start = FreeCAD.Placement(self.pin.Placement)
         self.frame = self.start.multiply(joint.Placement2)  # the joint's frame, in the design
@@ -70,6 +70,14 @@ class _Joined:
         self.pin.Placement = self.start
         self.made.solve()
         return relative
+
+    def tearDown_joint(self):
+        """Between kinds: the joints so far taken out, the pin where it started."""
+        for joint in assembly.joint_group(self.made).Group:
+            if joint.TypeId == "App::FeaturePython" and hasattr(joint, "JointType"):
+                self.doc.removeObject(joint.Name)
+        self.pin.Placement = FreeCAD.Placement(V(40, 0, 0), FreeCAD.Rotation())
+        self.made.solve()
 
     def assertSame(self, placement, expected, msg=None):
         self.assertTrue(placement.isSame(expected, 1e-4), f"{msg}: {placement} is not {expected}")
@@ -193,13 +201,57 @@ class Preview(_Joined, unittest.TestCase):
                 finally:
                     drive.close()
 
-    def tearDown_joint(self):
-        """Between kinds: the joints so far taken out, the pin where it started."""
-        for joint in assembly.joint_group(self.made).Group:
-            if joint.TypeId == "App::FeaturePython" and hasattr(joint, "JointType"):
-                self.doc.removeObject(joint.Name)
-        self.pin.Placement = FreeCAD.Placement(V(40, 0, 0), FreeCAD.Rotation())
+
+class FaceToFace(_Joined, unittest.TestCase):
+    """The two spots end up against each other, as Fusion puts them: the parts side by side, not one inside the
+    other. FreeCAD lines the spots' frames up the way they already point, and a face's frame points whichever way
+    the face was made, so a pin joined by its top face went into the block (the user's try, 2026-12-01).
+    FreeCAD's Reverse still turns it the other way."""
+
+    TOP, BOTTOM = "Cylinder.Face3", "Cylinder.Face2"  # the pin's flat ends: outside up, outside down
+    TOP_CIRCLE, TOP_CORNER = "Cylinder.Edge3", "Cylinder.Vertex2"
+
+    def joined(self, kind, spot):
+        joint = joints.make(self.doc, kind, (self.block, ["Box.Face6"]), (self.pin, [spot]))
+        self.doc.recompute()
+        return joint
+
+    def overlap(self):
+        return self.block.Shape.common(self.pin.Shape).Volume
+
+    def assertStandsOnTheBlock(self, msg):
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg=f"{msg}: on the block's top")
+        self.assertAlmostEqual(self.overlap(), 0, places=3, msg=f"{msg}: not in it")
+
+    def test_a_face_facing_the_same_way_is_turned_round(self):
+        for kind in joints.KINDS:
+            with self.subTest(kind=kind):
+                self.tearDown_joint()
+                self.joined(kind, self.TOP)
+                self.assertStandsOnTheBlock(f"{kind}, by its top face")
+
+    def test_faces_facing_each_other_already_stay_so(self):
+        self.joined("Rigid", self.BOTTOM)
+        self.assertStandsOnTheBlock("by its bottom face")
+        self.assertTrue(self.pin.Placement.Rotation.isSame(FreeCAD.Rotation(), 1e-6), "upright, as it was")
+
+    def test_a_circle_faces_out_as_its_flat_face(self):
+        self.joined("Revolute", self.TOP_CIRCLE)
+        self.assertStandsOnTheBlock("by its top circle's center")
+
+    def test_a_corner_has_no_outside_and_is_left_as_freecad_lines_it_up(self):
+        self.joined("Rigid", self.TOP_CORNER)
+        self.assertTrue(self.pin.Placement.Rotation.isSame(FreeCAD.Rotation(), 1e-6), "upright, not turned")
+
+    def test_reverse_still_turns_it_the_other_way(self):
+        joint = self.joined("Rigid", self.TOP)
+        joint.Proxy.flipOnePart(joint)  # FreeCAD's Reverse
         self.made.solve()
+        self.doc.recompute()
+        self.assertGreater(self.overlap(), 1, "into the block, as asked")
+        self.made.solve()
+        self.doc.recompute()
+        self.assertGreater(self.overlap(), 1, "and it stays so")
 
 
 class Mistakes(unittest.TestCase):

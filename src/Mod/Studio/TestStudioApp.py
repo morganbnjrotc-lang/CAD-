@@ -67,6 +67,7 @@ from StudioTests.test_assembly import Ground as AssemblyGround  # noqa: F401
 from StudioTests.test_assembly import Kept as AssemblyKept  # noqa: F401
 from StudioTests.test_assembly import NewPart as AssemblyNewPart  # noqa: F401
 from StudioTests.test_insert import Copy as InsertCopy  # noqa: F401
+from StudioTests.test_joints import FaceToFace as JointFaceToFace  # noqa: F401
 from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401
 from StudioTests.test_joints import Mistakes as JointMistakes  # noqa: F401
 from StudioTests.test_joints import Motion as JointMotion  # noqa: F401

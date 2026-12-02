@@ -10,8 +10,9 @@ Fusion's order, each made of FreeCAD's joint of the same motion (FreeCAD's "Fixe
 - Screw: turning and sliding together, by the thread's pitch (mm per turn). FreeCAD's screw joint, between the
   two parts themselves: a nut on a bolt (docs/CORE_PATCHES.md: FreeCAD's own drives a separate slider).
 
-The second part moves to the first (FreeCAD's joint brings the spots together, then the assembly is solved).
-No GUI here: the joint's view provider is added when the GUI is up.
+The second part moves to the first (FreeCAD's joint brings the spots together, then the assembly is solved),
+the spots against each other as Fusion puts them: the parts side by side, not one inside the other
+(face_each_other). No GUI here: the joint's view provider is added when the GUI is up.
 """
 
 import FreeCAD
@@ -110,6 +111,46 @@ def _reference(spot):
     return [part, elements if len(elements) == 2 else [elements[0], elements[0]]]
 
 
+def outside(ref):
+    """Which way a joint's spot (FreeCAD's joint reference) faces out of its part, in the design: a flat face's
+    outside, and a circle's on a flat face (a hole's or a pin's end) that face's. None for a spot with no one
+    way out: a corner, a straight edge, a round face, a part made of an array."""
+    import Part
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    part = UtilsAssembly.getObject(ref)
+    element = UtilsAssembly.getElementName(ref[1][0]) if part is not None else None
+    if not element or UtilsAssembly.isLinkArray(part) or hasattr(part, "ExpandArray"):
+        return None
+    shape = Part.getShape(part, noElementMap=True)  # where FreeCAD reads a spot's frame from
+    try:
+        spot = shape.getElement(element)
+    except Exception:  # noqa: BLE001 (an element gone: no outside)
+        return None
+    if isinstance(spot, Part.Edge) and spot.Curve.TypeId == "Part::GeomCircle":
+        flat = [f for f in shape.ancestorsOfType(spot, Part.Face) if f.Surface.TypeId == "Part::GeomPlane"]
+        spot = flat[0] if len(flat) == 1 else None
+    if not isinstance(spot, Part.Face) or spot.Surface.TypeId != "Part::GeomPlane":
+        return None
+    u0, u1, v0, v1 = spot.ParameterRange
+    normal = spot.normalAt((u0 + u1) / 2, (v0 + v1) / 2)  # outward: the face's orientation counted
+    in_part = part.Placement.Rotation.inverted().multVec(normal)  # the shape is placed as the part is
+    return UtilsAssembly.getGlobalPlacement(ref).Rotation.multVec(in_part)
+
+
+def face_each_other(joint):
+    """The joint's moving part turned round (FreeCAD's Reverse) if its spot faces out the same way as the other
+    part's, once FreeCAD has brought them together: FreeCAD lines the spots' frames up the way they already
+    point, and a flat face's frame points whichever way the face was made, so half the time one part went into
+    the other. True if turned (then solve the assembly). Spots with no one way out are left as FreeCAD put
+    them."""
+    first, second = outside(joint.Reference1), outside(joint.Reference2)
+    if first is None or second is None or first.dot(second) <= 0:
+        return False
+    joint.Proxy.flipOnePart(joint)
+    return True
+
+
 def make(doc, kind, first, second, pitch=None):
     """A `kind` joint holding `second` to `first`, each (a part, [the spot: its element]); returns it."""
     if kind not in KINDS:
@@ -127,5 +168,6 @@ def make(doc, kind, first, second, pitch=None):
     joint.Proxy.setJointConnectors(joint, [_reference(first), _reference(second)])
     if kind == "Screw":  # FreeCAD brings the spots together for its other kinds
         joint.Proxy.preSolve(joint)
+    if face_each_other(joint) or kind == "Screw":
         made.solve()
     return joint

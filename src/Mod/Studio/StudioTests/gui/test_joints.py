@@ -119,6 +119,23 @@ class JointTool(unittest.TestCase):
         self.assertAlmostEqual(self.pin.Shape.BoundBox.Center.x, self.block.Shape.BoundBox.Center.x, places=4)
         self.assertFalse(self.in_edit())
 
+    def test_the_picked_faces_end_up_against_each_other(self):
+        """The user's try (2026-12-01): a part joined by a face pointing the same way as the other's went into it.
+        Now the faces meet, as in Fusion; FreeCAD's Reverse still turns it the other way."""
+        panel = self.open_tool()
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face3")  # the pin's top: its outside up, as the block's top
+        self.doc.recompute()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg="standing on the block")
+        self.assertAlmostEqual(self.block.Shape.common(self.pin.Shape).Volume, 0, places=3, msg="not in it")
+        panel.onReverseClicked()
+        self.doc.recompute()
+        self.assertGreater(self.block.Shape.common(self.pin.Shape).Volume, 1, "Reverse: into the block")
+        self.assertTrue(panel.accept())
+        settle(100)
+        self.doc.recompute()
+        self.assertGreater(self.block.Shape.common(self.pin.Shape).Volume, 1, "kept as the user turned it")
+
     def test_a_rigid_joint_is_called_rigid(self):
         panel = self.open_tool()
         self.pick(self.block, "Box.Face6")

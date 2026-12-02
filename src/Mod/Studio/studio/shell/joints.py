@@ -3,7 +3,8 @@
 
 Joint (Assemble) opens FreeCAD's joint panel, which already works as Fusion's does: pick a spot on each part (a
 face, an edge, a hole's center; the spot's frame shows as the pointer moves), and the second part comes to the
-first. Studio adds a row of Fusion's kinds at its top, each with its drawing, a sentence saying how the part
+first, the spots against each other (Studio's: FreeCAD's could put one part inside the other; its Reverse still
+turns it round). Studio adds a row of Fusion's kinds at its top, each with its drawing, a sentence saying how the part
 moves, and Show motion: the joint's motion played (FreeCAD's solver, joints.Drive), there and back, the part
 back where it was. It plays once by itself when both spots are picked or the kind changes. FreeCAD's own list
 keeps its other kinds (distance, angle, gears…), Fixed named Rigid. A screw's parts are brought together too
@@ -147,10 +148,19 @@ def _panel_class():
             self._sync()
             self.play()
 
+        def _face_each_other(self):
+            """The spots just picked against each other, the parts side by side (services.joints): once, when
+            the second spot is picked, so Reverse after it is the user's to keep."""
+            if service.face_each_other(self.joint):
+                JointObject.solveIfAllowed(self.assembly)
+
         def addSelection(self, doc_name, obj_name, sub_name, mousePos=None):
             self.stop()
+            picked = len(self.refs)
             super().addSelection(doc_name, obj_name, sub_name, mousePos)
             self._snap_screw()
+            if picked == 1 and len(self.refs) == 2:
+                self._face_each_other()
             self._sync()
             self.play()
 

@@ -32,6 +32,12 @@ Measured 2026-11-30:
   joint, `generateSimulation`, `updateForFrame`) worked out frame by frame: a revolute turned 90° without
   sliding, a slider slid 5 mm without turning, and (patched) a screw of 2 mm pitch turned 90° and slid 0.5 mm.
   Frame 0 puts the parts back.
+- 2026-12-01, the user's try: a pin joined to a block went into it. FreeCAD lines the two spots' frames up the
+  way they already point (`preSolve`: "matched or flipped", whichever is closer), and a flat face's frame
+  points along its plane's axis, which is the face's outside or its inside depending on how the face was made
+  (a cylinder's two ends: both +Z). So a pin joined by its top face sank into the block; by its bottom face, it
+  stood on it. Turning the moving part round (FreeCAD's Reverse, `flipOnePart`) and solving keeps it turned,
+  for every kind.
 
 ## Decision
 
@@ -47,13 +53,19 @@ Measured 2026-11-30:
    its spots plus the screw constraint, counted as connecting them. FreeCAD's lead screw (a slider found) is
    unchanged. Studio brings a screw's parts together as FreeCAD does for its other kinds (`preSolve`). The
    pitch is the panel's Thread pitch.
-4. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
+4. **The spots against each other** (the user's ask, 2026-12-01; `joints.face_each_other`): once FreeCAD has
+   brought the spots together, if they face out the same way the moving part is turned round, as Fusion puts
+   them: side by side, not one inside the other. A spot's outside is a flat face's outward normal, or for a
+   circle the flat face it lies on (a hole's or a pin's end); a corner, a straight edge or a round face has no
+   one way out and is left as FreeCAD puts it. Done once, when the second spot is picked, so Reverse after it
+   stays the user's choice.
+5. **The motion shown** (`joints.Drive`): FreeCAD's simulation on the joint, there and back over two seconds
    (a turn of 45° each way, a slide of a quarter of the part's size, a screw one turn), played once by itself
    when both spots are picked or the kind changes, and again with Show motion. Its objects (a simulation, its
    motions) are made for it and removed after; the part ends where it was. Rigid has nothing to show; Ball turns
    any way, so it shows by dragging (5.5).
-5. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
-6. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
+6. **Limits** are FreeCAD's, in its panel (revolute, cylindrical, slider).
+7. **Tests:** each kind's motion by the solver's results, headless (`StudioTests.test_joints`): nudged and solved
    for the kinds that hold positions, driven for the screw; the tool in the app (`StudioTests.gui.test_joints`).
 
 ## Consequences
