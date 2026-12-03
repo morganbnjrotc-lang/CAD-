@@ -38,7 +38,10 @@ FreeCAD's drag rules copied, drifting from FreeCAD's fixes; the drag steps are C
    grounded part or beside the parts moves nothing.
 3. **A drag starts once the pointer has moved a few pixels** with the left button down on a part of the design's
    assembly (Qt's start-drag distance): a click still only picks, also with the hand's few pixels of movement
-   between press and release. The part grabbed is the one under the pointer at the press.
+   between press and release. The part grabbed is the one under the pointer at the press. FreeCAD's picking
+   takes a click's release before the view's event callbacks hear it, so the left button's release is also
+   watched on the view's widget (a Qt event filter), where it comes first: a grab that didn't become a drag ends
+   there (2026-12-03: without it, a clicked part followed the pointer as it moved on, no button held).
 4. **Nothing is dragged** while a tool or an edit is open (a sketch, a feature's panel, the Joint panel, which
    has FreeCAD's mode and drag itself), with Ctrl or Shift held (picking), or with another button held
    (orbiting is the middle and left buttons together in FreeCAD's CAD navigation).

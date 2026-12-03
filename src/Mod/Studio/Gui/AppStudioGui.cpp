@@ -852,10 +852,30 @@ public:
         }
         viewer->setProperty(marker, true);
         viewer->addEventCallback(SoEvent::getClassTypeId(), &PartDrag::event, nullptr);
+        QWidget* widget = viewer->getGLWidget();
+        widget->installEventFilter(new ReleaseWatch(widget));
         return true;
     }
 
 private:
+    /// FreeCAD's picking takes a click's release before the view's event callbacks hear it, so a part only
+    /// clicked stayed grabbed and followed the pointer, no button held. The left button's release is watched
+    /// on the view's widget too, where it comes first: a grab that didn't become a drag ends there.
+    class ReleaseWatch: public QObject
+    {
+    public:
+        using QObject::QObject;
+
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (event->type() == QEvent::MouseButtonRelease
+                && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton && grab && !grab->dragging) {
+                grab.reset();
+            }
+            return QObject::eventFilter(watched, event);
+        }
+    };
+
     /// A left press on a part, until it is let go.
     struct Grab
     {

@@ -190,6 +190,25 @@ class PartDrag(unittest.TestCase):
         self.assertStill(*self.parts())
         self.assertEqual(self.doc.UndoCount, steps)
 
+    def test_after_a_click_the_pointer_moving_on_moves_nothing(self):
+        # FreeCAD's picking takes the click's release (2026-12-03: the part then followed the pointer, no button
+        # held, as the pointer went on to something else)
+        steps = self.doc.UndoCount
+        x, y = self.at(V(-45, 0, 10))
+        StudioGui.view_mouse("move", x, y)
+        settle()
+        StudioGui.view_mouse("press", x, y)
+        settle()
+        StudioGui.view_mouse("release", x, y)
+        settle(150)
+        for n in range(1, 9):  # on to the middle of the view, no button held
+            StudioGui.view_mouse("move", x + 30 * n, y - 10 * n)
+            settle(30)
+        StudioGui.view_mouse("click", x + 240, y - 80)  # and a click there: a drag left running would end here
+        settle(150)
+        self.assertStill(*self.parts())
+        self.assertEqual(self.doc.UndoCount, steps)
+
     def test_a_drag_beside_the_parts_moves_nothing_picked(self):
         # FreeCAD's own drag (in its assembly mode) moves what is picked wherever the drag starts
         FreeCADGui.Selection.addSelection(self.free)
