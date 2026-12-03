@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Interactions in the app (PLAN 5.10, docs/adr/0028; studio.shell.interactions).
+
+A hammer dragged into a pin (real mouse events through the view, seen from the top) stops where it touches it.
+Mesh Gears turns two picked gears together; Follow Cam holds a picked flat face against a picked round face.
+"""
+
+import unittest
+
+import FreeCAD
+import FreeCADGui
+
+import StudioGui
+from StudioTests.gui.sketch_input import camera_still, settle
+from StudioTests.test_interactions import _Design
+from studio.services import assembly, library
+
+V = FreeCAD.Vector
+
+
+class InTheApp(_Design, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        FreeCADGui.Selection.clearSelection()
+        settle(50)
+
+    def close(self):
+        if FreeCADGui.Control.activeDialog():
+            FreeCADGui.Control.closeDialog()
+        FreeCADGui.Selection.clearSelection()
+        super().close()
+        settle(50)
+
+    def top(self, middle, height):
+        view = FreeCADGui.ActiveDocument.ActiveView
+        view.setCameraType("Orthographic")
+        view.viewTop()
+        camera_still(view)
+        camera = view.getCameraNode()
+        camera.height.setValue(height)
+        camera.position.setValue(middle.x, middle.y, 300)
+        camera_still(view)
+
+    def drag(self, start, end, steps=12):
+        x0, y0 = StudioGui.view_point(start.x, start.y, start.z)
+        x1, y1 = StudioGui.view_point(end.x, end.y, end.z)
+        StudioGui.view_mouse("press", x0, y0)
+        settle()
+        for n in range(1, steps + 1):
+            StudioGui.view_mouse("move", x0 + (x1 - x0) * n / steps, y0 + (y1 - y0) * n / steps)
+            settle(30)
+        StudioGui.view_mouse("release", x1, y1)
+        settle(300)
+
+    def test_a_dragged_hammer_stops_at_the_pin(self):
+        pin = self.box(V(50, -5, 0), 10, 10, 10)
+        self.held(pin, "Slider", along=V(1, 0, 0))
+        hammer = self.box(V(0, -5, 0), 10, 10, 10)
+        self.top(V(40, 0, 0), 160)
+        self.drag(V(5, 0, 10), V(85, 0, 10))
+        self.assertAlmostEqual(hammer.Shape.BoundBox.XMax, 50, delta=0.2, msg="stopped where it touches")
+        self.assertLessEqual(hammer.Shape.common(pin.Shape).Volume, 0.01)
+
+    def test_mesh_gears_on_two_picked_gears(self):
+        small = library.make(self.doc, "Spur gear", "module 1", teeth=20)
+        big = library.make(self.doc, "Spur gear", "module 1", teeth=40)
+        big.Placement.Base = V(30, 0, 0)
+        self.doc.recompute()
+        self.held(small, "Revolute")
+        self.held(big, "Revolute")
+        FreeCADGui.Selection.addSelection(small)
+        FreeCADGui.Selection.addSelection(big)
+        settle()
+        self.assertTrue(FreeCADGui.Command.get("Studio_MeshGears").isActive())
+        steps = self.doc.UndoCount
+        FreeCADGui.runCommand("Studio_MeshGears", 0)
+        settle()
+        made = assembly.joint_group(assembly.assembly_of(self.doc)).Group
+        self.assertIn("Gears", [getattr(j, "JointType", "") for j in made])
+        self.assertEqual(self.doc.UndoCount, steps + 1)
+
+    def test_follow_cam_on_two_picked_faces(self):
+        cam, _ = self.disc(V(0, 0, 0), 20, offset=V(8, 0, 0))
+        self.held(cam, "Revolute")
+        follower = self.box(V(40, -5, 0), 20, 10, 5)
+        self.held(follower, "Slider", along=V(1, 0, 0))
+        made = assembly.assembly_of(self.doc)
+        round_face = next(f"Face{n}" for n, f in enumerate(cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{follower.Name}.{follower.Tip.Name}.Face1")
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{cam.Name}.{cam.Tip.Name}.{round_face}")
+        settle()
+        picks = [(s.ObjectName, s.SubElementNames) for s in FreeCADGui.Selection.getSelectionEx("", 0)]
+        self.assertTrue(FreeCADGui.Command.get("Studio_FollowCam").isActive(), picks)
+        FreeCADGui.runCommand("Studio_FollowCam", 0)
+        settle()
+        self.assertAlmostEqual(follower.Shape.BoundBox.XMin, 28, places=3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,5 +27,11 @@ from StudioTests.gui.test_assembly import Parts as AssemblyParts  # noqa: F401
 from StudioTests.gui.test_insert import InsertPart  # noqa: F401
 from StudioTests.gui.test_linked_files import OutOfDate as LinkedOutOfDate  # noqa: F401
 from StudioTests.gui.test_joints import JointTool  # noqa: F401
+from StudioTests.gui.test_explode import ExplodeTool  # noqa: F401
+from StudioTests.gui.test_construction_solid import ConstructionSolid  # noqa: F401
+from StudioTests.gui.test_blocks import BlockPoints  # noqa: F401
+from StudioTests.gui.test_snap import SnapInTheApp  # noqa: F401
+from StudioTests.gui.test_interactions import InTheApp as InteractionsInTheApp  # noqa: F401
+from StudioTests.gui.test_library import LibraryPanel  # noqa: F401
 from StudioTests.gui.test_grounded import GroundedBadge  # noqa: F401
 from StudioTests.gui.test_drag import PartDrag  # noqa: F401

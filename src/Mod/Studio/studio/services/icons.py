@@ -217,6 +217,12 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "joint": "joint",  # joints like Fusion's, and their kinds (PLAN 5.4)
                "joint-rigid": "joint-rigid", "joint-revolute": "joint-revolute", "joint-slider": "joint-slider",
                "joint-cylindrical": "joint-cylindrical", "joint-ball": "joint-ball", "joint-screw": "joint-screw",
+               "explode": "explode",  # an exploded view (PLAN 5.6)
+               "construction-solid": "construction-solid",  # construction solids (PLAN 5.7)
+               "block-point": "block-point",  # building block points (PLAN 5.8)
+               "snap": "snap",  # snap together (PLAN 5.9)
+               "gears": "gears", "cam": "cam",  # interactions (PLAN 5.10)
+               "library": "library", "library-save": "library-save",  # the library (PLAN 5.11)
                # ways to draw FreeCAD has no command for (studio.viewmodels.context_toolbar.WAYS)
                "rectangle-3-point": "rectangle-3-point", "rectangle-3-point-center": "rectangle-3-point-center",
                "line-center": "line-center", "circle-2-point": "circle-2-point",

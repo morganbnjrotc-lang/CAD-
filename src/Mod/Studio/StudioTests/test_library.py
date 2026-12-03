@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""The library and the holes its parts make (PLAN 5.11, 5.12; docs/adr/0029, 0030): studio.services.library and
+studio.services.holes_for.
+
+Studio's own parts, made from the standards' tables, carry their building block points (a screw's thread, a nut's
+threaded hole, a washer's hole, a pin, a bearing's bore and outside, a gear's bore); they go at a building block
+point they fit (snapped), or one at each point of a sketch; the user's own parts are kept in their library folder.
+A screw put on a face cuts its hole: threaded or clearance, counterbored so its head is flush; a pin's hole is as
+deep as it is long; and the hole follows the screw when it is made again at another size.
+"""
+
+import os
+import shutil
+import tempfile
+import unittest
+import uuid
+
+import FreeCAD
+import Part
+
+from studio.services import assembly, blocks, holes_for, joints, library
+
+V = FreeCAD.Vector
+UP, DOWN = V(0, 0, 1), V(0, 0, -1)
+
+
+class _Design:
+    def setUp(self):
+        self.addCleanup(self.close)
+        self.doc = FreeCAD.newDocument(f"Library_{uuid.uuid4().hex[:8]}")
+        self.plate = assembly.new_part(self.doc)  # 60 x 40 x 10, grounded
+        box = self.plate.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+
+    def close(self):
+        if self.doc.Name in FreeCAD.listDocuments():
+            FreeCAD.closeDocument(self.doc.Name)
+
+    def kinds(self, part):
+        return sorted(p.kind for p in blocks.found(part))
+
+    def joined(self, a, b):
+        made = assembly.assembly_of(self.doc)
+        return [j for j in assembly.joint_group(made).Group if hasattr(j, "JointType") and joints._joins(j) == {a, b}]
+
+
+class Parts(_Design, unittest.TestCase):
+    def test_a_screw_its_head_and_thread(self):
+        screw = library.make(self.doc, "Socket head screw", "M6", length=16)
+        self.assertEqual(screw.Label, "Socket head screw M6 x 16")
+        box = screw.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, -6, places=4, msg="the head under z = 0")
+        self.assertAlmostEqual(box.ZMax, 16, places=4, msg="the thread 16 mm up")
+        self.assertAlmostEqual(box.XLength, 10, places=4, msg="the head 10 mm across")
+        (thread,) = [p for p in blocks.found(screw) if p.kind == "screw"]
+        self.assertAlmostEqual(thread.size, 6, places=6)
+        self.assertLess((thread.origin - V(0, 0, 0)).Length, 1e-6, "where the thread starts, under the head")
+        self.assertLess((thread.direction - UP).Length, 1e-6)
+
+    def test_an_inch_screw(self):
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=25.4)
+        (thread,) = [p for p in blocks.found(screw) if p.kind == "screw"]
+        self.assertAlmostEqual(thread.size, 6.35, places=4)
+        self.assertIn("1/4", thread.thread)
+
+    def test_a_nut_a_washer_a_pin_a_bearing(self):
+        nut = library.make(self.doc, "Hex nut", "M6")
+        self.assertIn("threaded hole", self.kinds(nut))
+        self.assertAlmostEqual(nut.Shape.BoundBox.ZLength, 5.2, places=4)
+        washer = library.make(self.doc, "Washer", "M6")
+        self.assertEqual(self.kinds(washer).count("hole"), 2, "open on both sides")
+        pin = library.make(self.doc, "Dowel pin", "6 mm", length=20)
+        self.assertEqual(self.kinds(pin), ["pin", "pin"])
+        bearing = library.make(self.doc, "Ball bearing", "608")
+        sizes = sorted({(p.kind, round(p.size, 3)) for p in blocks.found(bearing)})
+        self.assertEqual(sizes, [("hole", 8.0), ("pin", 22.0)], "its bore takes a shaft; it goes in a housing")
+
+    def test_a_spur_gear(self):
+        gear = library.make(self.doc, "Spur gear", "module 1", teeth=24)
+        self.assertEqual(gear.Label, "Spur gear module 1, 24 teeth")
+        box = gear.Shape.BoundBox
+        self.assertAlmostEqual(box.XLength, 26, delta=0.3, msg="24 teeth of module 1: 26 mm over the tips")
+        self.assertIn("hole", self.kinds(gear))
+
+    def test_mistakes(self):
+        with self.assertRaisesRegex(ValueError, "comes in"):
+            library.make(self.doc, "Hex nut", "M7")
+        with self.assertRaisesRegex(ValueError, "library's parts"):
+            library.make(self.doc, "Rivet", "M6")
+
+
+class Placing(_Design, unittest.TestCase):
+    def test_one_at_each_point_of_a_sketch(self):
+        sketch = self.plate.newObject("Sketcher::SketchObject", "Spots")
+        sketch.AttachmentSupport = [(self.plate.Origin.OriginFeatures[3], "")]
+        sketch.MapMode = "FlatFace"
+        sketch.AttachmentOffset = FreeCAD.Placement(V(0, 0, 10), FreeCAD.Rotation())
+        for x in (10, 30, 50):
+            sketch.addGeometry(Part.Point(V(x, 20, 0)))
+        self.doc.recompute()
+        points, normal = library.sketch_points(sketch)
+        made = library.insert(self.doc, "Dowel pin", "4 mm", length=8, at=[(p, normal * -1) for p in points])
+        self.assertEqual(len(made), 3)
+        for part, x in zip(made, (10, 30, 50)):
+            box = part.Shape.BoundBox
+            self.assertAlmostEqual(box.Center.x, x, places=4)
+            self.assertAlmostEqual(box.ZMax, 10, places=4, msg="its end on the face, going in")
+
+    def test_at_a_fitting_point_it_snaps(self):
+        nut = library.make(self.doc, "Hex nut", "M6")
+        nut.Placement.Base = V(100, 0, 0)
+        self.doc.recompute()
+        (mouth,) = [p for p in blocks.found(nut) if p.kind == "threaded hole" and p.direction.z > 0]
+        (screw,) = library.insert(self.doc, "Socket head screw", "M6", length=12, at=[(mouth.origin, DOWN)])
+        self.assertEqual([j.JointType for j in self.joined(screw, nut)], ["Fixed"])
+
+    def test_beside_the_design_with_nowhere_given(self):
+        (washer,) = library.insert(self.doc, "Washer", "M8")
+        self.assertTrue(library.is_library_part(washer))
+
+    def test_the_users_own(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        original = library.folder
+        library.folder = lambda: folder
+        self.addCleanup(setattr, library, "folder", original)
+        blocks.place(self.plate, "groove", self.plate.Tip, "Face6", size=3)
+        path = library.save(self.plate, "My plate")
+        self.assertEqual(library.own_parts(), {"My plate": path})
+        other = FreeCAD.newDocument("LibraryOther")
+        self.addCleanup(FreeCAD.closeDocument, other.Name)
+        assembly.new_part(other).newObject("PartDesign::AdditiveBox", "Shape")
+        other.recompute()
+        (copy,) = assembly.insert(other, path, link=False)
+        self.assertEqual([(p.kind, p.size) for p in blocks.placed(copy)], [("groove", 3)], "its points come along")
+
+
+class Holes(_Design, unittest.TestCase):
+    def screw_on_top(self, how="threaded", flush=True, size="M6", length=12):
+        screw = library.make(self.doc, "Socket head screw", size, length=length)
+        hole = holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how=how, flush=flush)
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        return screw, hole
+
+    def test_a_screw_cuts_its_threaded_hole_head_flush(self):
+        screw, hole = self.screw_on_top()
+        self.assertTrue(hole.Threaded)
+        self.assertEqual(hole.ThreadSize, "M6x1.0")
+        self.assertEqual(hole.HoleCutType, "Counterbore")
+        self.assertAlmostEqual(hole.HoleCutDiameter.Value, 11, places=6)
+        self.assertAlmostEqual(hole.HoleCutDepth.Value, 6, places=6)
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="its head flush with the top")
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMin, -8, places=4, msg="its thread 12 mm down from the head")
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Fixed"], "fastened")
+
+    def test_a_clearance_hole(self):
+        screw, hole = self.screw_on_top(how="clearance", flush=False)
+        self.assertFalse(hole.Threaded)
+        self.assertAlmostEqual(hole.Diameter.Value, 6.6, places=6)
+        self.assertEqual(hole.DepthType, "ThroughAll")
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMin, 10 - 12, places=4)
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 16, places=4, msg="the head on the face")
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Revolute"], "it turns in it")
+
+    def test_a_pin_cuts_its_hole_as_deep_as_it_is_long(self):
+        pin = library.make(self.doc, "Dowel pin", "6 mm", length=8)
+        hole = holes_for.make(self.plate, pin, V(15, 20, 10), DOWN)
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertAlmostEqual(hole.Diameter.Value, 6, places=6)
+        self.assertAlmostEqual(hole.Depth.Value, 8, places=6)
+        self.assertAlmostEqual(pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
+
+    def test_the_hole_follows_the_screw(self):
+        screw, hole = self.screw_on_top()
+        library.resize(screw, size="M8", length=14)
+        self.doc.recompute()
+        self.assertEqual(screw.Label, "Socket head screw M8 x 14")
+        self.assertEqual(hole.ThreadSize, "M8x1.25")
+        self.assertAlmostEqual(hole.HoleCutDiameter.Value, 14, places=6)
+        self.assertAlmostEqual(hole.HoleCutDepth.Value, 8, places=6)
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="still flush")
+
+    def test_mistakes(self):
+        nut = library.make(self.doc, "Hex nut", "M6")
+        with self.assertRaisesRegex(ValueError, "makes no hole"):
+            holes_for.make(self.plate, nut, V(30, 20, 10), DOWN)
+        screw = library.make(self.doc, "Socket head screw", "M6", length=10)
+        with self.assertRaisesRegex(ValueError, "not a pin"):
+            holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how="pin")
+
+
+if __name__ == "__main__":
+    unittest.main()

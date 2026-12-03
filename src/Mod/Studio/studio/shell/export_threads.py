@@ -6,6 +6,7 @@ its file type belongs to: ImportGui or Import for STEP and IGES, Mesh for STL, 3
 formats. Studio wraps those functions, so the exported file gets every cosmetic thread modeled while
 the model keeps them cosmetic. The modules are wrapped when FreeCAD first imports them (an import hook),
 so startup doesn't load them. ☰ › Threads › Model Threads on Export switches it (on by default).
+Construction solids are left out of what is exported (PLAN 5.7, studio.services.construction).
 """
 
 import importlib.abc
@@ -32,6 +33,9 @@ def wrap(module):
         return
 
     def export(objects, filename, *args, **kwargs):
+        from studio.services import construction
+
+        objects = construction.real(objects)  # construction solids left out (PLAN 5.7)
         if not _settings().get(threads.MODEL_ON_EXPORT):
             return original(objects, filename, *args, **kwargs)
         documents = {o.Document.Name: o.Document for o in objects if getattr(o, "Document", None) is not None}

@@ -1553,6 +1553,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/part-active.svg"
   },
   {
+   "name": "Studio_BlockPoint",
+   "workbench": null,
+   "menu_text": "Building Block Point",
+   "tooltip": "Shows how the picked part connects (its holes, pins, threads and slots, found on their own) and places more by hand: a groove, gear teeth, a cam's face, on a face, edge or point",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/block-point.svg"
+  },
+  {
    "name": "Studio_Cancel",
    "workbench": null,
    "menu_text": "Cancel",
@@ -1577,6 +1585,14 @@
    "icon": "src/Mod/Sketcher/Gui/Resources/icons/geometry/Sketcher_ToggleConstruction.svg"
   },
   {
+   "name": "Studio_ConstructionSolid",
+   "workbench": null,
+   "menu_text": "Construction Solid",
+   "tooltip": "Makes the picked parts reference only (a motor's envelope, a stand-in for a bought part): shown see-through, never combined, left out of exports and mass. Again to make them real",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/construction-solid.svg"
+  },
+  {
    "name": "Studio_Emboss",
    "workbench": null,
    "menu_text": "Emboss",
@@ -1585,12 +1601,28 @@
    "icon": "src/Mod/Studio/Resources/icons/line/emboss.svg"
   },
   {
+   "name": "Studio_Explode",
+   "workbench": null,
+   "menu_text": "Explode",
+   "tooltip": "Spreads the parts apart along their joints to show how they go together; a slider sets how far. Kept with the design as its exploded view",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/explode.svg"
+  },
+  {
    "name": "Studio_Finish",
    "workbench": null,
    "menu_text": "Finish",
    "tooltip": "Closes the panel and keeps the changes",
    "shortcut": "",
    "icon": "src/Mod/Studio/Resources/icons/line/finish.svg"
+  },
+  {
+   "name": "Studio_FollowCam",
+   "workbench": null,
+   "menu_text": "Follow Cam",
+   "tooltip": "Pick a follower's flat face, then a cam's round face: the follower stays against the cam as it turns",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/cam.svg"
   },
   {
    "name": "Studio_FullyConstrain",
@@ -1633,6 +1665,22 @@
    "icon": "src/Mod/Studio/Resources/icons/line/joint.svg"
   },
   {
+   "name": "Studio_Library",
+   "workbench": null,
+   "menu_text": "Library",
+   "tooltip": "Screws, nuts, washers, pins, bearings and gears from the standards (and your own parts): at each point of a picked sketch or on a picked face, snapped where they fit, a screw or pin cutting its own hole if you like",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/library.svg"
+  },
+  {
+   "name": "Studio_MeshGears",
+   "workbench": null,
+   "menu_text": "Mesh Gears",
+   "tooltip": "The two picked gears turn together by their tooth ratio (gears from the library, or parts with a gear teeth point). Each needs to turn on its own axle (a revolute joint)",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/gears.svg"
+  },
+  {
    "name": "Studio_NewPart",
    "workbench": null,
    "menu_text": "New Part",
@@ -1649,12 +1697,28 @@
    "icon": "src/Mod/Studio/Resources/icons/line/pipe.svg"
   },
   {
+   "name": "Studio_SaveToLibrary",
+   "workbench": null,
+   "menu_text": "Save to Library",
+   "tooltip": "Keeps the picked part in your library (My Parts), with its building block points",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/library-save.svg"
+  },
+  {
    "name": "Studio_Section",
    "workbench": null,
    "menu_text": "Section",
    "tooltip": "Cuts the view of the model to see inside: on the face picked, or through the middle. Drag the arrow to move the cut; click again to end it",
    "shortcut": "",
    "icon": "src/Mod/Studio/Resources/icons/line/section.svg"
+  },
+  {
+   "name": "Studio_SnapTogether",
+   "workbench": null,
+   "menu_text": "Snap Together",
+   "tooltip": "Snaps the picked part where it fits another: a pin into a hole of its size, a screw into its threaded hole, a tongue into its slot, with the joint made. Dragging a part near one snaps it too",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/snap.svg"
   },
   {
    "name": "Studio_Spline3D",

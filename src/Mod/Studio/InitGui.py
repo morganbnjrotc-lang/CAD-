@@ -26,10 +26,11 @@ class StudioWorkbench(FreeCADGui.Workbench):
                 self.removeMenu(name)
 
     def Activated(self):
-        from studio.shell import (appearance, assembly, display, emboss, environment, export_threads,
+        from studio.shell import (appearance, assembly, construction, display, emboss, environment, export_threads,
                                   extrude_direction, extrude_regions, feature_panels, field_defaults, grounded, home,
-                                  linked_files, new_features, part_drag, pipe, shaft_threads, shortcuts, sketching,
-                                  spline3d, tasks_panel, thread_fit, tool_groups, units, warmup, window)
+                                  interactions, linked_files, new_features, part_drag, pipe, shaft_threads,
+                                  shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit, tool_groups, units,
+                                  warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -74,6 +75,12 @@ class StudioWorkbench(FreeCADGui.Workbench):
         grounded.install_once()
         # A part grabbed in the view is dragged as its joints allow, the solver live, no assembly mode (PLAN 5.5).
         part_drag.install_once()
+        # Construction solids: never combined, left out of exports and mass (PLAN 5.7).
+        construction.install_once()
+        # A part let go near a fitting building block point snaps there (PLAN 5.9).
+        snap.install_once()
+        # A dragged part stops where it touches another (PLAN 5.10).
+        interactions.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).
@@ -535,11 +542,208 @@ class _InsertPart:
         assembly.start_insert()
 
 
+class _Explode:
+    """The design's parts spread along their joints, a slider for how far (PLAN 5.6, docs/adr/0024)."""
+
+    def GetResources(self):
+        from studio.shell import explode
+
+        return {
+            "MenuText": "Explode",
+            "ToolTip": "Spreads the parts apart along their joints to show how they go together; a slider sets how "
+                       "far. Kept with the design as its exploded view",
+            "Pixmap": explode.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import explode
+
+        return explode.can_explode()
+
+    def Activated(self):
+        from studio.shell import explode
+
+        explode.start()
+
+
+class _ConstructionSolid:
+    """The picked parts as construction solids, for reference only, or real again (PLAN 5.7, docs/adr/0025)."""
+
+    def GetResources(self):
+        from studio.shell import construction
+
+        return {
+            "MenuText": "Construction Solid",
+            "ToolTip": "Makes the picked parts reference only (a motor's envelope, a stand-in for a bought part): "
+                       "shown see-through, never combined, left out of exports and mass. Again to make them real",
+            "Pixmap": construction.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import construction
+
+        return construction.can_mark()
+
+    def Activated(self):
+        from studio.shell import construction
+
+        construction.toggle()
+
+
+class _BlockPoint:
+    """A part's building block points: listed, marked, placed by hand (PLAN 5.8, docs/adr/0026)."""
+
+    def GetResources(self):
+        from studio.shell import blocks
+
+        return {
+            "MenuText": "Building Block Point",
+            "ToolTip": "Shows how the picked part connects (its holes, pins, threads and slots, found on their own) "
+                       "and places more by hand: a groove, gear teeth, a cam's face, on a face, edge or point",
+            "Pixmap": blocks.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import blocks
+
+        return blocks.can_open()
+
+    def Activated(self):
+        from studio.shell import blocks
+
+        blocks.start()
+
+
+class _SnapTogether:
+    """The picked part snapped where its building block points fit another's (PLAN 5.9, docs/adr/0027)."""
+
+    def GetResources(self):
+        from studio.shell import snap
+
+        return {
+            "MenuText": "Snap Together",
+            "ToolTip": "Snaps the picked part where it fits another: a pin into a hole of its size, a screw into "
+                       "its threaded hole, a tongue into its slot, with the joint made. Dragging a part near one "
+                       "snaps it too",
+            "Pixmap": snap.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import snap
+
+        return snap.can_snap()
+
+    def Activated(self):
+        from studio.shell import snap
+
+        snap.snap_picked()
+
+
+class _MeshGears:
+    """Mesh Gears (PLAN 5.10, 5.11)."""
+
+    def GetResources(self):
+        from studio.shell import interactions
+
+        return {
+            "MenuText": "Mesh Gears",
+            "ToolTip": "The two picked gears turn together by their tooth ratio (gears from the library, or parts with a gear teeth point). Each needs to turn on its own axle (a revolute joint)",
+            "Pixmap": interactions.icon_path("gears"),
+        }
+
+    def IsActive(self):
+        from studio.shell import interactions
+
+        return interactions.can_mesh()
+
+    def Activated(self):
+        from studio.shell import interactions
+
+        interactions.mesh_picked()
+
+
+class _FollowCam:
+    """Follow Cam (PLAN 5.10, 5.11)."""
+
+    def GetResources(self):
+        from studio.shell import interactions
+
+        return {
+            "MenuText": "Follow Cam",
+            "ToolTip": "Pick a follower's flat face, then a cam's round face: the follower stays against the cam as it turns",
+            "Pixmap": interactions.icon_path("cam"),
+        }
+
+    def IsActive(self):
+        from studio.shell import interactions
+
+        return interactions.can_follow()
+
+    def Activated(self):
+        from studio.shell import interactions
+
+        interactions.follow_picked()
+
+
+class _Library:
+    """Library (PLAN 5.10, 5.11)."""
+
+    def GetResources(self):
+        from studio.shell import library
+
+        return {
+            "MenuText": "Library",
+            "ToolTip": "Screws, nuts, washers, pins, bearings and gears from the standards (and your own parts): at each point of a picked sketch or on a picked face, snapped where they fit, a screw or pin cutting its own hole if you like",
+            "Pixmap": library.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import library
+
+        return library.can_open()
+
+    def Activated(self):
+        from studio.shell import library
+
+        library.start()
+
+
+class _SaveToLibrary:
+    """Save to Library (PLAN 5.10, 5.11)."""
+
+    def GetResources(self):
+        from studio.shell import library
+
+        return {
+            "MenuText": "Save to Library",
+            "ToolTip": "Keeps the picked part in your library (My Parts), with its building block points",
+            "Pixmap": library.icon_path("library-save"),
+        }
+
+    def IsActive(self):
+        from studio.shell import library
+
+        return library.can_save()
+
+    def Activated(self):
+        from studio.shell import library
+
+        library.save_picked()
+
+
 FreeCADGui.addCommand("Studio_NewPart", _NewPart())
 FreeCADGui.addCommand("Studio_InsertPart", _InsertPart())
 FreeCADGui.addCommand("Studio_Joint", _Joint())
+FreeCADGui.addCommand("Studio_Explode", _Explode())
 FreeCADGui.addCommand("Studio_ActivatePart", _ActivatePart())
 FreeCADGui.addCommand("Studio_Ground", _Ground())
+FreeCADGui.addCommand("Studio_ConstructionSolid", _ConstructionSolid())
+FreeCADGui.addCommand("Studio_BlockPoint", _BlockPoint())
+FreeCADGui.addCommand("Studio_SnapTogether", _SnapTogether())
+FreeCADGui.addCommand("Studio_MeshGears", _MeshGears())
+FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
+FreeCADGui.addCommand("Studio_Library", _Library())
+FreeCADGui.addCommand("Studio_SaveToLibrary", _SaveToLibrary())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))
 FreeCADGui.addCommand("Studio_Cancel", _PanelButton(accept=False))
 

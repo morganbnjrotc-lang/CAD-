@@ -1,0 +1,388 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""The library (PLAN 5.11, docs/adr/0029): off-the-shelf parts made by Studio from the standards' tables (nothing
+downloaded), and the user's own parts.
+
+Studio's own: socket head cap screws (ISO 4762, ASME B18.3), hex nuts (ISO 4032, ASME B18.2.2), flat washers
+(ISO 7089, SAE), dowel pins (ISO 2338), ball bearings (the 600, 6000 and 6200 series) and spur gears (module and
+teeth, FreeCAD's involute gear). Each is made as a part of the design (a Part Design body) whose shape carries its
+building block points (studio.services.blocks): a screw's thread, a nut's threaded hole, a washer's hole, a pin, a
+bearing's bore and outside, a gear's bore. A part made from the library keeps what it is (its item, size and
+length), so it can be made again at another size (`resize`), and its holes follow (studio.services.holes_for).
+
+The user's own: a part saved to the library (`save`) is kept as a design file of its own in the user's library
+folder, with its building block points; it comes in as a copy (studio.services.assembly.insert).
+
+Placing (`insert`): at a building block point it fits (snapped, joint made), on a face, or at each point of a
+sketch (one per point), the part pointing into the face; with nothing to go on, beside the design.
+"""
+
+import os
+from dataclasses import dataclass
+
+import FreeCAD
+
+from studio.services import assembly
+
+V = FreeCAD.Vector
+IN = 25.4
+ITEM = "StudioLibraryItem"  # on a part made from the library: what it is
+SIZE = "StudioLibrarySize"
+LENGTH = "StudioLibraryLength"
+
+
+@dataclass(frozen=True)
+class Screw:  # socket head cap screw
+    name: str
+    d: float  # mm
+    head: float  # head diameter
+    height: float  # head height
+    key: float  # hex socket across flats
+
+
+@dataclass(frozen=True)
+class Nut:
+    name: str
+    d: float
+    flats: float
+    height: float
+
+
+@dataclass(frozen=True)
+class Washer:
+    name: str
+    inner: float
+    outer: float
+    thick: float
+
+
+@dataclass(frozen=True)
+class Bearing:
+    name: str
+    bore: float
+    outer: float
+    width: float
+
+
+SCREWS = [Screw(*row) for row in (
+    ("M3", 3, 5.5, 3, 2.5), ("M4", 4, 7, 4, 3), ("M5", 5, 8.5, 5, 4), ("M6", 6, 10, 6, 5), ("M8", 8, 13, 8, 6),
+    ("M10", 10, 16, 10, 8), ("M12", 12, 18, 12, 10),
+    ("#6", 0.138 * IN, 0.226 * IN, 0.138 * IN, 7 / 64 * IN), ("#8", 0.164 * IN, 0.270 * IN, 0.164 * IN, 9 / 64 * IN),
+    ("#10", 0.190 * IN, 0.312 * IN, 0.190 * IN, 5 / 32 * IN), ("1/4", 0.25 * IN, 0.375 * IN, 0.25 * IN, 3 / 16 * IN),
+    ("5/16", 0.3125 * IN, 0.469 * IN, 0.3125 * IN, 1 / 4 * IN), ("3/8", 0.375 * IN, 0.562 * IN, 0.375 * IN, 5 / 16 * IN),
+    ("1/2", 0.5 * IN, 0.75 * IN, 0.5 * IN, 3 / 8 * IN))]
+NUTS = [Nut(*row) for row in (
+    ("M3", 3, 5.5, 2.4), ("M4", 4, 7, 3.2), ("M5", 5, 8, 4.7), ("M6", 6, 10, 5.2), ("M8", 8, 13, 6.8),
+    ("M10", 10, 16, 8.4), ("M12", 12, 18, 10.8),
+    ("#6", 0.138 * IN, 0.3125 * IN, 0.109 * IN), ("#8", 0.164 * IN, 0.344 * IN, 0.125 * IN),
+    ("#10", 0.190 * IN, 0.375 * IN, 0.125 * IN), ("1/4", 0.25 * IN, 0.4375 * IN, 0.219 * IN),
+    ("5/16", 0.3125 * IN, 0.5 * IN, 0.266 * IN), ("3/8", 0.375 * IN, 0.5625 * IN, 0.328 * IN),
+    ("1/2", 0.5 * IN, 0.75 * IN, 0.4375 * IN))]
+WASHERS = [Washer(*row) for row in (
+    ("M3", 3.2, 7, 0.5), ("M4", 4.3, 9, 0.8), ("M5", 5.3, 10, 1), ("M6", 6.4, 12, 1.6), ("M8", 8.4, 16, 1.6),
+    ("M10", 10.5, 20, 2), ("M12", 13, 24, 2.5),
+    ("#6", 0.156 * IN, 0.375 * IN, 0.049 * IN), ("#8", 0.188 * IN, 0.438 * IN, 0.049 * IN),
+    ("#10", 0.219 * IN, 0.5 * IN, 0.049 * IN), ("1/4", 0.281 * IN, 0.625 * IN, 0.065 * IN),
+    ("5/16", 0.344 * IN, 0.688 * IN, 0.065 * IN), ("3/8", 0.406 * IN, 0.812 * IN, 0.065 * IN),
+    ("1/2", 0.531 * IN, 1.062 * IN, 0.095 * IN))]
+PINS = ["2", "3", "4", "5", "6", "8", "10"]  # dowel pin diameters, mm (ISO 2338)
+BEARINGS = [Bearing(*row) for row in (
+    ("625", 5, 16, 5), ("626", 6, 19, 6), ("608", 8, 22, 7), ("6000", 10, 26, 8), ("6001", 12, 28, 8),
+    ("6002", 15, 32, 9), ("6003", 17, 35, 10), ("6004", 20, 42, 12), ("6200", 10, 30, 9), ("6201", 12, 32, 10),
+    ("6202", 15, 35, 11))]
+
+ITEMS = {
+    "Socket head screw": [s.name for s in SCREWS],
+    "Hex nut": [n.name for n in NUTS],
+    "Washer": [w.name for w in WASHERS],
+    "Dowel pin": [f"{p} mm" for p in PINS],
+    "Ball bearing": [b.name for b in BEARINGS],
+    "Spur gear": ["module 1", "module 1.5", "module 2", "module 0.5"],
+}
+HAS_LENGTH = {"Socket head screw": 20.0, "Dowel pin": 20.0}  # their length to start with, mm
+GEAR = {"teeth": 20, "width": 8.0, "bore": 5.0}
+
+
+def items():
+    """{item: its sizes} of Studio's own parts."""
+    return {k: list(v) for k, v in ITEMS.items()}
+
+
+def _row(table, name):
+    for row in table:
+        if row.name == name:
+            return row
+    raise ValueError(f"There's no {name} in the table: the sizes are {', '.join(r.name for r in table)}")
+
+
+# -- making --------------------------------------------------------------------------------------------------------
+
+
+def make(doc, item, size, length=None, teeth=None):
+    """A new part of the design: `item` ("Socket head screw", "Hex nut", …) of `size` ("M6", "1/4", "6 mm",
+    "608", "module 1"), `length` (mm) for a screw or a pin, `teeth` for a gear. Returns the part, at the origin,
+    pointing up (a screw's head at the bottom, its thread up)."""
+    if item not in ITEMS:
+        raise ValueError(f"The library's parts are {', '.join(ITEMS)}, not {item}")
+    if size not in ITEMS[item]:
+        raise ValueError(f"A {item.lower()} comes in {', '.join(ITEMS[item])}, not {size}")
+    body = assembly.new_part(doc)
+    _remember(body, item, size, length if item in HAS_LENGTH else 0.0, teeth)
+    _build(body)
+    body.Label = describe(body)
+    return body
+
+
+def describe(part):
+    """A part made from the library in words: "Socket head screw M6 x 20"."""
+    item, size, length = getattr(part, ITEM), getattr(part, SIZE), getattr(part, LENGTH).Value
+    if item in HAS_LENGTH:
+        return f"{item} {size} x {length:g}"
+    if item == "Spur gear":
+        return f"{item} {size}, {int(getattr(part, 'StudioLibraryTeeth', GEAR['teeth']))} teeth"
+    return f"{item} {size}"
+
+
+def is_library_part(part):
+    return bool(getattr(part, ITEM, ""))
+
+
+def resize(part, size=None, length=None, teeth=None):
+    """`part` (made from the library) made again at another size or length; the holes made for it follow."""
+    item = getattr(part, ITEM)
+    size = getattr(part, SIZE) if size is None else size
+    if size not in ITEMS[item]:
+        raise ValueError(f"A {item.lower()} comes in {', '.join(ITEMS[item])}, not {size}")
+    length = getattr(part, LENGTH).Value if length is None else length
+    _remember(part, item, size, length, teeth)
+    for feature in reversed(list(part.Group)):  # made again from scratch (its origin stays)
+        part.Document.removeObject(feature.Name)
+    _build(part)
+    part.Label = describe(part)
+    from studio.services import holes_for
+
+    holes_for.follow(part)
+
+
+def _remember(body, item, size, length, teeth):
+    for kind, name, text in (("App::PropertyString", ITEM, "What it is, from the library"),
+                             ("App::PropertyString", SIZE, "Its size"),
+                             ("App::PropertyLength", LENGTH, "Its length (a screw's under its head, a pin's)"),
+                             ("App::PropertyInteger", "StudioLibraryTeeth", "A gear's teeth")):
+        if not hasattr(body, name):
+            body.addProperty(kind, name, "Studio", f"The library (PLAN 5.11): {text}")
+            body.setEditorMode(name, 1)  # read-only: Resize changes them
+    setattr(body, ITEM, item)
+    setattr(body, SIZE, size)
+    setattr(body, LENGTH, float(length or 0.0))
+    if teeth is not None:
+        body.StudioLibraryTeeth = int(teeth)
+    elif item == "Spur gear" and not body.StudioLibraryTeeth:
+        body.StudioLibraryTeeth = GEAR["teeth"]
+
+
+def screw_of(part):
+    return _row(SCREWS, getattr(part, SIZE))
+
+
+def units_of(size):
+    return "millimeters" if size.startswith("M") or size.endswith("mm") else "inches"
+
+
+def _build(body):
+    item, size, length = getattr(body, ITEM), getattr(body, SIZE), getattr(body, LENGTH).Value
+    doc = body.Document
+    if item == "Socket head screw":
+        row = _row(SCREWS, size)
+        head = body.newObject("PartDesign::Pad", "Head")  # under z = 0; the thread from z = 0 up
+        head.Profile, head.Length = _sketch(body, -row.height, _circle(row.head / 2)), row.height
+        doc.recompute()
+        socket = _sketch(body, -row.height, _hexagon(row.key))
+        pocket = body.newObject("PartDesign::Pocket", "Socket")
+        pocket.Profile, pocket.Length, pocket.Reversed = socket, row.height * 0.6, True
+        doc.recompute()
+        if not pocket.isValid():  # the other way into the head
+            pocket.Reversed = False
+            doc.recompute()
+        shank_sketch = _sketch(body, 0, _circle(row.d / 2))
+        shank = body.newObject("PartDesign::Pad", "Shank")
+        shank.Profile, shank.Length = shank_sketch, length
+        doc.recompute()
+        _thread(body, shank, row.d / 2, units_of(size))
+    elif item == "Hex nut":
+        row = _row(NUTS, size)
+        pad = body.newObject("PartDesign::Pad", "Nut")
+        pad.Profile, pad.Length = _sketch(body, 0, _hexagon(row.flats)), row.height
+        doc.recompute()
+        _threaded_hole(body, row.d, row.height, units_of(size))
+    elif item == "Washer":
+        row = _row(WASHERS, size)
+        pad = body.newObject("PartDesign::Pad", "Washer")
+        pad.Profile, pad.Length = _sketch(body, 0, _circle(row.outer / 2), _circle(row.inner / 2)), row.thick
+    elif item == "Dowel pin":
+        _cylinder(body, "Pin", float(size.split()[0]) / 2, length)
+    elif item == "Ball bearing":
+        row = _row(BEARINGS, size)
+        pad = body.newObject("PartDesign::Pad", "Bearing")
+        pad.Profile, pad.Length = _sketch(body, 0, _circle(row.outer / 2), _circle(row.bore / 2)), row.width
+    elif item == "Spur gear":
+        module = float(size.split()[1])
+        teeth = int(body.StudioLibraryTeeth or GEAR["teeth"])
+        import InvoluteGearFeature  # Part Design's involute gear (no GUI needed to make it)
+
+        gear = doc.addObject("Part::Part2DObjectPython", "Teeth")
+        InvoluteGearFeature._InvoluteGear(gear)
+        gear.NumberOfTeeth = teeth
+        gear.Modules = module
+        body.addObject(gear)
+        doc.recompute()
+        pad = body.newObject("PartDesign::Pad", "Gear")
+        pad.Profile, pad.Length = gear, GEAR["width"] * module
+        doc.recompute()
+        bore = body.newObject("PartDesign::Pocket", "Bore")
+        bore.Profile = _sketch(body, GEAR["width"] * module, _circle(min(GEAR["bore"] * module, teeth * module / 4) / 2))
+        bore.Type = "ThroughAll"
+    doc.recompute()
+
+
+def _sketch(body, height, *shapes):
+    sketch = body.newObject("Sketcher::SketchObject", "Sketch")
+    sketch.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+    sketch.MapMode = "FlatFace"
+    sketch.AttachmentOffset = FreeCAD.Placement(V(0, 0, height), FreeCAD.Rotation())
+    for shape in shapes:
+        if isinstance(shape, list):
+            for piece in shape:
+                sketch.addGeometry(piece)
+        else:
+            sketch.addGeometry(shape)
+    body.Document.recompute()
+    return sketch
+
+
+def _circle(radius):
+    import Part
+
+    return Part.Circle(V(0, 0, 0), V(0, 0, 1), radius)
+
+
+def _hexagon(flats):
+    import math
+
+    import Part
+
+    r = flats / 2 / math.cos(math.pi / 6)
+    corners = [V(r * math.cos(math.pi / 3 * k), r * math.sin(math.pi / 3 * k), 0) for k in range(6)]
+    return [Part.LineSegment(a, b) for a, b in zip(corners, corners[1:] + corners[:1])]
+
+
+def _cylinder(body, name, radius, height):
+    cylinder = body.newObject("PartDesign::AdditiveCylinder", name)
+    cylinder.Radius, cylinder.Height = radius, height
+    body.Document.recompute()
+    return cylinder
+
+
+def _thread(body, feature, radius, units):
+    from studio.services import shaft_threads
+
+    face = next(f"Face{n}" for n, f in enumerate(feature.Shape.Faces, 1)
+                if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - radius) < 1e-6
+                and f.CenterOfMass.z > 0)
+    shaft_threads.make(body, feature, face, units)
+    body.Document.recompute()
+
+
+def _threaded_hole(body, d, height, units):
+    from studio.services import shaft_threads
+
+    standard, name = shaft_threads.nearest(d, units)
+    hole = body.newObject("PartDesign::Hole", "Thread")
+    hole.Profile = _sketch(body, height, _circle(d / 2))
+    hole.Threaded = True
+    hole.ThreadType = standard
+    hole.ThreadSize = name
+    hole.DepthType = "ThroughAll"
+    body.Document.recompute()
+    return hole
+
+
+# -- the user's own ------------------------------------------------------------------------------------------------
+
+
+def folder():
+    """The user's library folder (made if it isn't there yet)."""
+    path = os.path.join(FreeCAD.getUserAppDataDir(), "Studio", "Library")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def own_parts():
+    """{name: path} of the user's own parts."""
+    return {os.path.splitext(name)[0]: os.path.join(folder(), name) for name in sorted(os.listdir(folder()))
+            if name.lower().endswith(".fcstd")}
+
+
+def save(part, name=None):
+    """`part` kept in the user's library, as a design file of its own (with its building block points); its path."""
+    import re
+
+    name = name or part.Label
+    safe = re.sub(r'[<>:"/\\|?*]+', "-", name).strip() or "Part"
+    path = os.path.join(folder(), f"{safe}.FCStd")
+    active = FreeCAD.ActiveDocument
+    copy = FreeCAD.newDocument("StudioLibraryCopy", hidden=True)
+    try:
+        copy.copyObject(part, True)
+        copy.recompute()
+        copy.saveAs(path)
+    finally:
+        FreeCAD.closeDocument(copy.Name)
+        if active is not None and active.Name in FreeCAD.listDocuments():
+            FreeCAD.setActiveDocument(active.Name)  # the design stays the one worked on
+    return path
+
+
+# -- placing -------------------------------------------------------------------------------------------------------
+
+
+def place_at(part, origin, inward):
+    """`part` (made from the library: pointing up, its thread or pin from z = 0) put at `origin` (in the design),
+    pointing along `inward` (into a face)."""
+    turn = FreeCAD.Rotation(V(0, 0, 1), V(inward).normalize())
+    part.Placement = FreeCAD.Placement(origin, turn)
+    part.Document.recompute()
+
+
+def sketch_points(sketch):
+    """A sketch's points, each a circle's center or a point of its own, in the design; and its normal."""
+    place = sketch.getGlobalPlacement()
+    points = []
+    for geometry in sketch.Geometry:
+        if geometry.TypeId == "Part::GeomCircle":
+            points.append(place.multVec(geometry.Center))
+        elif geometry.TypeId == "Part::GeomPoint":
+            points.append(place.multVec(V(geometry.X, geometry.Y, geometry.Z)))
+    return points, place.Rotation.multVec(V(0, 0, 1))
+
+
+def insert(doc, item, size, length=None, teeth=None, at=None):
+    """Parts from the library put in the design: one per place in `at` — [(origin, inward)] — or one beside the
+    design when `at` is empty. Each snaps to a building block point it fits there (its joint made). Returns
+    the parts."""
+    from studio.services import snap
+
+    places = list(at or [])
+    made = []
+    for spot in places or [None]:
+        part = make(doc, item, size, length, teeth)
+        if spot is not None:
+            origin, inward = spot
+            place_at(part, origin, inward)
+            snap.snap(part, near=max(2.0, 0.5 * _size_of(part)), by="root")
+        made.append(part)
+    return made
+
+
+def _size_of(part):
+    box = part.Shape.BoundBox
+    return min(box.XLength, box.YLength, box.ZLength)

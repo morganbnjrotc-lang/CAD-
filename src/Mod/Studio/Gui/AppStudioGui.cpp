@@ -985,6 +985,7 @@ private:
                 Gui::SelectionChanges::MsgSource::Internal
             );
             const bool picking = viewer->isSelectionEnabled();
+            tell("start", *grab);
             assembly->mouseButtonPressed(1, true, grab->at, viewer);
             assembly->mouseMove(grab->at, viewer);  // the drag starts where the part was grabbed
             if (!picking || viewer->isSelectionEnabled()) {  // FreeCAD's drag turns picking off while it runs
@@ -994,6 +995,9 @@ private:
             grab->dragging = true;
         }
         assembly->mouseMove(at, viewer);
+        if (grab) {
+            tell("step", *grab);
+        }
         return true;
     }
 
@@ -1005,12 +1009,50 @@ private:
         }
         Gui::ViewProvider* assembly = assemblyView();
         Gui::View3DInventorViewer* viewer = grab->viewer;
+        const Grab done = *grab;
         grab.reset();
         if (assembly) {
             assembly->mouseButtonPressed(1, false, at, viewer);  // FreeCAD's endMove: its undo step closed
         }
+        tell("end", done);
         return true;
     }
+
+    /// Python told of each drag (snap together, PLAN 5.9; parts stopped at contact, 5.10): ("start", "step" or
+    /// "end", document, assembly, the path to what was grabbed in it). "start" comes before FreeCAD's drag moves
+    /// anything, "step" after each move it makes.
+    static void tell(const char* kind, const Grab& done)
+    {
+        if (!listener) {
+            return;
+        }
+        Base::PyGILStateLocker lock;
+        try {
+            Py::Callable told(listener);
+            Py::Tuple args(4);
+            args.setItem(0, Py::String(kind));
+            args.setItem(1, Py::String(done.document));
+            args.setItem(2, Py::String(done.assembly));
+            args.setItem(3, Py::String(done.sub));
+            told.apply(args);
+        }
+        catch (Py::Exception&) {
+            Base::PyException error;
+            error.reportException();
+        }
+    }
+
+public:
+    /// What hears of each drag (None: nothing).
+    static void setListener(PyObject* callable)
+    {
+        Base::PyGILStateLocker lock;
+        Py_XDECREF(listener);
+        listener = callable == Py_None ? nullptr : callable;
+        Py_XINCREF(listener);
+    }
+
+private:
 
     static Gui::ViewProvider* assemblyView()
     {
@@ -1040,6 +1082,7 @@ private:
 
     static constexpr const char* marker = "StudioPartDrag";
     static inline std::optional<Grab> grab;
+    static inline PyObject* listener = nullptr;
 };
 
 /// Construction on and off while sketching (PLAN 3.13; Fusion's X). It runs FreeCAD's
@@ -1297,6 +1340,14 @@ public:
             "From now on, typing into a size box (the boxes sketch tools show while drawing, a task\n"
             "panel's lengths) replaces its whole text, unit included, as in Fusion (PLAN 3.2, 3.5).\n"
             "Once per session."
+        );
+        add_varargs_method(
+            "on_drag",
+            &Module::onDrag,
+            "on_drag(callable)\n\n"
+            "Calls callable(kind, document, assembly, sub) as parts are dragged (PLAN 5.9, 5.10): kind is\n"
+            "'start' (before anything moves), 'step' (after each move) or 'end'; sub is the path in the\n"
+            "assembly to what was grabbed. None stops it."
         );
         add_varargs_method(
             "view_point",
@@ -1935,6 +1986,19 @@ private:
             sizeBoxTyping = new SizeBoxTyping();
             qApp->installEventFilter(sizeBoxTyping);
         }
+        return Py::None();
+    }
+
+    Py::Object onDrag(const Py::Tuple& args)
+    {
+        PyObject* callable = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &callable)) {
+            throw Py::Exception();
+        }
+        if (callable != Py_None && PyCallable_Check(callable) == 0) {
+            throw Py::TypeError("on_drag takes something to call, or None");
+        }
+        PartDrag::setListener(callable);
         return Py::None();
     }
 
