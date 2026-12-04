@@ -67,7 +67,7 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.choose(panel, "Socket head screw", "M6")
         steps = self.doc.UndoCount
         (screw,) = panel.insert()
-        self.assertEqual(screw.Label, "Socket head screw M6 x 20")
+        self.assertEqual(screw.Label, "Socket head screw M6 x 20 mm")
         self.assertEqual(self.doc.UndoCount, steps + 1)
 
     def test_one_at_each_point_of_a_picked_sketch(self):

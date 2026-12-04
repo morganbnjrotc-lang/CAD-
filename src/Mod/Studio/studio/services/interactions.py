@@ -115,11 +115,15 @@ def follow(follower, follower_sub, cam, cam_sub):
 # -- contact ------------------------------------------------------------------------------------------------------
 
 
-def stop_at_contact(doc, before):
+def stop_at_contact(doc, before, grabbed=None):
     """After a drag step: the parts that moved since `before` ({name: placement}) are moved back along the way
-    they came to where they first touch another part (one they aren't joined to). Returns the parts stopped."""
+    they came to where they first touch another part (one they aren't joined to). Returns the parts stopped.
+    `grabbed`: the part dragged; when it is on no joint it is being put somewhere (it may pass over others on its
+    way, to snap where it fits), so nothing is stopped: contact is a mechanism's."""
     import Part
 
+    if grabbed is not None and not _on_a_joint(grabbed):
+        return []
     parts = assembly.parts(doc)
     moved = [p for p in parts if p.Name in before and not p.Placement.isSame(before[p.Name], 1e-9)]
     if not moved:
@@ -176,6 +180,11 @@ def stop_at_contact(doc, before):
         part.Placement = placed(part, clear)
         part.purgeTouched()
     return moved
+
+
+def _on_a_joint(part):
+    made = assembly.assembly_of(part.Document)
+    return made is not None and any(part in joints._joins(j) for j in assembly.joint_group(made).Group)
 
 
 def _joined_pairs(made):

@@ -128,15 +128,29 @@ def make(doc, item, size, length=None, teeth=None):
     body = assembly.new_part(doc)
     _remember(body, item, size, length if item in HAS_LENGTH else 0.0, teeth)
     _build(body)
-    body.Label = describe(body)
+    _name(body)
     return body
+
+
+def _name(part):
+    """Its name: what it is, numbered "(2)", "(3)" when the design has more of them (FreeCAD's own numbering
+    turned "x 20" into "x 001")."""
+    base = describe(part)
+    taken = {p.Label for p in assembly.parts(part.Document) if p != part}
+    label, n = base, 1
+    while label in taken:
+        n += 1
+        label = f"{base} ({n})"
+    part.Label = label
 
 
 def describe(part):
     """A part made from the library in words: "Socket head screw M6 x 20"."""
     item, size, length = getattr(part, ITEM), getattr(part, SIZE), getattr(part, LENGTH).Value
     if item in HAS_LENGTH:
-        return f"{item} {size} x {length:g}"
+        if units_of(size) == "inches":
+            return f"{item} {size} x {round(length / IN, 3):g} in"
+        return f"{item} {size} x {round(length, 2):g} mm"
     if item == "Spur gear":
         return f"{item} {size}, {int(getattr(part, 'StudioLibraryTeeth', GEAR['teeth']))} teeth"
     return f"{item} {size}"
@@ -157,7 +171,7 @@ def resize(part, size=None, length=None, teeth=None):
     for feature in reversed(list(part.Group)):  # made again from scratch (its origin stays)
         part.Document.removeObject(feature.Name)
     _build(part)
-    part.Label = describe(part)
+    _name(part)
     from studio.services import holes_for
 
     holes_for.follow(part)

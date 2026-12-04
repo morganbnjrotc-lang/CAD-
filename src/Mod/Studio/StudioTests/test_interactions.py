@@ -167,6 +167,22 @@ class Contact(_Design, unittest.TestCase):
         self.assertLessEqual(self.hammer.Shape.common(self.pin.Shape).Volume, 1e-3)
         self.assertTrue(self.pin.Placement.isSame(self.pin_place, 1e-9))
 
+    def test_a_loose_part_being_placed_isnt_stopped(self):
+        """Only a part on a joint (a mechanism's) stops at contact: a loose one is being put somewhere, and may
+        pass over others on its way (to snap where it fits, PLAN 5.9)."""
+        before = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(self.doc)}
+        self.hammer.Placement.Base = V(55, -5, 0)
+        self.assertEqual(interactions.stop_at_contact(self.doc, before, grabbed=self.hammer), [])
+        self.assertAlmostEqual(self.hammer.Placement.Base.x, 55, places=9)
+
+    def test_a_part_on_a_joint_stops(self):
+        self.held(self.hammer, "Slider", along=V(1, 0, 0))
+        before = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(self.doc)}
+        self.hammer.Placement.Base = V(55, -5, 0)
+        self.assertEqual([p.Name for p in interactions.stop_at_contact(self.doc, before, grabbed=self.hammer)],
+                         [self.hammer.Name])
+        self.assertAlmostEqual(self.hammer.Shape.BoundBox.XMax, self.pin.Shape.BoundBox.XMin, delta=0.05)
+
     def test_a_move_that_touches_nothing_stays(self):
         before = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(self.doc)}
         self.hammer.Placement.Base = V(20, -5, 0)

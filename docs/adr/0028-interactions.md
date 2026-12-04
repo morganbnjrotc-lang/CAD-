@@ -22,7 +22,9 @@ contact between parts.
 3. **Stopped at contact**: while a part is dragged (PLAN 5.5), after each step the parts it moved are checked
    against the others along the way they went (samples a fraction of their size apart, then halved down to where
    they first touch: more than 0.001 mm³ in common); where one would go into another it stops where they touch.
-   Parts joined to each other may overlap (a pin pressed in its hole).
+   Parts joined to each other may overlap (a pin pressed in its hole). Only a part on a joint (a mechanism's: a
+   hammer on its guide) is stopped: a loose part is being put somewhere, and passes over others on its way to snap
+   where it fits (2026-12-03: stopping it too kept a pin from being dragged over a plate to its hole).
 
 ## Consequences
 
@@ -30,6 +32,6 @@ contact between parts.
   the other part as its joints allow is left for Phase 5R).
 - Cams are round (an eccentric disc): FreeCAD's distance joint holds a face against a cylinder, not any curve.
 - Contact is checked only while dragging, not when the solver moves parts (a driven joint, an explode).
-- Tests: 6 headless (a 20:40 pair turning half as fast the other way, axles too far, a follower on an eccentric cam
-  through half a turn, a part stopped at contact, a move that touches nothing, joined parts) and 3 in the app (a
-  hammer dragged into a pin with real mouse events, Mesh Gears, Follow Cam).
+- Tests: 8 headless (a loose part not stopped, a part on a joint stopped, a 20:40 pair turning half as fast the other way, axles too far, a follower on an eccentric cam
+  through half a turn, a part stopped at contact, a move that touches nothing, joined parts) and 4 in the app (a
+  hammer on its guide dragged into a pin with real mouse events, a loose part passing, Mesh Gears, Follow Cam).

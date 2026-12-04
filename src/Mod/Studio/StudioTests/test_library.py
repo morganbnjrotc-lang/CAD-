@@ -48,7 +48,7 @@ class _Design:
 class Parts(_Design, unittest.TestCase):
     def test_a_screw_its_head_and_thread(self):
         screw = library.make(self.doc, "Socket head screw", "M6", length=16)
-        self.assertEqual(screw.Label, "Socket head screw M6 x 16")
+        self.assertEqual(screw.Label, "Socket head screw M6 x 16 mm")
         box = screw.Shape.BoundBox
         self.assertAlmostEqual(box.ZMin, -6, places=4, msg="the head under z = 0")
         self.assertAlmostEqual(box.ZMax, 16, places=4, msg="the thread 16 mm up")
@@ -58,8 +58,16 @@ class Parts(_Design, unittest.TestCase):
         self.assertLess((thread.origin - V(0, 0, 0)).Length, 1e-6, "where the thread starts, under the head")
         self.assertLess((thread.direction - UP).Length, 1e-6)
 
+    def test_repeats_are_numbered(self):
+        first = library.make(self.doc, "Dowel pin", "6 mm", length=20)
+        second = library.make(self.doc, "Dowel pin", "6 mm", length=20)
+        third = library.make(self.doc, "Dowel pin", "6 mm", length=20)
+        self.assertEqual([p.Label for p in (first, second, third)],
+                         ["Dowel pin 6 mm x 20 mm", "Dowel pin 6 mm x 20 mm (2)", "Dowel pin 6 mm x 20 mm (3)"])
+
     def test_an_inch_screw(self):
-        screw = library.make(self.doc, "Socket head screw", "1/4", length=25.4)
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=25.4 * 0.75)
+        self.assertEqual(screw.Label, "Socket head screw 1/4 x 0.75 in")
         (thread,) = [p for p in blocks.found(screw) if p.kind == "screw"]
         self.assertAlmostEqual(thread.size, 6.35, places=4)
         self.assertIn("1/4", thread.thread)
@@ -175,7 +183,7 @@ class Holes(_Design, unittest.TestCase):
         screw, hole = self.screw_on_top()
         library.resize(screw, size="M8", length=14)
         self.doc.recompute()
-        self.assertEqual(screw.Label, "Socket head screw M8 x 14")
+        self.assertEqual(screw.Label, "Socket head screw M8 x 14 mm")
         self.assertEqual(hole.ThreadSize, "M8x1.25")
         self.assertAlmostEqual(hole.HoleCutDiameter.Value, 14, places=6)
         self.assertAlmostEqual(hole.HoleCutDepth.Value, 8, places=6)

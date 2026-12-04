@@ -57,10 +57,19 @@ class InTheApp(_Design, unittest.TestCase):
         pin = self.box(V(50, -5, 0), 10, 10, 10)
         self.held(pin, "Slider", along=V(1, 0, 0))
         hammer = self.box(V(0, -5, 0), 10, 10, 10)
+        self.held(hammer, "Slider", along=V(1, 0, 0))  # a hammer on its guide: part of a mechanism
         self.top(V(40, 0, 0), 160)
         self.drag(V(5, 0, 10), V(85, 0, 10))
         self.assertAlmostEqual(hammer.Shape.BoundBox.XMax, 50, delta=0.2, msg="stopped where it touches")
         self.assertLessEqual(hammer.Shape.common(pin.Shape).Volume, 0.01)
+
+    def test_a_loose_part_passes_to_be_placed(self):
+        pin = self.box(V(50, -5, 0), 10, 10, 10)
+        self.held(pin, "Slider", along=V(1, 0, 0))
+        loose = self.box(V(0, -5, 0), 10, 10, 10)
+        self.top(V(40, 0, 0), 160)
+        self.drag(V(5, 0, 10), V(85, 0, 10))
+        self.assertGreater(loose.Shape.BoundBox.XMin, 70, "a loose part isn't stopped: it is being placed")
 
     def test_mesh_gears_on_two_picked_gears(self):
         small = library.make(self.doc, "Spur gear", "module 1", teeth=20)

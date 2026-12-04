@@ -26,14 +26,16 @@ def icon_path(name):
 # -- contact while dragging ----------------------------------------------------------------------------------------
 
 
-def heard(kind, doc_name, _assembly, _sub):
+def heard(kind, doc_name, assembly_name, sub):
     doc = FreeCAD.listDocuments().get(doc_name)
     if doc is None:
         return
     if kind == "start":
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
     elif kind == "step" and doc_name in _before:
-        service.stop_at_contact(doc, _before[doc_name])
+        made = doc.getObject(assembly_name)
+        leaf = made.getSubObject(sub, retType=1) if made is not None else None
+        service.stop_at_contact(doc, _before[doc_name], grabbed=assembly.part_of(leaf) if leaf else None)
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
     elif kind == "end":
         _before.pop(doc_name, None)
