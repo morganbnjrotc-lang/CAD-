@@ -122,12 +122,23 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     first = UtilsAssembly.getMovingPart(refs[fixed_part.Name])
     joint.Offset1 = offsets[fixed_part.Name]  # before the spots: FreeCAD reads both when they are given
     joint.Offset2 = offsets[moving_part.Name]
+    was = FreeCAD.Placement(moving_part.Placement)
     joint.Proxy.setJointConnectors(joint, [refs[fixed_part.Name], refs[moving_part.Name]])
     now_first = UtilsAssembly.getMovingPart(joint.Reference1)
     if now_first is not None and first is not None and now_first != first:  # FreeCAD put the free part second
         joint.Offset1, joint.Offset2 = offsets[now_first.Name], offsets[UtilsAssembly.getMovingPart(joint.Reference2).Name]
     made.solve()
+    if not _pointing_in(moving_part, was, moving, fixed):  # FreeCAD's solve may turn a symmetric joint round
+        joint.Proxy.flipOnePart(joint)
+        made.solve()
     return joint
+
+
+def _pointing_in(part, was, point, other):
+    """Whether `point` of `part` (as it was at `was`) now points against `other` (into the hole, or the pin into
+    it), as snapping means."""
+    moved = part.Placement.multiply(was.inverse())
+    return moved.Rotation.multVec(point.direction).dot(other.direction) < -0.9
 
 
 def _frame(kind, point):

@@ -128,6 +128,20 @@ class Snapping(_Snap, unittest.TestCase):
         self.assertAlmostEqual(box.Center.y, 20, places=4)
         self.assertAlmostEqual(box.XLength, 16, places=4, msg="lying along the slot")
 
+    def test_a_pin_let_go_through_the_plate_goes_in_from_below(self):
+        """A pin standing through the plate beside its hole (dragged across, PLAN 5.10 lets a loose part pass):
+        its lower end is at the hole's bottom opening, so it goes in from below, pointing up into the hole
+        (2026-12-03, the user's try-out design: it hung below the plate, pointing out)."""
+        self.pin.Placement = FreeCAD.Placement(V(12, 21, 0), FreeCAD.Rotation())
+        self.doc.recompute()
+        joint = snap.snap(self.pin)
+        self.assertIsNotNone(joint)
+        self.assertEqual(joint.JointType, "Revolute")
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.Center.x, 10, places=4)
+        self.assertLess(box.ZMin, 0.001, "from the bottom opening")
+        self.assertGreater(box.ZMax, 10, "up through the hole")
+
     def test_too_far_away_nothing_snaps(self):
         (hole,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
                    and abs(p.origin.x - 10) < 1e-6]
