@@ -25,4 +25,5 @@ here with where it happened. Claude's own finds are marked as such.
 | 11 | 2026-12-03, Claude | Drag, a part hit | A dragged part stops where it touches another (5.10), but the one it hits isn't pushed along its own joint (a hammer driving a pin). | Wish | open |
 | 12 | 2026-12-03, Claude | Library | A screw can be made again at another size only from code (`library.resize`); there's no panel to change a part from the library once it is in. | Annoys | open |
 | 13 | 2026-12-03, Claude | Library parts | Plain shapes: bearings without balls, nuts without chamfers, threads cosmetic (modeled on export). | Looks | open |
+| 14 | 2026-12-03, Claude | Drag, a cam with a follower | Dragging the cam round turns it only about a third as far as the pointer goes (FreeCAD's drag with the follower's distance joint): the follower does ride on it. | Annoys | open |
 | 7 | 2026-12-02, Claude | Code: emboss, pipe, shaft threads, 3D spline | Each listens for FreeCAD's "file read" signal, which Python's observers never get (found with the grounded pin, 5.4). Harmless, since FreeCAD restores their views itself, but it is code that never runs. | Code | open |
