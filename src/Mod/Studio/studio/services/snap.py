@@ -12,8 +12,14 @@ is made for it:
 
 "Of its size": within half a millimeter or a tenth of the hole's size, whichever is more (a screw and a threaded
 hole: the same thread size). The pin's (screw's, tongue's) point goes to the hole's mouth, the pin pointing in.
-The nearest fitting pair wins, within `near` (20 mm, or three times their size); parts already joined to each
-other aren't snapped again. The joint is FreeCAD's, its frames set exactly through FreeCAD's joint offsets (on the
+A part goes in from the side it is on, its end flush with that face (the user, 2026-12-04: a pin let go over a
+plate went in from below and stood up through it; "it should remain flush with the plate unless stated
+otherwise"); then the nearest fitting pair wins, within `near` (20 mm, or three times their size). Parts already
+joined to each other aren't snapped again.
+
+After a snap (the box the app shows, studio.shell.snap): `adjust` sets how far the part stands out of the face
+(0: flush; less than 0: deeper in), `flip` puts it in from the other side of a hole that goes through (`can_flip`).
+A snap remembers on its joint what it was made from (hidden properties) for these. The joint is FreeCAD's, its frames set exactly through FreeCAD's joint offsets (on the
 spots' own frames), so it follows the parts as they change.
 """
 
@@ -58,6 +64,7 @@ def nearest(part, near=None, by="tip"):
         return None
     joined = _joined_to(made, part)
     own = [p for p in blocks.points(part) if p.spot is not None]
+    middles = {}
     best = None
     for other in assembly.parts(doc):
         if other == part or other in joined:
@@ -73,7 +80,10 @@ def nearest(part, near=None, by="tip"):
                 reach = near if near is not None else max(NEAR, NEAR_SIZES * max(mine.size, theirs.size))
                 if reach != 0 and apart > reach:
                     continue
-                rank = _rank(apart, kind, mine, theirs)
+                male_part = part if mine.kind in MALE else other
+                if male_part not in middles:
+                    middles[male_part] = male_part.Shape.BoundBox.Center
+                rank = (_side(middles[male_part], mine, theirs),) + _rank(apart, kind, mine, theirs)
                 if best is None or rank < best[0]:
                     best = (rank, apart, kind, mine, other, theirs)
     return None if best is None else best[1:]
@@ -86,6 +96,14 @@ def _rank(apart, kind, mine, theirs):
     fastened = 0 if kind == "Rigid" else 1 if male.kind == "screw" else 2
     facing = 0 if mine.direction.dot(theirs.direction) < -0.5 else 1  # a pin already pointing into the hole
     return (round(apart, 2), fastened, facing)
+
+
+def _side(middle, mine, theirs):
+    """0 when the pin's (screw's, tongue's) part is on the outside of the hole's mouth (its middle beyond the
+    face), else how far inside it is: a part goes in from the side it is on."""
+    female = theirs if theirs.kind in FEMALE else mine
+    beyond = (middle - female.origin).dot(female.direction)
+    return round(max(0.0, -beyond), 1)
 
 
 def _end(point, by):
@@ -113,6 +131,7 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     import UtilsAssembly
 
     made = assembly.mark(assembly.assembly_of(fixed_part.Document))
+    before = (fixed_part.getGlobalPlacement(), moving_part.getGlobalPlacement())  # where the points were found
     refs = {fixed_part.Name: joints._reference(fixed.spot), moving_part.Name: joints._reference(moving.spot)}
     offsets = {fixed_part.Name: _offset(refs[fixed_part.Name], _frame(kind, fixed)),
                moving_part.Name: _offset(refs[moving_part.Name], _frame(kind, moving))}
@@ -131,7 +150,115 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     if not _pointing_in(moving_part, was, moving, fixed):  # FreeCAD's solve may turn a symmetric joint round
         joint.Proxy.flipOnePart(joint)
         made.solve()
+    _remember(joint, kind, before, fixed, moving, offsets[fixed_part.Name])
+    joint.StudioSnapFixed = fixed_part.Name
     return joint
+
+
+SNAP = (  # on a snap's joint: what it was made from (hidden)
+    ("App::PropertyString", "StudioSnapKind", "The joint's kind (Fusion's)"),
+    ("App::PropertyString", "StudioSnapFixed", "The part it was snapped to"),
+    ("App::PropertyVector", "StudioSnapHole", "Its point (in that part)"),
+    ("App::PropertyVector", "StudioSnapHoleDir", "Which way that point faces (in that part)"),
+    ("App::PropertyVector", "StudioSnapEnd", "The snapped part's point (in it)"),
+    ("App::PropertyVector", "StudioSnapEndDir", "Which way it points (in it)"),
+    ("App::PropertyPlacement", "StudioSnapBase", "The joint's frame on the part snapped to, flush"),
+    ("App::PropertyFloat", "StudioSnapOffset", "How far it stands out of the face (mm; 0: flush)"),
+)
+
+
+def _remember(joint, kind, before, fixed, moving, base):
+    """What `joint` was made from, the points in their parts' own terms (`before`: the parts' places when the
+    points were found)."""
+    for type_, name, text in SNAP:
+        if not hasattr(joint, name):
+            joint.addProperty(type_, name, "Studio", f"Snap together (PLAN 5.9): {text}")
+            joint.setEditorMode(name, 2)
+    to_fixed, to_moving = before[0].inverse(), before[1].inverse()
+    joint.StudioSnapKind = kind
+    joint.StudioSnapHole = to_fixed.multVec(fixed.origin)
+    joint.StudioSnapHoleDir = to_fixed.Rotation.multVec(fixed.direction)
+    joint.StudioSnapEnd = to_moving.multVec(moving.origin)
+    joint.StudioSnapEndDir = to_moving.Rotation.multVec(moving.direction)
+    joint.StudioSnapBase = base
+    joint.StudioSnapOffset = 0.0
+
+
+def is_snapped(joint):
+    return bool(getattr(joint, "StudioSnapFixed", ""))
+
+
+def offset_of(joint):
+    """How far a snapped part stands out of the face (mm): 0 flush, less than 0 deeper in."""
+    return float(getattr(joint, "StudioSnapOffset", 0.0))
+
+
+def adjust(joint, offset):
+    """The snapped part standing `offset` mm out of the face (0: flush; less than 0: deeper in): along the hole,
+    or out of the slot for a tongue."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    fixed = joint.Document.getObject(joint.StudioSnapFixed)
+    shift = V(offset, 0, 0) if joint.StudioSnapKind == "Slider" else V(0, 0, offset)  # a slider's frame: X out
+    placed = joint.StudioSnapBase.multiply(FreeCAD.Placement(shift, FreeCAD.Rotation()))
+    if UtilsAssembly.getMovingPart(joint.Reference1) == fixed:
+        joint.Offset1 = placed
+    else:
+        joint.Offset2 = placed
+    joint.StudioSnapOffset = float(offset)
+    assembly.assembly_of(joint.Document).solve()
+
+
+def can_flip(joint):
+    """Whether the snapped part can go in from the other side (the hole or slot goes through)."""
+    fixed, hole, _, _ = _made_from(joint)
+    return hole is not None and _other_side(fixed, hole) is not None
+
+
+def flip(joint):
+    """The snapped part put in from the other side of its hole (or slot), as far out of that face: the new
+    joint, made in place of `joint`."""
+    fixed, hole, moving, end = _made_from(joint)
+    other = _other_side(fixed, hole) if hole is not None else None
+    if other is None or end is None:
+        raise ValueError(f"{moving.Label} has one way into {fixed.Label}: the hole doesn't go through")
+    kind, offset = joint.StudioSnapKind, offset_of(joint)
+    joint.Document.removeObject(joint.Name)
+    made = join(kind, fixed, other, moving, end)
+    if offset:
+        adjust(made, offset)
+    return made
+
+
+def _made_from(joint):
+    """(the part snapped to, its point, the snapped part, its point) as they are now."""
+    doc = joint.Document
+    fixed = doc.getObject(joint.StudioSnapFixed)
+    moving = next(iter(joints._joins(joint) - {fixed}))
+    return (fixed, _point_at(fixed, joint.StudioSnapHole, joint.StudioSnapHoleDir), moving,
+            _point_at(moving, joint.StudioSnapEnd, joint.StudioSnapEndDir))
+
+
+def _point_at(part, origin, direction):
+    place = part.getGlobalPlacement()
+    at, way = place.multVec(origin), place.Rotation.multVec(direction)
+    for point in blocks.points(part):
+        if point.spot is not None and (point.origin - at).Length < 1e-4 and (point.direction - way).Length < 1e-4:
+            return point
+    return None
+
+
+def _other_side(part, hole):
+    """The other mouth of `hole` (a hole or slot through `part`), or None."""
+    for point in blocks.points(part):
+        if point.spot is None or point.kind != hole.kind or abs(point.size - hole.size) > 1e-6:
+            continue
+        if point.direction.dot(hole.direction) > -0.999:
+            continue
+        apart = point.origin - hole.origin
+        if apart.Length > 1e-6 and apart.cross(hole.direction).Length < 1e-4:
+            return point
+    return None
 
 
 def _pointing_in(part, was, point, other):

@@ -4,17 +4,22 @@
 A loose pin dragged in the view (real mouse events, seen from the top) and let go near the plate's hole snaps
 into it: a revolute joint, its own undo step after the drag's. Let go far from any, it is only moved. Snap
 Together (Assemble) snaps the picked part to the nearest fitting point, however far.
+
+After a snap a box pops up by the part (the user, 2026-12-04): Flush or Offset, Flip, Keep (Enter) or Undo (Esc);
+the snap's undo step stays open until it is done, so it is counted once kept.
 """
 
 import unittest
 
 import FreeCAD
 import FreeCADGui
+from PySide import QtWidgets  # FreeCAD's PySide shim
 
 import StudioGui
 from StudioTests.gui.sketch_input import camera_still, settle
 from StudioTests.test_snap import _Snap
 from studio.services import assembly, blocks
+from studio.shell import snap as shell
 
 V = FreeCAD.Vector
 COMMAND = "Studio_SnapTogether"
@@ -39,6 +44,8 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         settle(100)
 
     def close(self):
+        if shell.current_box() is not None:
+            shell.current_box().undo()
         if FreeCADGui.Control.activeDialog():
             FreeCADGui.Control.closeDialog()
         FreeCADGui.Selection.clearSelection()
@@ -75,6 +82,9 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         box = self.pin.Shape.BoundBox
         self.assertAlmostEqual(box.Center.x, 10, places=4)
         self.assertAlmostEqual(box.Center.y, 20, places=4)
+        self.assertAlmostEqual(box.ZMax, 10, places=4, msg="flush with the top: in from the side it came from")
+        shell.current_box().keep()
+        settle()
         self.assertEqual(self.doc.UndoCount, steps + 2, "the drag, then the snap")
         self.assertEqual(self.doc.UndoNames[0], "Snap Together")
 
@@ -92,6 +102,115 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         self.assertIsNotNone(joint)
         nearest = min((p for p in blocks.found(self.pin)), key=lambda p: p.origin.z)
         self.assertLess(nearest.origin.z, 10.0001)
+
+    # -- the box after a snap ----------------------------------------------------------------------------------
+
+    def snapped(self):
+        """The pin by the hole through the plate (10, 20), snapped with Snap Together: the box up."""
+        self.pin.Placement.Base = V(13, 24, 0)
+        self.doc.recompute()
+        self.was = FreeCAD.Placement(self.pin.Placement)
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.pin)
+        settle()
+        FreeCADGui.runCommand(COMMAND, 0)
+        settle(200)
+        box = shell.current_box()
+        self.assertIsNotNone(box, "the box pops up")
+        self.assertTrue(box.isVisible())
+        return box
+
+    def test_the_box_pops_up_after_a_drag(self):
+        steps = self.doc.UndoCount
+        self.drag(V(60, -30, 20), V(12, 21, 20))
+        box = shell.current_box()
+        self.assertIsNotNone(box)
+        self.assertIn("snapped into", box.findChild(QtWidgets.QLabel, "snapTitle").text())
+        self.assertTrue(box.flush.isChecked(), "flush to start with")
+        self.assertTrue(box.flip_button.isEnabled(), "the hole goes through")
+        box.keep_button.click()
+        settle()
+        self.assertIsNone(shell.current_box())
+        self.assertEqual(self.doc.UndoCount, steps + 2)
+
+    def test_offset(self):
+        steps = self.doc.UndoCount
+        box = self.snapped()
+        box.offset.setChecked(True)
+        box.distance.setProperty("rawValue", 3.0)
+        settle()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 13, places=4, msg="3 mm out of the top")
+        box.flush.setChecked(True)
+        settle()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush again")
+        box.offset.setChecked(True)
+        settle()
+        box.keep()
+        settle()
+        self.assertEqual(self.doc.UndoCount, steps + 1, "one undo step, offset and all")
+        self.assertIsNone(FreeCAD.getActiveTransaction(), "closed")
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 13, places=4)
+        self.doc.undo()
+        settle(200)
+        self.assertIsNone(self.joint_between(self.pin, self.plate), "Ctrl+Z undoes the snap")
+
+    def test_flip(self):
+        box = self.snapped()
+        box.flip_button.click()
+        settle()
+        bound = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(bound.ZMin, 0, places=4, msg="in from below, flush with the bottom")
+        self.assertAlmostEqual(bound.Center.x, 10, places=4)
+        box.keep()
+        settle()
+        self.assertIsNotNone(self.joint_between(self.pin, self.plate))
+
+    def test_undo(self):
+        steps = self.doc.UndoCount
+        box = self.snapped()
+        box.undo_button.click()
+        settle(200)
+        self.assertIsNone(shell.current_box())
+        self.assertIsNone(self.joint_between(self.pin, self.plate))
+        self.assertTrue(self.pin.Placement.isSame(self.was, 1e-6), "back where it was")
+        self.assertIsNone(FreeCAD.getActiveTransaction(), "no undo step left open")
+        self.assertEqual(self.doc.UndoCount, steps)
+
+    def test_enter_keeps_and_esc_undoes(self):
+        from PySide import QtCore, QtGui
+
+        def press(widget, key):
+            QtWidgets.QApplication.sendEvent(widget, QtGui.QKeyEvent(QtCore.QEvent.KeyPress, key,
+                                                                     QtCore.Qt.NoModifier))
+
+        box = self.snapped()
+        press(box, QtCore.Qt.Key_Escape)
+        settle(200)
+        self.assertIsNone(self.joint_between(self.pin, self.plate), "Esc: undone")
+        box = self.snapped()
+        press(box, QtCore.Qt.Key_Return)
+        settle(200)
+        self.assertIsNone(shell.current_box())
+        self.assertIsNotNone(self.joint_between(self.pin, self.plate), "Enter: kept")
+
+    def test_ctrl_z_while_the_box_is_up(self):
+        self.snapped()
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(300)
+        self.assertIsNone(shell.current_box(), "the box goes")
+        self.assertIsNone(self.joint_between(self.pin, self.plate), "the snap undone")
+
+    def test_another_tool_keeps_the_snap(self):
+        self.snapped()
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.plate)
+        settle()
+        from studio.shell import app
+
+        app.command_service().run("Studio_Explode")
+        settle(200)
+        self.assertIsNone(shell.current_box())
+        self.assertIn("Snap Together", self.doc.UndoNames)
 
 
 if __name__ == "__main__":

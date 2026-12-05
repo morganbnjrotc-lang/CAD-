@@ -128,10 +128,13 @@ class Snapping(_Snap, unittest.TestCase):
         self.assertAlmostEqual(box.Center.y, 20, places=4)
         self.assertAlmostEqual(box.XLength, 16, places=4, msg="lying along the slot")
 
-    def test_a_pin_let_go_through_the_plate_goes_in_from_below(self):
-        """A pin standing through the plate beside its hole (dragged across, PLAN 5.10 lets a loose part pass):
-        its lower end is at the hole's bottom opening, so it goes in from below, pointing up into the hole
-        (2026-12-03, the user's try-out design: it hung below the plate, pointing out)."""
+    def test_a_pin_let_go_through_the_plate_goes_in_flush_from_its_side(self):
+        """A pin standing through the plate beside its hole (dragged across, PLAN 5.10 lets a loose part pass),
+        mostly above it. The user, 2026-12-04: "the pin dropped through the plate. It should remain flush with the
+        plate unless stated otherwise." It goes in from the side it is on, its end flush with that face. (Before,
+        its lower end being nearest the hole's bottom opening, it went in from below and stood up through the
+        plate: what the user saw. That expectation was Claude's, from building the try-out; the user's try
+        replaced it.)"""
         self.pin.Placement = FreeCAD.Placement(V(12, 21, 0), FreeCAD.Rotation())
         self.doc.recompute()
         joint = snap.snap(self.pin)
@@ -139,8 +142,16 @@ class Snapping(_Snap, unittest.TestCase):
         self.assertEqual(joint.JointType, "Revolute")
         box = self.pin.Shape.BoundBox
         self.assertAlmostEqual(box.Center.x, 10, places=4)
-        self.assertLess(box.ZMin, 0.001, "from the bottom opening")
-        self.assertGreater(box.ZMax, 10, "up through the hole")
+        self.assertAlmostEqual(box.ZMax, 10, places=4, msg="flush with the top")
+        self.assertAlmostEqual(box.ZMin, -10, places=4, msg="the rest out of the bottom")
+
+    def test_a_pin_below_the_plate_goes_in_from_below(self):
+        self.pin.Placement = FreeCAD.Placement(V(12, 21, -25), FreeCAD.Rotation())
+        self.doc.recompute()
+        self.assertIsNotNone(snap.snap(self.pin))
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 0, places=4, msg="flush with the bottom")
+        self.assertAlmostEqual(box.ZMax, 20, places=4)
 
     def test_too_far_away_nothing_snaps(self):
         (hole,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
@@ -163,6 +174,76 @@ class Snapping(_Snap, unittest.TestCase):
         box = self.pin.Shape.BoundBox
         self.assertAlmostEqual(box.Center.x, 20, places=4, msg="into the blind hole, the nearest")
         self.assertAlmostEqual(box.ZMax, 10, places=4)
+
+
+class AfterASnap(_Snap, unittest.TestCase):
+    """What the box after a snap changes (the user, 2026-12-04: "a dialog box should appear asking if I want an
+    offset or if the orientation should be flipped", for the pin, the screw and the tongue): how far it stands out
+    of the face (0: flush), and which side it goes in from."""
+
+    def pin_from_the_top(self):
+        (hole,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
+                   and abs(p.origin.x - 10) < 1e-6]
+        self.near(self.pin, hole.origin)
+        joint = snap.snap(self.pin)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
+        return joint
+
+    def test_offset_out_of_the_face(self):
+        joint = self.pin_from_the_top()
+        snap.adjust(joint, 4)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 14, places=4, msg="4 mm out of the top")
+        self.assertAlmostEqual(snap.offset_of(joint), 4, places=6)
+        snap.adjust(joint, -3)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 7, places=4, msg="3 mm down in the hole")
+        snap.adjust(joint, 0)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush again")
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.Center.x, 10, places=4, msg="still in its hole")
+
+    def test_flip_goes_in_from_the_other_side(self):
+        joint = self.pin_from_the_top()
+        self.assertTrue(snap.can_flip(joint), "a hole through the plate")
+        joint = snap.flip(joint)
+        self.assertEqual(joint.JointType, "Revolute")
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 0, places=4, msg="flush with the bottom")
+        self.assertAlmostEqual(box.ZMax, 20, places=4)
+        self.assertAlmostEqual(box.Center.x, 10, places=4)
+        self.assertEqual(len([j for j in assembly.joint_group(assembly.assembly_of(self.doc)).Group
+                              if joints._joins(j) == {self.pin, self.plate}]), 1, "one joint, not two")
+        joint = snap.flip(joint)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 10, places=4, msg="back on top")
+
+    def test_flip_keeps_the_offset(self):
+        joint = self.pin_from_the_top()
+        snap.adjust(joint, 2)
+        joint = snap.flip(joint)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, -2, places=4, msg="2 mm out of the bottom")
+
+    def test_a_blind_hole_has_one_way_in(self):
+        blind = next(p for p in blocks.found(self.plate) if p.kind == "hole" and abs(p.origin.x - 20) < 1e-6)
+        self.near(self.pin, blind.origin, offset=V(1, 0, 6))
+        joint = snap.snap(self.pin)
+        self.assertFalse(snap.can_flip(joint))
+
+    def test_a_screw_raised(self):
+        threaded = next(p for p in blocks.found(self.plate) if p.kind == "threaded hole")
+        self.screw.Placement = FreeCAD.Placement(threaded.origin + V(3, -2, 12), FreeCAD.Rotation(V(1, 0, 0), 175))
+        self.doc.recompute()
+        joint = snap.snap(self.screw)
+        snap.adjust(joint, 1.5)
+        self.assertAlmostEqual(self.screw.Shape.BoundBox.ZMin, 3.5, places=4)
+        self.assertAlmostEqual(self.screw.Shape.BoundBox.ZMax, 15.5, places=4)
+
+    def test_a_tongue_out_of_its_slot(self):
+        slotted = max((p for p in blocks.found(self.plate) if p.kind == "slot"), key=lambda p: p.origin.z)
+        self.tongue.Placement = FreeCAD.Placement(slotted.origin + V(1, 1, 10), FreeCAD.Rotation(V(1, 0, 0), 180))
+        self.doc.recompute()
+        joint = snap.snap(self.tongue)
+        snap.adjust(joint, 2)
+        box = self.tongue.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 7, places=4, msg="2 mm less deep in the slot")
+        self.assertAlmostEqual(box.Center.y, 20, places=4)
 
 
 if __name__ == "__main__":

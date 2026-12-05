@@ -75,7 +75,9 @@ from StudioTests.test_library import Placing as LibraryPlacing  # noqa: F401
 from StudioTests.test_interactions import Cam as InteractionCam  # noqa: F401
 from StudioTests.test_interactions import Contact as InteractionContact  # noqa: F401
 from StudioTests.test_interactions import Gears as InteractionGears  # noqa: F401
+from StudioTests.test_snap import AfterASnap as SnapAfterASnap  # noqa: F401
 from StudioTests.test_snap import Fits as SnapFits  # noqa: F401
+from StudioTests.test_motion import HowItMoves as MotionHowItMoves  # noqa: F401
 from StudioTests.test_snap import Snapping as SnapSnapping  # noqa: F401
 from StudioTests.test_blocks import Placed as BlocksPlaced  # noqa: F401
 from StudioTests.test_construction import LeftOut as ConstructionLeftOut  # noqa: F401

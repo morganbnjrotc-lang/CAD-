@@ -16,6 +16,7 @@
 #include <QBuffer>
 #include <QColor>
 #include <QComboBox>
+#include <QCursor>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
@@ -90,6 +91,7 @@
 #include <Gui/PrefWidgets.h>
 #include <Gui/PythonWrapper.h>
 #include <Gui/Selection/Selection.h>
+#include <Gui/Selection/SoFCUnifiedSelection.h>  // SoHighlightElementAction
 #include <Gui/Utilities.h>  // Base::Color as Coin's SbColor
 #include <Gui/QuantitySpinBox.h>
 #include <Gui/StyleParameters/ParameterManager.h>
@@ -97,6 +99,7 @@
 #include <Gui/View3DInventor.h>
 #include <Gui/View3DInventorViewer.h>
 #include <Gui/ViewProvider.h>
+#include <Gui/ViewProviderDocumentObject.h>
 #include <Gui/Workbench.h>
 #include <Gui/WorkbenchManager.h>
 
@@ -833,6 +836,256 @@ private:
     SoNodeSensor* sensor = nullptr;
 };
 
+/// Over a part that can move, the view says so (PLAN 5R, polish #15; the user, 2026-12-04: "it needs to be way more
+/// obvious how to move the object"): the part lights up whole, the pointer becomes an open hand, and a label by
+/// it says what a drag does ("Drag to turn", "Fixed in place"). Python decides (on_hover): it hears (document,
+/// assembly, path to what is under the pointer) each time FreeCAD's preselection changes, and answers (words,
+/// whether it moves) or None. The cue is put up after FreeCAD has lit the face under the pointer (on the next
+/// pass of the event loop), so lighting the whole part doesn't fight FreeCAD's own highlight.
+class HoverCue: public Gui::SelectionObserver
+{
+public:
+    static HoverCue& instance()
+    {
+        static auto* cue = new HoverCue();  // lives as long as the app
+        return *cue;
+    }
+
+    void setListener(PyObject* callable)
+    {
+        Base::PyGILStateLocker lock;
+        Py_XDECREF(listener);
+        listener = callable == Py_None ? nullptr : callable;
+        Py_XINCREF(listener);
+        if (!listener) {
+            clear();
+        }
+    }
+
+    /// The pointer moved over `widget` (the view's): the label follows it.
+    void follow(QWidget* widget, const QPoint& at)
+    {
+        if (label && label->isVisible() && label->parentWidget()) {
+            place(widget->mapTo(label->parentWidget(), at));
+        }
+    }
+
+    /// A part's drag started or ended (PartDrag): no label while dragging, a closed hand.
+    void dragging(bool on)
+    {
+        inDrag = on;
+        if (on) {
+            if (label) {
+                label->hide();
+            }
+            if (Gui::View3DInventorViewer* viewer = current()) {
+                viewer->setComponentCursor(QCursor(Qt::ClosedHandCursor));
+            }
+        }
+        else {
+            schedule();
+        }
+    }
+
+    void clear()
+    {
+        unhighlight();
+        if (label) {
+            label->hide();
+        }
+        Gui::View3DInventorViewer* viewer = current();
+        if (viewer && cursorSet) {
+            viewer->setComponentCursor(QCursor(Qt::ArrowCursor));
+        }
+        cursorSet = false;
+        view = nullptr;
+        words.clear();
+        moves = false;
+    }
+
+    /// For tests: (the words shown, or "", whether the part is lit whole, the pointer's shape).
+    Py::Tuple state() const
+    {
+        Py::Tuple result(3);
+        result.setItem(0, Py::String(label && label->isVisible() ? label->text().toStdString() : std::string()));
+        result.setItem(1, Py::Boolean(lit != nullptr));
+        Gui::View3DInventorViewer* viewer = current();
+        result.setItem(2, Py::Long(viewer ? int(viewer->getGLWidget()->cursor().shape()) : -1));
+        return result;
+    }
+
+private:
+    HoverCue() = default;
+
+    /// The view the cue is in, while it is open.
+    Gui::View3DInventorViewer* current() const
+    {
+        return view ? view->getViewer() : nullptr;
+    }
+
+    void onSelectionChanged(const Gui::SelectionChanges& msg) override
+    {
+        if (msg.Type == Gui::SelectionChanges::SetPreselect || msg.Type == Gui::SelectionChanges::RmvPreselect) {
+            schedule();
+        }
+    }
+
+    void schedule()
+    {
+        if (!pending) {
+            pending = true;
+            QTimer::singleShot(0, [] {
+                HoverCue& cue = instance();
+                cue.pending = false;
+                cue.update();
+            });
+        }
+    }
+
+    void update()
+    {
+        if (inDrag) {
+            return;
+        }
+        if (!listener || !Gui::Selection().hasPreselection()) {
+            clear();
+            return;
+        }
+        const Gui::SelectionChanges& pre = Gui::Selection().getPreselection();
+        const std::string document = pre.pDocName ? pre.pDocName : "";
+        const std::string object = pre.pObjectName ? pre.pObjectName : "";
+        const std::string sub = pre.pSubName ? pre.pSubName : "";
+        std::string said;
+        bool canMove = false;
+        {
+            Base::PyGILStateLocker lock;
+            try {
+                Py::Callable ask(listener);
+                Py::Tuple args(3);
+                args.setItem(0, Py::String(document));
+                args.setItem(1, Py::String(object));
+                args.setItem(2, Py::String(sub));
+                Py::Object told = ask.apply(args);
+                if (!told.isNone()) {
+                    Py::Sequence answer(told);
+                    said = Py::String(answer[0]).as_std_string("utf-8");
+                    canMove = Py::Boolean(answer[1]);
+                }
+            }
+            catch (Py::Exception&) {
+                Base::PyException error;
+                error.reportException();
+            }
+        }
+        App::Document* doc = App::GetApplication().getDocument(document.c_str());
+        App::DocumentObject* made = doc ? doc->getObject(object.c_str()) : nullptr;
+        Gui::Document* gui = doc ? Gui::Application::Instance->getDocument(doc) : nullptr;
+        auto* view = gui ? dynamic_cast<Gui::View3DInventor*>(gui->getActiveView()) : nullptr;
+        if (said.empty() || !made || !view) {
+            clear();
+            return;
+        }
+        const std::string part = sub.substr(0, sub.find('.') + 1);  // "Body001." of "Body001.Shape.Face6"
+        if (this->view && this->view != view) {
+            clear();
+        }
+        this->view = view;
+        Gui::View3DInventorViewer* viewer = view->getViewer();
+        if (canMove) {
+            highlight(made, part);
+        }
+        else {
+            unhighlight();
+        }
+        viewer->setComponentCursor(QCursor(canMove ? Qt::OpenHandCursor : Qt::ArrowCursor));
+        cursorSet = true;
+        words = said;
+        moves = canMove;
+        show(view);
+    }
+
+    void show(Gui::View3DInventor* view)
+    {
+        if (!label || label->parentWidget() != view) {
+            delete label;
+            label = new QLabel(view);
+            label->setObjectName(QStringLiteral("StudioHoverCue"));
+            label->setAttribute(Qt::WA_TransparentForMouseEvents);
+            label->setStyleSheet(QStringLiteral(
+                "QLabel#StudioHoverCue { background: rgba(28, 28, 30, 225); color: white; border-radius: 4px;"
+                " padding: 3px 8px; font-size: 12px; }"
+            ));
+        }
+        label->setText(QString::fromStdString(words));
+        label->adjustSize();
+        place(view->mapFromGlobal(QCursor::pos()));
+        label->show();
+        label->raise();
+    }
+
+    void place(const QPoint& at)
+    {
+        QWidget* parent = label->parentWidget();
+        int x = at.x() + 16;
+        int y = at.y() + 20;
+        x = std::min(x, parent->width() - label->width() - 4);
+        y = std::min(y, parent->height() - label->height() - 4);
+        label->move(std::max(x, 0), std::max(y, 0));
+    }
+
+    void highlight(App::DocumentObject* made, const std::string& part)
+    {
+        unhighlight();
+        auto* vp = dynamic_cast<Gui::ViewProviderDocumentObject*>(Gui::Application::Instance->getViewProvider(made));
+        if (!vp || part.empty()) {
+            return;
+        }
+        SoDetail* detail = nullptr;
+        auto* path = static_cast<SoFullPath*>(new SoPath(10));
+        path->ref();
+        if (!vp->getDetailPath(part.c_str(), path, true, detail) || !path->getLength()) {
+            delete detail;
+            path->unref();
+            return;
+        }
+        delete detail;
+        const unsigned long packed = App::GetApplication()
+                                         .GetParameterGroupByPath("User parameter:BaseApp/Preferences/View")
+                                         ->GetUnsigned("HighlightColor", 0xe1e114ff);
+        SbColor color;
+        color.setValue(float((packed >> 24) & 0xff) / 255.F, float((packed >> 16) & 0xff) / 255.F,
+                       float((packed >> 8) & 0xff) / 255.F);
+        Gui::SoHighlightElementAction action;
+        action.setHighlighted(true);
+        action.setColor(color);
+        action.setElement(nullptr);  // the whole part
+        action.apply(path);
+        lit = path;
+    }
+
+    void unhighlight()
+    {
+        if (lit) {
+            if (view) {  // a closed design's view is gone, its nodes with it
+                Gui::SoHighlightElementAction off;
+                off.apply(lit);
+            }
+            lit->unref();
+            lit = nullptr;
+        }
+    }
+
+    PyObject* listener = nullptr;
+    QPointer<QLabel> label;
+    QPointer<Gui::View3DInventor> view;
+    SoFullPath* lit = nullptr;
+    std::string words;
+    bool moves = false;
+    bool cursorSet = false;
+    bool pending = false;
+    bool inDrag = false;
+};
+
 /// Parts dragged in the view as their joints allow, without an assembly mode (PLAN 5.5, docs/adr/0023).
 /// FreeCAD's assembly drags its parts with the solver live (a part on a revolute joint turns, on a slider
 /// slides, a free one follows the pointer, grounded ones stay; one undo step), but only in its assembly mode,
@@ -871,6 +1124,13 @@ private:
             if (event->type() == QEvent::MouseButtonRelease
                 && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton && grab && !grab->dragging) {
                 grab.reset();
+            }
+            else if (event->type() == QEvent::MouseMove) {  // the hover cue's label follows the pointer
+                HoverCue::instance().follow(static_cast<QWidget*>(watched),
+                                            static_cast<QMouseEvent*>(event)->position().toPoint());
+            }
+            else if (event->type() == QEvent::Leave) {
+                HoverCue::instance().clear();
             }
             return QObject::eventFilter(watched, event);
         }
@@ -1023,6 +1283,9 @@ private:
     /// anything, "step" after each move it makes.
     static void tell(const char* kind, const Grab& done)
     {
+        if (std::string(kind) != "step") {
+            HoverCue::instance().dragging(std::string(kind) == "start");
+        }
         if (!listener) {
             return;
         }
@@ -1348,6 +1611,33 @@ public:
             "Calls callable(kind, document, assembly, sub) as parts are dragged (PLAN 5.9, 5.10): kind is\n"
             "'start' (before anything moves), 'step' (after each move) or 'end'; sub is the path in the\n"
             "assembly to what was grabbed. None stops it."
+        );
+        add_varargs_method(
+            "on_hover",
+            &Module::onHover,
+            "on_hover(callable)\n\n"
+            "Over a part, the view says what a drag does (PLAN 5R): callable(document, assembly, sub) is\n"
+            "called as what is under the pointer changes, and answers (words, moves) or None. A part that\n"
+            "moves is lit whole and gets an open hand; the words show by the pointer. None stops it."
+        );
+        add_varargs_method(
+            "hover_cue",
+            &Module::hoverCue,
+            "hover_cue() -> (words, lit, cursor)\n\n"
+            "For tests: the hover cue's words shown ('' for none), whether a part is lit whole, and the\n"
+            "view's pointer shape (Qt's number; -1 without a cue)."
+        );
+        add_varargs_method(
+            "view_global",
+            &Module::viewGlobal,
+            "view_global(x, y, z) -> (gx, gy)\n\n"
+            "Where a point (document coordinates, mm) shows in the active 3D view, on the screen."
+        );
+        add_varargs_method(
+            "view_frame",
+            &Module::viewFrame,
+            "view_frame() -> (gx, gy, width, height)\n\n"
+            "The active 3D view's place on the screen."
         );
         add_varargs_method(
             "view_point",
@@ -1987,6 +2277,62 @@ private:
             qApp->installEventFilter(sizeBoxTyping);
         }
         return Py::None();
+    }
+
+    Py::Object onHover(const Py::Tuple& args)
+    {
+        PyObject* callable = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &callable)) {
+            throw Py::Exception();
+        }
+        if (callable != Py_None && PyCallable_Check(callable) == 0) {
+            throw Py::TypeError("on_hover takes something to call, or None");
+        }
+        HoverCue::instance().setListener(callable);
+        return Py::None();
+    }
+
+    Py::Object hoverCue(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        return HoverCue::instance().state();
+    }
+
+    Py::Object viewGlobal(const Py::Tuple& args)
+    {
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        if (!PyArg_ParseTuple(args.ptr(), "ddd", &x, &y, &z)) {
+            throw Py::Exception();
+        }
+        Gui::View3DInventorViewer* viewer = activeViewer();
+        const SbVec2s point = viewer->getPointOnViewport(SbVec3f(float(x), float(y), float(z)));
+        const SbVec2s size = viewer->getSoRenderManager()->getViewportRegion().getViewportSizePixels();
+        const double ratio = viewer->getGLWidget()->devicePixelRatioF();
+        const QPoint local(int(point[0] / ratio), int((size[1] - point[1] - 1) / ratio));
+        const QPoint global = viewer->getGLWidget()->mapToGlobal(local);
+        Py::Tuple result(2);
+        result.setItem(0, Py::Long(global.x()));
+        result.setItem(1, Py::Long(global.y()));
+        return result;
+    }
+
+    Py::Object viewFrame(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        QWidget* widget = activeViewer()->getGLWidget();
+        const QPoint corner = widget->mapToGlobal(QPoint(0, 0));
+        Py::Tuple result(4);
+        result.setItem(0, Py::Long(corner.x()));
+        result.setItem(1, Py::Long(corner.y()));
+        result.setItem(2, Py::Long(widget->width()));
+        result.setItem(3, Py::Long(widget->height()));
+        return result;
     }
 
     Py::Object onDrag(const Py::Tuple& args)

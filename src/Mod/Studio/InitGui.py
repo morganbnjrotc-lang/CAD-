@@ -28,7 +28,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
                                   export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
-                                  grounded, home, interactions, linked_files, new_features, part_drag, pipe,
+                                  grounded, home, hover, interactions, linked_files, new_features, part_drag, pipe,
                                   shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
                                   tool_groups, units, warmup, window)
 
@@ -75,6 +75,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         grounded.install_once()
         # A part grabbed in the view is dragged as its joints allow, the solver live, no assembly mode (PLAN 5.5).
         part_drag.install_once()
+        # Over a part, the view says what a drag does: lit, an open hand, "Drag to turn" (PLAN 5R).
+        hover.install_once()
         # Construction solids: never combined, left out of exports and mass (PLAN 5.7).
         construction.install_once()
         # A part let go near a fitting building block point snaps there (PLAN 5.9).
