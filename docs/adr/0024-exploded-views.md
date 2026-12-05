@@ -1,6 +1,6 @@
 # 0024 — Exploded views: auto-explode along the joints, kept as FreeCAD's
 
-- **Status:** proposed (2026-12-03: PLAN 5.6; accepted once the user has tried it)
+- **Status:** accepted (2026-12-04: PLAN 5.6, tried by the user)
 - **Date:** 2026-12-03
 
 ## Context

@@ -1,6 +1,6 @@
 # 0025 — Construction solids: a part marked for reference only
 
-- **Status:** proposed (2026-12-03: PLAN 5.7; accepted once the user has tried it)
+- **Status:** accepted (2026-12-04: PLAN 5.7, tried by the user)
 - **Date:** 2026-12-03
 
 ## Context
