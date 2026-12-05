@@ -99,6 +99,94 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
         self.assertAlmostEqual(screw.Shape.BoundBox.Center.x, 30, places=4)
 
+    def sketch_of_points(self):
+        sketch = self.plate.newObject("Sketcher::SketchObject", "Spots")
+        sketch.AttachmentSupport = [(self.plate.Origin.OriginFeatures[3], "")]
+        sketch.MapMode = "FlatFace"
+        sketch.AttachmentOffset = FreeCAD.Placement(V(0, 0, 10), FreeCAD.Rotation())
+        for x in (10, 30, 50):
+            sketch.addGeometry(Part.Point(V(x, 20, 0)))
+        self.doc.recompute()
+        return sketch
+
+    def test_where_it_goes_follows_the_pick(self):
+        panel = self.open_panel()
+        self.assertIn("beside the design", panel.where.text())
+        FreeCADGui.Selection.addSelection(self.sketch_of_points())
+        settle()
+        self.assertIn("Goes at 3 picked spots", panel.where.text())
+        FreeCADGui.Selection.clearSelection()
+        settle()
+        self.assertIn("beside the design", panel.where.text())
+
+    def test_pins_where_undone_screws_were(self):
+        """The user's steps, 2026-12-04: pins at a sketch's points, then screws there by mistake with clearance
+        holes, Ctrl+Z, then pins with their holes there: they wouldn't go (FreeCAD's joint code crashed on a screw
+        Ctrl+Z had taken away, and left the step half made), and the panel still said where the pick had been."""
+        sketch = self.sketch_of_points()
+        FreeCADGui.Selection.addSelection(sketch)
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Dowel pin", "6 mm")
+        self.assertEqual(len(panel.insert()), 3)
+        self.choose(panel, "Socket head screw", "M6", hole="Clearance")
+        self.assertEqual(len(panel.insert()), 3)
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(300)
+        picked = bool(FreeCADGui.Selection.getSelection())
+        said_after_undo = panel.where.text()
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(sketch)
+        settle()
+        self.choose(panel, "Dowel pin", "6 mm", hole="Yes")
+        pins = panel.insert()
+        self.assertEqual(len(pins), 3, panel.said.text())
+        self.assertIsNone(FreeCAD.getActiveTransaction())
+        holes = [o for o in self.doc.Objects if o.TypeId == "PartDesign::Hole"]
+        self.assertEqual(len(holes), 3)
+        self.assertTrue(all(h.isValid() for h in holes))
+        self.assertIn("Goes at 3 picked spots" if picked else "beside the design", said_after_undo,
+                      "after Ctrl+Z the panel said where the parts would go")
+
+    def test_a_failure_puts_everything_back_and_says_so(self):
+        """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code crashed with
+        "Access violation" for the user) leaves nothing half made and no undo step open."""
+        FreeCADGui.Selection.addSelection(self.sketch_of_points())
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Clearance")
+        original, calls = holes_for.make, []
+
+        def second_fails(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 2:
+                raise OSError("Access violation")
+            return original(*args, **kwargs)
+
+        holes_for.make = second_fails
+        self.addCleanup(setattr, holes_for, "make", original)
+        parts, steps = len(assembly.parts(self.doc)), self.doc.UndoCount
+        self.assertEqual(panel.insert(), [])
+        self.assertEqual(len(assembly.parts(self.doc)), parts, "nothing half made")
+        self.assertEqual([o for o in self.doc.Objects if o.TypeId == "PartDesign::Hole"], [])
+        self.assertIsNone(FreeCAD.getActiveTransaction(), "no undo step left open")
+        self.assertEqual(self.doc.UndoCount, steps)
+        self.assertIn("Access violation", panel.said.text())
+
+    def test_inch_pins_start_at_an_inch_length(self):
+        panel = self.open_panel()
+        panel.item.setCurrentText("Dowel pin")
+        panel.size.setCurrentText("1/4 in")
+        settle()
+        self.assertAlmostEqual(float(panel.length.property("rawValue")), 0.75 * 25.4, places=6)
+        panel.size.setCurrentText("6 mm")
+        settle()
+        self.assertAlmostEqual(float(panel.length.property("rawValue")), 20, places=6)
+        panel.length.setProperty("rawValue", 12.0)
+        panel.size.setCurrentText("8 mm")
+        settle()
+        self.assertAlmostEqual(float(panel.length.property("rawValue")), 12, places=6, msg="the user's length kept")
+
     def test_save_to_library_and_back(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)

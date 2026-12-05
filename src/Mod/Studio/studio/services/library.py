@@ -85,6 +85,7 @@ WASHERS = [Washer(*row) for row in (
     ("5/16", 0.344 * IN, 0.688 * IN, 0.065 * IN), ("3/8", 0.406 * IN, 0.812 * IN, 0.065 * IN),
     ("1/2", 0.531 * IN, 1.062 * IN, 0.095 * IN))]
 PINS = ["2", "3", "4", "5", "6", "8", "10"]  # dowel pin diameters, mm (ISO 2338)
+PINS_INCH = ["1/16", "3/32", "1/8", "5/32", "3/16", "1/4", "5/16", "3/8", "1/2"]  # in (ASME B18.8.2)
 BEARINGS = [Bearing(*row) for row in (
     ("625", 5, 16, 5), ("626", 6, 19, 6), ("608", 8, 22, 7), ("6000", 10, 26, 8), ("6001", 12, 28, 8),
     ("6002", 15, 32, 9), ("6003", 17, 35, 10), ("6004", 20, 42, 12), ("6200", 10, 30, 9), ("6201", 12, 32, 10),
@@ -94,17 +95,33 @@ ITEMS = {
     "Socket head screw": [s.name for s in SCREWS],
     "Hex nut": [n.name for n in NUTS],
     "Washer": [w.name for w in WASHERS],
-    "Dowel pin": [f"{p} mm" for p in PINS],
+    "Dowel pin": [f"{p} mm" for p in PINS] + [f"{p} in" for p in PINS_INCH],
     "Ball bearing": [b.name for b in BEARINGS],
     "Spur gear": ["module 1", "module 1.5", "module 2", "module 0.5"],
 }
 HAS_LENGTH = {"Socket head screw": 20.0, "Dowel pin": 20.0}  # their length to start with, mm
+LENGTH_INCH = 0.75 * IN  # an inch size's length to start with
 GEAR = {"teeth": 20, "width": 8.0, "bore": 5.0}
 
 
 def items():
     """{item: its sizes} of Studio's own parts."""
     return {k: list(v) for k, v in ITEMS.items()}
+
+
+def length_to_start(item, size):
+    """The length (mm) a screw or pin of `size` starts at, in its size's units; None for what has no length."""
+    if item not in HAS_LENGTH:
+        return None
+    return LENGTH_INCH if units_of(size) == "inches" else HAS_LENGTH[item]
+
+
+def pin_diameter(size):
+    """A dowel pin's diameter (mm) from its size: "6 mm", "1/4 in"."""
+    from fractions import Fraction
+
+    number, unit = size.split()
+    return float(Fraction(number)) * (IN if unit == "in" else 1.0)
 
 
 def _row(table, name):
@@ -233,7 +250,7 @@ def _build(body):
         pad = body.newObject("PartDesign::Pad", "Washer")
         pad.Profile, pad.Length = _sketch(body, 0, _circle(row.outer / 2), _circle(row.inner / 2)), row.thick
     elif item == "Dowel pin":
-        _cylinder(body, "Pin", float(size.split()[0]) / 2, length)
+        _cylinder(body, "Pin", pin_diameter(size) / 2, length)
     elif item == "Ball bearing":
         row = _row(BEARINGS, size)
         pad = body.newObject("PartDesign::Pad", "Bearing")

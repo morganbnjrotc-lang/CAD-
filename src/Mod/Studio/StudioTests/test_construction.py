@@ -72,6 +72,32 @@ class Marking(_Design, unittest.TestCase):
         self.doc = FreeCAD.openDocument(path)
         self.assertTrue(construction.is_construction(self.doc.getObject(name)))
 
+    def test_marking_leaves_nothing_to_recompute(self):
+        """The user, 2026-12-04: after Construction Solid the motor envelope kept FreeCAD's recompute mark on its
+        icon (they read it as a "!"), and Ctrl+Z didn't clear it. Nothing about its shape changes."""
+        construction.set_construction(self.motor, True)
+        self.assertNotIn("Touched", self.motor.State)
+        construction.set_construction(self.motor, False)
+        self.assertNotIn("Touched", self.motor.State)
+
+    def test_marking_a_part_from_an_older_file_leaves_nothing_to_recompute(self):
+        """A part marked before this was fixed has the mark without what keeps it quiet."""
+        self.motor.addProperty("App::PropertyBool", construction.MARK, "Studio", "As 5.7 first made it")
+        self.doc.recompute()
+        construction.set_construction(self.motor, True)
+        self.assertNotIn("Touched", self.motor.State)
+
+    def test_kept_quiet_in_the_file(self):
+        construction.set_construction(self.motor, True)
+        name = self.motor.Name
+        path = os.path.join(tempfile.mkdtemp(), "construction.FCStd")
+        self.doc.saveAs(path)
+        FreeCAD.closeDocument(self.doc.Name)
+        self.doc = FreeCAD.openDocument(path)
+        motor = self.doc.getObject(name)
+        construction.set_construction(motor, False)
+        self.assertNotIn("Touched", motor.State)
+
     def test_a_combined_part_isnt_marked(self):
         self.combine(self.plate, [self.bracket])
         with self.assertRaisesRegex(ValueError, "Combine"):

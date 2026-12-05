@@ -72,6 +72,25 @@ class Parts(_Design, unittest.TestCase):
         self.assertAlmostEqual(thread.size, 6.35, places=4)
         self.assertIn("1/4", thread.thread)
 
+    def test_inch_dowel_pins(self):
+        """The user, 2026-12-04: "please some inch pattern dowel pins" (ASME B18.8.2 sizes)."""
+        sizes = library.items()["Dowel pin"]
+        for size in ("1/8 in", "3/16 in", "1/4 in", "5/16 in", "3/8 in", "1/2 in"):
+            self.assertIn(size, sizes)
+        self.assertIn("6 mm", sizes, "the metric ones stay")
+        pin = library.make(self.doc, "Dowel pin", "1/4 in", length=25.4)
+        self.assertEqual(pin.Label, "Dowel pin 1/4 in x 1 in")
+        self.assertAlmostEqual(pin.Shape.BoundBox.XLength, 6.35, places=4)
+        self.assertAlmostEqual(pin.Shape.BoundBox.ZLength, 25.4, places=4)
+        self.assertEqual({round(p.size, 4) for p in blocks.found(pin) if p.kind == "pin"}, {6.35})
+
+    def test_a_length_to_start_with_in_the_sizes_units(self):
+        self.assertAlmostEqual(library.length_to_start("Dowel pin", "6 mm"), 20)
+        self.assertAlmostEqual(library.length_to_start("Dowel pin", "1/4 in"), 0.75 * 25.4)
+        self.assertAlmostEqual(library.length_to_start("Socket head screw", "M6"), 20)
+        self.assertAlmostEqual(library.length_to_start("Socket head screw", "1/4"), 0.75 * 25.4)
+        self.assertIsNone(library.length_to_start("Washer", "M6"))
+
     def test_a_nut_a_washer_a_pin_a_bearing(self):
         nut = library.make(self.doc, "Hex nut", "M6")
         self.assertIn("threaded hole", self.kinds(nut))
@@ -177,6 +196,14 @@ class Holes(_Design, unittest.TestCase):
         self.assertTrue(hole.isValid(), hole.getStatusString())
         self.assertAlmostEqual(hole.Diameter.Value, 6, places=6)
         self.assertAlmostEqual(hole.Depth.Value, 8, places=6)
+        self.assertAlmostEqual(pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
+
+    def test_an_inch_pin_cuts_its_hole(self):
+        pin = library.make(self.doc, "Dowel pin", "1/4 in", length=0.375 * 25.4)
+        hole = holes_for.make(self.plate, pin, V(15, 20, 10), DOWN)
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertAlmostEqual(hole.Diameter.Value, 6.35, places=6)
+        self.assertAlmostEqual(hole.Depth.Value, 0.375 * 25.4, places=6)
         self.assertAlmostEqual(pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
 
     def test_the_hole_follows_the_screw(self):

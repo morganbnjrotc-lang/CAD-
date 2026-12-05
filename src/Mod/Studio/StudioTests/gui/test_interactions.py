@@ -89,6 +89,39 @@ class InTheApp(_Design, unittest.TestCase):
         self.assertIn("Gears", [getattr(j, "JointType", "") for j in made])
         self.assertEqual(self.doc.UndoCount, steps + 1)
 
+    def test_a_failure_puts_everything_back_and_says_so(self):
+        """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code once
+        crashed with "Access violation") leaves nothing half made and no undo step open."""
+        from studio.services import interactions as service
+        from PySide import QtWidgets  # FreeCAD's PySide shim
+
+        small = library.make(self.doc, "Spur gear", "module 1", teeth=20)
+        big = library.make(self.doc, "Spur gear", "module 1", teeth=40)
+        big.Placement.Base = V(30, 0, 0)
+        self.doc.recompute()
+        original = service.mesh
+
+        def half_then_fail(a, b):
+            self.doc.addObject("App::FeaturePython", "HalfMade")
+            raise OSError("Access violation")
+
+        service.mesh = half_then_fail
+        self.addCleanup(setattr, service, "mesh", original)
+        FreeCADGui.Selection.addSelection(small)
+        FreeCADGui.Selection.addSelection(big)
+        settle()
+        steps = self.doc.UndoCount
+        FreeCADGui.runCommand("Studio_MeshGears", 0)
+        settle()
+        self.assertIsNone(self.doc.getObject("HalfMade"), "nothing half made")
+        self.assertIsNone(FreeCAD.getActiveTransaction(), "no undo step left open")
+        self.assertEqual(self.doc.UndoCount, steps)
+        boxes = FreeCADGui.getMainWindow().findChildren(QtWidgets.QMessageBox, "StudioInteractionMessage")
+        said = [box.text() for box in boxes if box.isVisible()]
+        for box in boxes:
+            box.close()
+        self.assertTrue(any("Access violation" in text for text in said), said)
+
     def test_follow_cam_on_two_picked_faces(self):
         cam, _ = self.disc(V(0, 0, 0), 20, offset=V(8, 0, 0))
         self.held(cam, "Revolute")

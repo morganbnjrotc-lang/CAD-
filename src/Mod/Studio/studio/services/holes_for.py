@@ -99,7 +99,7 @@ def _fit(hole):
     flush = getattr(hole, FLUSH)
     if how == "pin":
         hole.Threaded = False
-        hole.Diameter = float(size.split()[0])
+        hole.Diameter = library.pin_diameter(size)
         hole.DepthType = "Dimension"
         hole.Depth = length
         hole.HoleCutType = "None"

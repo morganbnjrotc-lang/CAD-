@@ -81,6 +81,8 @@ from StudioTests.test_blocks import Placed as BlocksPlaced  # noqa: F401
 from StudioTests.test_construction import LeftOut as ConstructionLeftOut  # noqa: F401
 from StudioTests.test_construction import Marking as ConstructionMarking  # noqa: F401
 from StudioTests.test_construction import NeverCombined as ConstructionNeverCombined  # noqa: F401
+from StudioTests.test_tidy import AfterUndo as TidyAfterUndo  # noqa: F401
+from StudioTests.test_tidy import CatchUp as TidyCatchUp  # noqa: F401
 from StudioTests.test_explode import Kept as ExplodeKept  # noqa: F401
 from StudioTests.test_explode import Mistakes as ExplodeMistakes  # noqa: F401
 from StudioTests.test_explode import Spread as ExplodeSpread  # noqa: F401

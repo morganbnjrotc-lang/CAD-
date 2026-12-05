@@ -71,6 +71,17 @@ class ConstructionSolid(_Design, unittest.TestCase):
         settle()
         self.assertTrue(construction.is_construction(self.motor), "undone: construction again")
 
+    def test_marking_leaves_nothing_to_recompute(self):
+        """The user, 2026-12-04: the motor envelope kept FreeCAD's recompute mark on its icon (a "!")."""
+        self.pick(self.motor)
+        FreeCADGui.runCommand(COMMAND, 0)
+        settle()
+        self.assertNotIn("Touched", self.motor.State)
+        self.pick(self.motor)
+        FreeCADGui.runCommand(COMMAND, 0)
+        settle()
+        self.assertNotIn("Touched", self.motor.State, "real again")
+
     def test_a_combined_part_isnt_marked_and_says_why(self):
         self.combine(self.plate, [self.bracket])
         self.pick(self.bracket)

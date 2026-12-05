@@ -7,14 +7,17 @@ by size and length, and the user's own (My Parts). Insert puts them in the desig
   building block point they fit there; with **Make its hole** (a screw or pin), each cuts its own hole there,
   threaded or clearance, its head flush unless Flush is off;
 - with nothing picked, beside the design.
-Everything inserted is one undo step. **Save to Library** keeps the picked part in My Parts.
+Everything inserted is one undo step; anything going wrong part way leaves nothing behind and says what.
+The panel says where the parts will go, following the picks (Ctrl+Z can drop them). A screw's or pin's length
+starts in its size's units. **Save to Library** keeps the picked part in My Parts.
 """
 
 import os
+import traceback
 
 import FreeCAD
 import FreeCADGui
-from PySide import QtWidgets  # FreeCAD's PySide shim
+from PySide import QtCore, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import assembly
 from studio.services import holes_for
@@ -74,8 +77,12 @@ class Panel:
         global _panel
         _panel = self
         self.doc = doc
+        self._units = None  # the units of the size the length was last started for
         self.form = self._build()
         self._item_changed()
+        self._watch = _Watch(self)
+        FreeCADGui.Selection.addObserver(self._watch)
+        FreeCAD.addDocumentObserver(self._watch)
 
     def _build(self):
         from PySide import QtGui
@@ -90,6 +97,7 @@ class Panel:
         self.item.currentIndexChanged.connect(self._item_changed)
         rows.addRow("Part", self.item)
         self.size = QtWidgets.QComboBox(objectName="librarySize")
+        self.size.currentIndexChanged.connect(self._size_changed)
         rows.addRow("Size", self.size)
         self.length = FreeCADGui.UiLoader().createWidget("Gui::QuantitySpinBox", form)
         self.length.setObjectName("libraryLength")
@@ -110,25 +118,43 @@ class Panel:
         insert = QtWidgets.QPushButton("Insert", objectName="libraryInsert")
         insert.clicked.connect(self.insert)
         rows.addRow(insert)
+        self.said = QtWidgets.QLabel(objectName="librarySaid", wordWrap=True)
+        rows.addRow(self.said)
         return form
 
     def _item_changed(self, *_):
         item = self.item.currentText()
+        self._units = None  # a new item starts at its own length
         self.size.clear()
         if item == OWN:
             self.size.addItems(list(service.own_parts()))
         else:
             self.size.addItems(service.items()[item])
-        length = service.HAS_LENGTH.get(item)
-        self.length.setEnabled(length is not None)
-        if length is not None:
-            self.length.setProperty("rawValue", length)
+        self.length.setEnabled(item in service.HAS_LENGTH)
         self.teeth.setEnabled(item == "Spur gear")
         holes = {"Socket head screw": ["No", "Threaded", "Clearance"], "Dowel pin": ["No", "Yes"]}.get(item, ["No"])
         self.hole.clear()
         self.hole.addItems(holes)
         self.hole.setEnabled(len(holes) > 1)
         self.flush.setEnabled(item == "Socket head screw")
+        self.say_where()
+
+    def _size_changed(self, *_):
+        """A size in other units (1/4 in after 6 mm) starts the length again, in its units; the user's length
+        stays otherwise."""
+        item, size = self.item.currentText(), self.size.currentText()
+        start = service.length_to_start(item, size) if size and item != OWN else None
+        if start is None:
+            return
+        units = service.units_of(size)
+        if units != self._units:
+            self.length.setProperty("rawValue", start)
+            self._units = units
+
+    def say_where(self):
+        """Where Insert puts the parts, as the picks are now."""
+        if _panel is not self:
+            return
         found = spots()
         self.where.setText(f"Goes at {len(found)} picked spot{'s' if len(found) != 1 else ''}" if found else
                            "Goes beside the design. Pick a sketch (a part at each of its points) or a face first "
@@ -145,13 +171,18 @@ class Panel:
                 made = assembly.insert(self.doc, service.own_parts()[size], link=False)
             else:
                 made = self._insert(item, size)
-        except ValueError as e:
+        except ValueError as e:  # a refusal: it says why
             self.doc.abortTransaction()
-            self.where.setText(str(e))
+            self.said.setText(str(e))
+            return []
+        except Exception as e:  # noqa: BLE001 (anything else part way, as FreeCAD's joint code: nothing kept, said)
+            self.doc.abortTransaction()
+            FreeCAD.Console.PrintError(f"Library: {traceback.format_exc()}")
+            self.said.setText(f"Couldn't insert the {item.lower()} {size}: {e}. Nothing was changed.")
             return []
         self.doc.commitTransaction()
         self.doc.recompute()
-        self.where.setText(f"Inserted {len(made)}: {', '.join(p.Label for p in made)}")
+        self.said.setText(f"Inserted {len(made)}: {', '.join(p.Label for p in made)}")
         return made
 
     def _insert(self, item, size):
@@ -178,8 +209,39 @@ class Panel:
         global _panel
         if _panel is self:
             _panel = None
+        FreeCADGui.Selection.removeObserver(self._watch)
+        FreeCAD.removeDocumentObserver(self._watch)
         FreeCADGui.Control.closeDialog()
         return True
+
+
+class _Watch:
+    """Keeps the panel's "where it goes" to the picks: as they change, and after Ctrl+Z or redo (which can drop
+    them; the user's dowel pins went beside the design while the panel still said the sketch's points)."""
+
+    def __init__(self, panel):
+        self.panel = panel
+
+    def addSelection(self, *_):
+        self._later()
+
+    def removeSelection(self, *_):
+        self._later()
+
+    def setSelection(self, *_):
+        self._later()
+
+    def clearSelection(self, *_):
+        self._later()
+
+    def slotUndoDocument(self, *_):
+        self._later()
+
+    def slotRedoDocument(self, *_):
+        self._later()
+
+    def _later(self):
+        QtCore.QTimer.singleShot(0, self.panel.say_where)
 
 
 def can_save():

@@ -71,6 +71,7 @@ def look(part, on):
             part.addProperty("App::PropertyInteger", WAS, "Studio", "Its transparency before it was a construction "
                              "solid")
             part.setEditorMode(WAS, 2)
+        service.quiet(part, WAS)
         setattr(part, WAS, int(vobj.Transparency))
         vobj.Transparency = max(SEE_THROUGH, int(vobj.Transparency))
     else:

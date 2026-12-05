@@ -80,9 +80,16 @@ def _step(name, work):
     doc.openTransaction(name)
     try:
         made = work()
-    except ValueError as e:
+    except ValueError as e:  # a refusal: it says why
         doc.abortTransaction()
         _say(str(e), error=True)
+        return None
+    except Exception as e:  # noqa: BLE001 (anything else part way, as FreeCAD's joint code: nothing kept, said)
+        doc.abortTransaction()
+        import traceback
+
+        FreeCAD.Console.PrintError(f"{name}: {traceback.format_exc()}")
+        _say(f"{name} didn't work: {e}. Nothing was changed.", error=True)
         return None
     doc.commitTransaction()
     return made

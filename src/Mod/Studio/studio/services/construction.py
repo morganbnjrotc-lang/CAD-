@@ -43,8 +43,16 @@ def set_construction(obj, on=True):
         part.addProperty("App::PropertyBool", MARK, "Studio", "For reference only: never combined with real solids, "
                          "left out of exports, drawings, the parts list and mass")
         part.setEditorMode(MARK, 2)  # not in the property editor
+    quiet(part, MARK)
     setattr(part, MARK, bool(on))
     return True
+
+
+def quiet(obj, name):
+    """`obj`'s property `name` changes without marking `obj` to recompute: nothing about its shape depends on it
+    (the user, 2026-12-04, saw FreeCAD's recompute mark stay on a part just marked). Set each time, so a part
+    marked before this was done is quiet too."""
+    obj.setPropertyStatus(name, "Output")
 
 
 def combined_in(part):

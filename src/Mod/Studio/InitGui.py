@@ -26,11 +26,11 @@ class StudioWorkbench(FreeCADGui.Workbench):
                 self.removeMenu(name)
 
     def Activated(self):
-        from studio.shell import (appearance, assembly, construction, display, emboss, environment, export_threads,
-                                  extrude_direction, extrude_regions, feature_panels, field_defaults, grounded, home,
-                                  interactions, linked_files, new_features, part_drag, pipe, shaft_threads,
-                                  shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit, tool_groups, units,
-                                  warmup, window)
+        from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
+                                  export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
+                                  grounded, home, interactions, linked_files, new_features, part_drag, pipe,
+                                  shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
+                                  tool_groups, units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -81,6 +81,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         snap.install_once()
         # A dragged part stops where it touches another (PLAN 5.10).
         interactions.install_once()
+        # Ctrl+Z and redo leave the design up to date, not marked to recompute (docs/adr/0031).
+        after_undo.install_once()
         # A threaded hole picked: the toolbar's Fit box loosens or tightens it (PLAN 3.9).
         thread_fit.install_once()
         # The Tasks panel medium-sized at the right of the 3D view, following the window (PLAN 3.10).
