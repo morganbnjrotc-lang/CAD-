@@ -133,6 +133,24 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         self.assertIsNone(shell.current_box())
         self.assertEqual(self.doc.UndoCount, steps + 2)
 
+    def test_the_box_is_beside_the_part(self):
+        """It pops up beside the two parts, not over them (the try-out's pictures, 2026-12-05: it covered the
+        plate the pin went into)."""
+        box = self.snapped()
+        corner = box.mapToGlobal(box.rect().topLeft())
+        mine = (corner.x(), corner.y(), corner.x() + box.width(), corner.y() + box.height())
+        for part in (self.pin, self.plate):
+            bound = part.Shape.BoundBox
+            corners = [StudioGui.view_global(x, y, z) for x in (bound.XMin, bound.XMax)
+                       for y in (bound.YMin, bound.YMax) for z in (bound.ZMin, bound.ZMax)]
+            xs, ys = [c[0] for c in corners], [c[1] for c in corners]
+            on_screen = (min(xs), min(ys), max(xs), max(ys))
+            apart = (mine[0] >= on_screen[2] or mine[2] <= on_screen[0] or mine[1] >= on_screen[3]
+                     or mine[3] <= on_screen[1])
+            self.assertTrue(apart, f"the box {mine} over the {part.Label} {on_screen}")
+        fx, fy, fw, fh = StudioGui.view_frame()
+        self.assertTrue(fx <= mine[0] and mine[2] <= fx + fw and fy <= mine[1] and mine[3] <= fy + fh, "in the view")
+
     def test_offset(self):
         steps = self.doc.UndoCount
         box = self.snapped()

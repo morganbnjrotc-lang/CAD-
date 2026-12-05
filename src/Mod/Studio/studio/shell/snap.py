@@ -171,14 +171,14 @@ class SnapBox(QtWidgets.QFrame):
         try:
             import StudioGui
 
-            middle = self.part.Shape.BoundBox.Center
-            gx, gy = StudioGui.view_global(middle.x, middle.y, middle.z)
-            fx, fy, fw, fh = StudioGui.view_frame()
+            frame = StudioGui.view_frame()
+            both = _on_screen([self.part, self.other])
+            own = _on_screen([self.part])
         except Exception:  # noqa: BLE001 (no 3D view: the middle of the window)
             self.move(max(0, (main.width() - self.width()) // 2), max(0, (main.height() - self.height()) // 2))
             return
-        x = min(max(gx + 40, fx + 8), fx + fw - self.width() - 8)
-        y = min(max(gy - self.height() // 2, fy + 8), fy + fh - self.height() - 8)
+        x, y = _beside(both, frame, self.width(), self.height()) or _beside(own, frame, self.width(), self.height(),
+                                                                          force=True)
         self.move(main.mapFromGlobal(QtCore.QPoint(x, y)))
 
     # -- what the box changes ------------------------------------------------------------------------------------
@@ -250,6 +250,45 @@ class SnapBox(QtWidgets.QFrame):
             self.undo()
         else:
             super().keyPressEvent(event)
+
+
+GAP = 16  # px between the box and the parts, and from the view's edge
+
+
+def _on_screen(parts):
+    """Where `parts` show in the 3D view, on the screen: (left, top, right, bottom)."""
+    import StudioGui
+
+    xs, ys = [], []
+    for part in parts:
+        bound = part.Shape.BoundBox
+        for x in (bound.XMin, bound.XMax):
+            for y in (bound.YMin, bound.YMax):
+                for z in (bound.ZMin, bound.ZMax):
+                    gx, gy = StudioGui.view_global(x, y, z)
+                    xs.append(gx)
+                    ys.append(gy)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _beside(rect, frame, width, height, force=False):
+    """Where a `width` x `height` box goes beside `rect` inside the view `frame` (x, y, w, h): right, left, below,
+    then above it; None if it fits nowhere, unless `force` (then on the right, kept in the view)."""
+    left, top, right, bottom = rect
+    fx, fy, fw, fh = frame
+    middle_y = (top + bottom) // 2 - height // 2
+    middle_x = (left + right) // 2 - width // 2
+
+    def kept(x, y):
+        return (min(max(x, fx + GAP), fx + fw - width - GAP), min(max(y, fy + GAP), fy + fh - height - GAP))
+
+    for x, y, fits in ((right + GAP, middle_y, right + GAP + width <= fx + fw - GAP),
+                       (left - GAP - width, middle_y, left - GAP - width >= fx + GAP),
+                       (middle_x, bottom + GAP, bottom + GAP + height <= fy + fh - GAP),
+                       (middle_x, top - GAP - height, top - GAP - height >= fy + GAP)):
+        if fits:
+            return kept(x, y)
+    return kept(right + GAP, middle_y) if force else None
 
 
 class _Watch:

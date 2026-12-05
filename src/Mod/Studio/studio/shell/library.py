@@ -151,6 +151,10 @@ class Panel:
             self.length.setProperty("rawValue", start)
             self._units = units
 
+    def forget_result(self):
+        if _panel is self:
+            self.said.setText("")
+
     def say_where(self):
         """Where Insert puts the parts, as the picks are now."""
         if _panel is not self:
@@ -235,9 +239,14 @@ class _Watch:
         self._later()
 
     def slotUndoDocument(self, *_):
-        self._later()
+        self._undone()
 
     def slotRedoDocument(self, *_):
+        self._undone()
+
+    def _undone(self):
+        """Ctrl+Z or redo: what the panel last said it inserted may not be there any more."""
+        QtCore.QTimer.singleShot(0, self.panel.forget_result)
         self._later()
 
     def _later(self):

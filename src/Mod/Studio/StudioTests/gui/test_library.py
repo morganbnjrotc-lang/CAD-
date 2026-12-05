@@ -135,6 +135,7 @@ class LibraryPanel(_Design, unittest.TestCase):
         settle(300)
         picked = bool(FreeCADGui.Selection.getSelection())
         said_after_undo = panel.where.text()
+        result_after_undo = panel.said.text()
         FreeCADGui.Selection.clearSelection()
         FreeCADGui.Selection.addSelection(sketch)
         settle()
@@ -147,6 +148,7 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertTrue(all(h.isValid() for h in holes))
         self.assertIn("Goes at 3 picked spots" if picked else "beside the design", said_after_undo,
                       "after Ctrl+Z the panel said where the parts would go")
+        self.assertEqual(result_after_undo, "", "after Ctrl+Z, \"Inserted 3: Socket head screw...\" isn't true any more")
 
     def test_a_failure_puts_everything_back_and_says_so(self):
         """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code crashed with
