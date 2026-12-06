@@ -107,8 +107,21 @@ def _reference(spot):
     """FreeCAD's joint reference for (a part, [an element] or [an element, a vertex]): the element, and where on
     it the spot is (a vertex; the element itself for its center: a face's, a circle's)."""
     part, elements = spot
-    elements = list(elements)
+    elements = [_by_part(part, element) for element in elements]
     return [part, elements if len(elements) == 2 else [elements[0], elements[0]]]
+
+
+def _by_part(part, element):
+    """`element` as FreeCAD's own joints keep it: a body's by the body ("Edge12"), not by its tip feature
+    ("Hole002.Edge12"). FreeCAD reads a feature named there as the body anyway (fixBodyExtraFeatureInSub), but
+    then its element names can't follow the body as it changes: a screw's joint went on to the next hole made in
+    the plate, two screws in one hole (the user's try-out, 2026-12-05). A sketch's ("Sketch.Vertex1") is kept."""
+    if getattr(part, "TypeId", "") != "PartDesign::Body" or "." not in element:
+        return element
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    plain = UtilsAssembly.fixBodyExtraFeatureInSub(part.Document.Name, f"{part.Name}.{element}")
+    return plain[len(part.Name) + 1:] if plain.startswith(f"{part.Name}.") else element
 
 
 def outside(ref):

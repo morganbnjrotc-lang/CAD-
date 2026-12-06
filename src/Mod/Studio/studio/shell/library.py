@@ -77,6 +77,7 @@ class Panel:
         global _panel
         _panel = self
         self.doc = doc
+        self.picks = []  # what the last insert went by: [(document, object, [its subelements])]
         self._units = None  # the units of the size the length was last started for
         self.form = self._build()
         self._item_changed()
@@ -115,11 +116,12 @@ class Panel:
         rows.addRow(self.flush)
         self.where = QtWidgets.QLabel(objectName="libraryWhere", wordWrap=True)
         rows.addRow(self.where)
+        # what was inserted, above the button: under it, the app's short panel cut it off (2026-12-05)
+        self.said = QtWidgets.QLabel(objectName="librarySaid", wordWrap=True)
+        rows.addRow(self.said)
         insert = QtWidgets.QPushButton("Insert", objectName="libraryInsert")
         insert.clicked.connect(self.insert)
         rows.addRow(insert)
-        self.said = QtWidgets.QLabel(objectName="librarySaid", wordWrap=True)
-        rows.addRow(self.said)
         return form
 
     def _item_changed(self, *_):
@@ -169,6 +171,7 @@ class Panel:
         item, size = self.item.currentText(), self.size.currentText()
         if not size:
             return []
+        self.picks = _picks()
         self.doc.openTransaction(STEP_NAME)
         try:
             if item == OWN:
@@ -177,17 +180,36 @@ class Panel:
                 made = self._insert(item, size)
         except ValueError as e:  # a refusal: it says why
             self.doc.abortTransaction()
+            self.pick_again()
             self.said.setText(str(e))
             return []
         except Exception as e:  # noqa: BLE001 (anything else part way, as FreeCAD's joint code: nothing kept, said)
             self.doc.abortTransaction()
+            self.pick_again()
             FreeCAD.Console.PrintError(f"Library: {traceback.format_exc()}")
             self.said.setText(f"Couldn't insert the {item.lower()} {size}: {e}. Nothing was changed.")
             return []
         self.doc.commitTransaction()
         self.doc.recompute()
+        self.pick_again()
         self.said.setText(f"Inserted {len(made)}: {', '.join(p.Label for p in made)}")
         return made
+
+    def pick_again(self):
+        """The picks the last insert went by, picked again if nothing is picked now (FreeCAD drops every pick
+        when a design closes: the thread tables' scratch one, read for a session's first screw), as far as they
+        are still there: the next part goes at the same spots (the user's screws by mistake, Ctrl+Z, pins)."""
+        if _panel is not self or FreeCADGui.Selection.getSelectionEx("", 0):
+            return
+        for doc_name, obj_name, subs in self.picks:
+            doc = FreeCAD.listDocuments().get(doc_name)
+            if doc is None or doc.getObject(obj_name) is None:
+                continue
+            for sub in subs or [""]:
+                try:
+                    FreeCADGui.Selection.addSelection(doc_name, obj_name, sub)
+                except Exception:  # noqa: BLE001 (a path that's gone: not picked)
+                    pass
 
     def _insert(self, item, size):
         length = float(self.length.property("rawValue")) if item in service.HAS_LENGTH else None
@@ -219,6 +241,10 @@ class Panel:
         return True
 
 
+def _picks():
+    return [(s.DocumentName, s.ObjectName, list(s.SubElementNames)) for s in FreeCADGui.Selection.getSelectionEx("", 0)]
+
+
 class _Watch:
     """Keeps the panel's "where it goes" to the picks: as they change, and after Ctrl+Z or redo (which can drop
     them; the user's dowel pins went beside the design while the panel still said the sketch's points)."""
@@ -245,8 +271,10 @@ class _Watch:
         self._undone()
 
     def _undone(self):
-        """Ctrl+Z or redo: what the panel last said it inserted may not be there any more."""
+        """Ctrl+Z or redo: what the panel last said it inserted may not be there any more; the picks it went by
+        come back if they went."""
         QtCore.QTimer.singleShot(0, self.panel.forget_result)
+        QtCore.QTimer.singleShot(0, self.panel.pick_again)
         self._later()
 
     def _later(self):

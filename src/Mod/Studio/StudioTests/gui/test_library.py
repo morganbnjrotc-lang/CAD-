@@ -13,6 +13,7 @@ import unittest
 import FreeCAD
 import FreeCADGui
 import Part
+from PySide import QtWidgets  # FreeCAD's PySide shim
 
 from StudioTests.gui.sketch_input import settle
 from StudioTests.test_library import _Design
@@ -21,6 +22,26 @@ from studio.services import library as service
 from studio.shell import library
 
 V = FreeCAD.Vector
+
+
+def thread_drawings(part):
+    """How many threaded holes' threads Part Design draws on `part` (each a switch on the part's own node, holding
+    FreeCAD's thread texture)."""
+    from pivy import coin
+
+    root, found = part.ViewObject.RootNode, 0
+    for i in range(root.getNumChildren()):
+        child = root.getChild(i)
+        if not child.isOfType(coin.SoSwitch.getClassTypeId()):
+            continue
+        search = coin.SoSearchAction()
+        search.setType(coin.SoTexture2.getClassTypeId())
+        search.setInterest(coin.SoSearchAction.ALL)
+        search.apply(child)
+        paths = search.getPaths()
+        names = [paths.get(k).getTail().filename.getValue().getString() for k in range(paths.getLength())]
+        found += any("ThreadOverlay" in name for name in names)
+    return found
 
 
 class LibraryPanel(_Design, unittest.TestCase):
@@ -149,6 +170,50 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertIn("Goes at 3 picked spots" if picked else "beside the design", said_after_undo,
                       "after Ctrl+Z the panel said where the parts would go")
         self.assertEqual(result_after_undo, "", "after Ctrl+Z, \"Inserted 3: Socket head screw...\" isn't true any more")
+
+    def test_the_pick_stays_through_an_insert_and_its_ctrl_z(self):
+        """Polish #25 (the user's try-outs, 2026-12-04 and -05): an insert that made holes dropped the sketch's pick,
+        so the next went beside the design; the user's way is screws by mistake, Ctrl+Z, then pins at the same
+        points. And the result line was under the Insert button, cut off in the app's short panel.
+
+        The picks went as the first screw of the session read FreeCAD's thread tables, through a scratch design:
+        FreeCAD drops every pick when a design closes."""
+        from studio.services import shaft_threads
+
+        shaft_threads._tables.clear()  # as in a new session: the thread tables not read yet
+        sketch = self.sketch_of_points()
+        FreeCADGui.Selection.addSelection(sketch)
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Clearance")
+        self.assertEqual(len(panel.insert()), 3, panel.said.text())
+        settle(200)
+        self.assertIn("Goes at 3 picked spots", panel.where.text(), "after the insert")
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(300)
+        self.assertIn("Goes at 3 picked spots", panel.where.text(), "after its Ctrl+Z")
+        rows = panel.form.layout()
+        button = panel.form.findChild(QtWidgets.QPushButton, "libraryInsert")
+        self.assertLess(rows.indexOf(panel.said), rows.indexOf(button), "what was inserted, above the button")
+
+    def test_threads_go_with_their_holes_on_ctrl_z(self):
+        """The user's screws with threaded holes, then Ctrl+Z (2026-12-05): the holes went, but the plate still drew
+        their threads, and they showed in the pin holes cut there next ("the threads remain after I did an undo").
+        FreeCAD's hole hangs its thread's drawing on its part and took it down when deleted, never on Ctrl+Z."""
+        FreeCADGui.Selection.addSelection(self.sketch_of_points())
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Threaded")
+        self.assertEqual(len(panel.insert()), 3, panel.said.text())
+        settle(300)
+        self.assertEqual(thread_drawings(self.plate), 3, "each threaded hole draws its thread")
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(300)
+        self.assertFalse([o for o in self.doc.Objects if o.TypeId == "PartDesign::Hole"])
+        self.assertEqual(thread_drawings(self.plate), 0, "the holes are gone, their threads with them")
+        FreeCADGui.runCommand("Std_Redo", 0)
+        settle(300)
+        self.assertEqual(thread_drawings(self.plate), 3, "back with the holes on redo")
 
     def test_a_failure_puts_everything_back_and_says_so(self):
         """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code crashed with

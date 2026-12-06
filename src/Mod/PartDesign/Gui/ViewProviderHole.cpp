@@ -96,6 +96,14 @@ bool ViewProviderHole::onDelete(const std::vector<std::string>& arg)
     return PartDesignGui::ViewProvider::onDelete(arg);
 }
 
+void ViewProviderHole::beforeDelete()
+{
+    // Every removal comes here (undo's too); onDelete only for the user's Delete. The thread's texture hangs on
+    // the body's node, which stays: without this the body went on drawing a thread where no hole was any more.
+    clearThreadTextures();
+    PartDesignGui::ViewProvider::beforeDelete();
+}
+
 void ViewProviderHole::clearThreadTextures()
 {
     if (m_threadOverlays.empty()) {

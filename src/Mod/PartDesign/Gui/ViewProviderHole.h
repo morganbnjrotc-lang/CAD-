@@ -71,6 +71,7 @@ public:
     /// destructor
     ~ViewProviderHole() override;
     bool onDelete(const std::vector<std::string>& arg) override;
+    void beforeDelete() override;
 
     /// grouping handling
     std::vector<App::DocumentObject*> claimChildren() const override;

@@ -222,10 +222,10 @@ def units_of(size):
 def _build(body):
     item, size, length = getattr(body, ITEM), getattr(body, SIZE), getattr(body, LENGTH).Value
     doc = body.Document
+    # each sketch made before its pad: a pad recomputed without one says "No object linked", in red
     if item == "Socket head screw":
         row = _row(SCREWS, size)
-        head = body.newObject("PartDesign::Pad", "Head")  # under z = 0; the thread from z = 0 up
-        head.Profile, head.Length = _sketch(body, -row.height, _circle(row.head / 2)), row.height
+        _pad(body, "Head", _sketch(body, -row.height, _circle(row.head / 2)), row.height)  # under z = 0
         doc.recompute()
         socket = _sketch(body, -row.height, _hexagon(row.key))
         pocket = body.newObject("PartDesign::Pocket", "Socket")
@@ -234,27 +234,22 @@ def _build(body):
         if not pocket.isValid():  # the other way into the head
             pocket.Reversed = False
             doc.recompute()
-        shank_sketch = _sketch(body, 0, _circle(row.d / 2))
-        shank = body.newObject("PartDesign::Pad", "Shank")
-        shank.Profile, shank.Length = shank_sketch, length
+        shank = _pad(body, "Shank", _sketch(body, 0, _circle(row.d / 2)), length)  # the thread from z = 0 up
         doc.recompute()
         _thread(body, shank, row.d / 2, units_of(size))
     elif item == "Hex nut":
         row = _row(NUTS, size)
-        pad = body.newObject("PartDesign::Pad", "Nut")
-        pad.Profile, pad.Length = _sketch(body, 0, _hexagon(row.flats)), row.height
+        _pad(body, "Nut", _sketch(body, 0, _hexagon(row.flats)), row.height)
         doc.recompute()
         _threaded_hole(body, row.d, row.height, units_of(size))
     elif item == "Washer":
         row = _row(WASHERS, size)
-        pad = body.newObject("PartDesign::Pad", "Washer")
-        pad.Profile, pad.Length = _sketch(body, 0, _circle(row.outer / 2), _circle(row.inner / 2)), row.thick
+        _pad(body, "Washer", _sketch(body, 0, _circle(row.outer / 2), _circle(row.inner / 2)), row.thick)
     elif item == "Dowel pin":
         _cylinder(body, "Pin", pin_diameter(size) / 2, length)
     elif item == "Ball bearing":
         row = _row(BEARINGS, size)
-        pad = body.newObject("PartDesign::Pad", "Bearing")
-        pad.Profile, pad.Length = _sketch(body, 0, _circle(row.outer / 2), _circle(row.bore / 2)), row.width
+        _pad(body, "Bearing", _sketch(body, 0, _circle(row.outer / 2), _circle(row.bore / 2)), row.width)
     elif item == "Spur gear":
         module = float(size.split()[1])
         teeth = int(body.StudioLibraryTeeth or GEAR["teeth"])
@@ -269,10 +264,17 @@ def _build(body):
         pad = body.newObject("PartDesign::Pad", "Gear")
         pad.Profile, pad.Length = gear, GEAR["width"] * module
         doc.recompute()
+        sketch = _sketch(body, GEAR["width"] * module, _circle(min(GEAR["bore"] * module, teeth * module / 4) / 2))
         bore = body.newObject("PartDesign::Pocket", "Bore")
-        bore.Profile = _sketch(body, GEAR["width"] * module, _circle(min(GEAR["bore"] * module, teeth * module / 4) / 2))
+        bore.Profile = sketch
         bore.Type = "ThroughAll"
     doc.recompute()
+
+
+def _pad(body, name, sketch, length):
+    pad = body.newObject("PartDesign::Pad", name)
+    pad.Profile, pad.Length = sketch, length
+    return pad
 
 
 def _sketch(body, height, *shapes):
@@ -327,8 +329,9 @@ def _threaded_hole(body, d, height, units):
     from studio.services import shaft_threads
 
     standard, name = shaft_threads.nearest(d, units)
+    sketch = _sketch(body, height, _circle(d / 2))
     hole = body.newObject("PartDesign::Hole", "Thread")
-    hole.Profile = _sketch(body, height, _circle(d / 2))
+    hole.Profile = sketch
     hole.Threaded = True
     hole.ThreadType = standard
     hole.ThreadSize = name

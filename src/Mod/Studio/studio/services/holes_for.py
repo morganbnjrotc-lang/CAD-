@@ -60,7 +60,9 @@ def make(body, part, origin, inward, how=None, flush=True):
     sketch.addGeometry(Part.Circle(V(0, 0, 0), V(0, 0, 1), 1.0))
     hole = body.newObject("PartDesign::Hole", "Hole")
     hole.Profile = sketch
-    for kind, name, text in (("App::PropertyLink", FOR, "The screw or pin this hole was made for"),
+    # global: the part is outside this one (a plain link there made FreeCAD warn "links are out of scope" at every
+    # recompute, popping up for the user)
+    for kind, name, text in (("App::PropertyLinkGlobal", FOR, "The screw or pin this hole was made for"),
                              ("App::PropertyString", HOW, "threaded, clearance or pin"),
                              ("App::PropertyBool", FLUSH, "The head flush with the face (counterbored)"),
                              ("App::PropertyVector", AT, "Where on the face, in the part"),

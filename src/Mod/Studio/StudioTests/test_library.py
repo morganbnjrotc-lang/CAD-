@@ -9,6 +9,7 @@ A screw put on a face cuts its hole: threaded or clearance, counterbored so its 
 deep as it is long; and the hole follows the screw when it is made again at another size.
 """
 
+import math
 import os
 import shutil
 import tempfile
@@ -18,6 +19,7 @@ import uuid
 import FreeCAD
 import Part
 
+from StudioTests import console
 from studio.services import assembly, blocks, holes_for, joints, library
 
 V = FreeCAD.Vector
@@ -109,6 +111,15 @@ class Parts(_Design, unittest.TestCase):
         box = gear.Shape.BoundBox
         self.assertAlmostEqual(box.XLength, 26, delta=0.3, msg="24 teeth of module 1: 26 mm over the tips")
         self.assertIn("hole", self.kinds(gear))
+
+    def test_making_a_part_says_nothing_went_wrong(self):
+        """A screw's head was a pad made before its sketch: FreeCAD said "Head: No object linked" (in red, as an
+        error) while it was made, and the user took their screws for failed (2026-12-05)."""
+        for item, size in (("Socket head screw", "1/4"), ("Hex nut", "M6"), ("Washer", "M6"),
+                           ("Ball bearing", "608"), ("Dowel pin", "1/4 in"), ("Spur gear", "module 1")):
+            length = library.length_to_start(item, size)
+            said = console.said_during(lambda: library.make(self.doc, item, size, length=length))
+            self.assertNotIn("No object linked", said, f"making a {item.lower()} {size}")
 
     def test_mistakes(self):
         with self.assertRaisesRegex(ValueError, "comes in"):
@@ -216,6 +227,41 @@ class Holes(_Design, unittest.TestCase):
         self.assertAlmostEqual(hole.HoleCutDepth.Value, 8, places=6)
         self.assertTrue(hole.isValid(), hole.getStatusString())
         self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="still flush")
+
+    def test_screws_at_a_sketchs_corners_each_stay_in_their_own_hole(self):
+        """The user's four 1/4 in screws with clearance holes (the try-out, 2026-12-05): two ended up in one hole and
+        one hole was left empty. Each joint kept its hole's edge as the plate's feature then ("Hole002.Edge12"),
+        which FreeCAD reads as the plate's edge 12 whatever the plate has become: the next hole renumbered it."""
+        plate = self.inch_plate()
+        corners = [V(12.7, 12.7, 12.7), V(88.9, 12.7, 12.7), V(88.9, 50.8, 12.7), V(12.7, 50.8, 12.7)]
+        screws = []
+        for at in corners:
+            screw = library.make(self.doc, "Socket head screw", "1/4", length=0.75 * library.IN)
+            holes_for.make(plate, screw, at, DOWN, how="clearance")
+            screws.append(screw)
+        self.doc.recompute()
+        for at, screw in zip(corners, screws):
+            middle = screw.Shape.BoundBox.Center
+            self.assertLess(math.hypot(middle.x - at.x, middle.y - at.y), 1e-3, f"{screw.Label} is at {middle}, not {at}")
+
+    def test_a_hole_made_for_a_part_warns_of_nothing(self):
+        """Its record of what it was made for (a part outside the plate) made FreeCAD warn "Hole links are out of
+        scope" at every recompute: the user saw it pop up inserting dowel pins (2026-12-05)."""
+        screw, hole = self.screw_on_top(how="clearance")
+
+        def again():
+            hole.touch()
+            self.doc.recompute()
+
+        self.assertNotIn("out of scope", console.said_during(again))
+
+    def inch_plate(self):
+        """The plate as the user's practice one: 4 x 2.5 x 1/2 in (grounded once a second part makes the design an
+        assembly)."""
+        box = next(f for f in self.plate.Group if f.TypeId == "PartDesign::AdditiveBox")
+        box.Length, box.Width, box.Height = 4 * library.IN, 2.5 * library.IN, 0.5 * library.IN
+        self.doc.recompute()
+        return self.plate
 
     def test_mistakes(self):
         nut = library.make(self.doc, "Hex nut", "M6")
