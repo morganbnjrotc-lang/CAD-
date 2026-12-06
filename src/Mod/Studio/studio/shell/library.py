@@ -4,8 +4,10 @@
 **Library** (Assemble, and Insert) opens a panel: Studio's own parts (screws, nuts, washers, pins, bearings, gears)
 by size and length, and the user's own (My Parts). Insert puts them in the design:
 - at each point of the picked sketch (one per point), or at the picked face's spot, pointing in, snapped to a
-  building block point they fit there; with **Make its hole** (a screw or pin), each cuts its own hole there,
-  threaded or clearance, its head flush unless Flush is off;
+  building block point they fit there; with **Make its hole** (a screw or pin; cutting it is the start, the user's
+  pick 2026-12-05), each cuts its own hole there, threaded or clearance, its head flush unless Flush is off;
+- a hex nut or washer on the picked screws (a screw picked, or one at a picked spot), in their size to start with,
+  run down tight, clamping what they go through (studio.services.fasten);
 - with nothing picked, beside the design.
 Everything inserted is one undo step; anything going wrong part way leaves nothing behind and says what.
 The panel says where the parts will go, following the picks (Ctrl+Z can drop them). A screw's or pin's length
@@ -20,11 +22,15 @@ import FreeCADGui
 from PySide import QtCore, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import assembly
+from studio.services import fasten
 from studio.services import holes_for
 from studio.services import library as service
 
 STEP_NAME = "Library"
 OWN = "My Parts"
+# Make its hole: the first is the start, a cut (the user, 2026-12-05: "the default for dowel pins and screws should be
+# yes to cut")
+HOLES = {"Socket head screw": ["Threaded", "Clearance", "No"], "Dowel pin": ["Yes", "No"]}
 
 _panel = None
 
@@ -79,6 +85,8 @@ class Panel:
         self.doc = doc
         self.picks = []  # what the last insert went by: [(document, object, [its subelements])]
         self._units = None  # the units of the size the length was last started for
+        self._followed = None  # (item, the screws) a nut's or washer's size was last started for
+        self._auto_size = None  # the size it was started at
         self.form = self._build()
         self._item_changed()
         self._watch = _Watch(self)
@@ -134,11 +142,12 @@ class Panel:
             self.size.addItems(service.items()[item])
         self.length.setEnabled(item in service.HAS_LENGTH)
         self.teeth.setEnabled(item == "Spur gear")
-        holes = {"Socket head screw": ["No", "Threaded", "Clearance"], "Dowel pin": ["No", "Yes"]}.get(item, ["No"])
+        holes = HOLES.get(item, ["No"])
         self.hole.clear()
         self.hole.addItems(holes)
         self.hole.setEnabled(len(holes) > 1)
         self.flush.setEnabled(item == "Socket head screw")
+        self._followed = None
         self.say_where()
 
     def _size_changed(self, *_):
@@ -158,13 +167,30 @@ class Panel:
             self.said.setText("")
 
     def say_where(self):
-        """Where Insert puts the parts, as the picks are now."""
+        """Where Insert puts the parts, as the picks are now; a nut or washer starts in the picked screws' size."""
         if _panel is not self:
+            return
+        screws = screws_picked(self.doc) if self.item.currentText() in fasten.ONTO else []
+        if screws:
+            self._follow(screws)
+            self.where.setText(f"Goes on {len(screws)} screw{'s' if len(screws) != 1 else ''}, run down tight")
             return
         found = spots()
         self.where.setText(f"Goes at {len(found)} picked spot{'s' if len(found) != 1 else ''}" if found else
                            "Goes beside the design. Pick a sketch (a part at each of its points) or a face first "
                            "to put it there")
+
+    def _follow(self, screws):
+        """The size starts as the first picked screw's, again when the item or the screws picked change; the user's
+        size kept otherwise."""
+        key = (self.item.currentText(), tuple(s.Name for s in screws))
+        if key == self._followed:
+            return
+        self._followed = key
+        size = getattr(screws[0], service.SIZE)
+        if self.size.findText(size) >= 0:
+            self.size.setCurrentText(size)
+            self._auto_size = size
 
     def insert(self):
         """The chosen part put in the design: at the picked spots, or beside it (one undo step). Returns the parts."""
@@ -215,6 +241,9 @@ class Panel:
         length = float(self.length.property("rawValue")) if item in service.HAS_LENGTH else None
         teeth = self.teeth.value() if item == "Spur gear" else None
         how = {"Threaded": "threaded", "Clearance": "clearance", "Yes": "pin"}.get(self.hole.currentText())
+        screws = screws_picked(self.doc) if item in fasten.ONTO else []
+        if screws:  # each its own screw's size, unless the user chose one
+            return [fasten.onto(screw, item, None if size == self._auto_size else size) for screw in screws]
         found = spots()
         if how is None or not found:
             return service.insert(self.doc, item, size, length, teeth, at=[(at, inward) for at, inward, _ in found])
@@ -251,6 +280,25 @@ def _in_short(parts):
     if len(counts) == 1:
         return next(iter(counts))
     return ", ".join(what if n == 1 else f"{what} ×{n}" for what, n in counts.items())
+
+
+def screws_picked(doc):
+    """The library screws picked (whole, or a face of one), then those at the picked spots (a sketch's point a screw
+    was put at): each once, in pick order."""
+    found = []
+    for pick in FreeCADGui.Selection.getSelectionEx("", 0):
+        for sub in pick.SubElementNames or [""]:
+            leaf = pick.Object.getSubObject(sub, retType=1) if sub else pick.Object
+            part = assembly.part_of(leaf) if leaf is not None else None
+            if fasten.is_screw(part) and part not in found:
+                found.append(part)
+    places = spots()
+    among = fasten.threads(doc) if places else []
+    for at, inward, _ in places:
+        screw = fasten.screw_at(doc, at, inward, among)
+        if screw is not None and screw not in found:
+            found.append(screw)
+    return found
 
 
 def _picks():

@@ -69,6 +69,7 @@ from StudioTests.test_assembly import Kept as AssemblyKept  # noqa: F401
 from StudioTests.test_assembly import NewPart as AssemblyNewPart  # noqa: F401
 from StudioTests.test_insert import Copy as InsertCopy  # noqa: F401
 from StudioTests.test_blocks import Found as BlocksFound  # noqa: F401
+from StudioTests.test_library import Fastening as LibraryFastening  # noqa: F401
 from StudioTests.test_library import Holes as LibraryHoles  # noqa: F401
 from StudioTests.test_library import Parts as LibraryParts  # noqa: F401
 from StudioTests.test_library import Placing as LibraryPlacing  # noqa: F401

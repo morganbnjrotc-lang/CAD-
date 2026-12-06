@@ -379,6 +379,9 @@ class _Watch:
     """Keeps textures right when the body's features show or hide (FreeCAD document observer)."""
 
     def slotChangedObject(self, obj, prop):
+        if prop == "Proxy" and not obj.Document.Restoring:
+            self._give_view(obj)
+            return
         if prop != "Visibility" or obj.Document.Restoring:
             return
         body = obj if obj.TypeId == "PartDesign::Body" else obj.getParentGeoFeatureGroup() \
@@ -388,6 +391,17 @@ class _Watch:
         for feature in body.Group:
             if getattr(getattr(feature, "Proxy", None), "__class__", None) is shaft_threads.ThreadFeature:
                 QtCore.QTimer.singleShot(0, lambda f=feature: update_overlay(f))
+
+    @staticmethod
+    def _give_view(obj):
+        """A Thread made anywhere (the library's screws make theirs in a service) gets its view: FreeCAD's scripted
+        feature draws nothing until its view has a proxy, and a screw's solid (its Thread the last feature) wasn't
+        drawn at all (the user, 2026-12-05: "the screw is not physically appearing")."""
+        if not isinstance(getattr(obj, "Proxy", None), shaft_threads.ThreadFeature):
+            return
+        vobj = getattr(obj, "ViewObject", None)
+        if vobj is not None and not isinstance(vobj.Proxy, ThreadView):
+            ThreadView(vobj)
 
     def slotDeletedObject(self, obj):
         """Cancel, an undo or a delete took a thread away: its texture goes too."""

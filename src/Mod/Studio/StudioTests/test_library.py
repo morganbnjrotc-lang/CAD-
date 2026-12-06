@@ -20,7 +20,7 @@ import FreeCAD
 import Part
 
 from StudioTests import console
-from studio.services import assembly, blocks, holes_for, joints, library
+from studio.services import assembly, blocks, fasten, holes_for, joints, library
 
 V = FreeCAD.Vector
 UP, DOWN = V(0, 0, 1), V(0, 0, -1)
@@ -45,6 +45,14 @@ class _Design:
     def joined(self, a, b):
         made = assembly.assembly_of(self.doc)
         return [j for j in assembly.joint_group(made).Group if hasattr(j, "JointType") and joints._joins(j) == {a, b}]
+
+    def inch_plate(self):
+        """The plate as the user's practice one: 4 x 2.5 x 1/2 in (grounded once a second part makes the design an
+        assembly)."""
+        box = next(f for f in self.plate.Group if f.TypeId == "PartDesign::AdditiveBox")
+        box.Length, box.Width, box.Height = 4 * library.IN, 2.5 * library.IN, 0.5 * library.IN
+        self.doc.recompute()
+        return self.plate
 
 
 class Parts(_Design, unittest.TestCase):
@@ -120,6 +128,16 @@ class Parts(_Design, unittest.TestCase):
             length = library.length_to_start(item, size)
             said = console.said_during(lambda: library.make(self.doc, item, size, length=length))
             self.assertNotIn("No object linked", said, f"making a {item.lower()} {size}")
+
+    def test_a_parts_sketches_are_hidden(self):
+        """The user saw no screw (2026-12-05: "the screw is not physically appearing"), only two flat discs where it
+        should be: its sketches, which the app draws filled, left showing."""
+        for item, size in (("Socket head screw", "1/4"), ("Hex nut", "M6"), ("Washer", "M6"), ("Ball bearing", "608"),
+                           ("Spur gear", "module 1")):
+            part = library.make(self.doc, item, size, length=library.length_to_start(item, size))
+            shown = [o.Name for o in part.Group if o.TypeId == "Sketcher::SketchObject" and o.Visibility]
+            self.assertEqual(shown, [], f"a {item.lower()}'s sketches showing")
+            self.assertTrue(part.Tip.Visibility, f"a {item.lower()}'s shape showing")
 
     def test_mistakes(self):
         with self.assertRaisesRegex(ValueError, "comes in"):
@@ -255,14 +273,6 @@ class Holes(_Design, unittest.TestCase):
 
         self.assertNotIn("out of scope", console.said_during(again))
 
-    def inch_plate(self):
-        """The plate as the user's practice one: 4 x 2.5 x 1/2 in (grounded once a second part makes the design an
-        assembly)."""
-        box = next(f for f in self.plate.Group if f.TypeId == "PartDesign::AdditiveBox")
-        box.Length, box.Width, box.Height = 4 * library.IN, 2.5 * library.IN, 0.5 * library.IN
-        self.doc.recompute()
-        return self.plate
-
     def test_mistakes(self):
         nut = library.make(self.doc, "Hex nut", "M6")
         with self.assertRaisesRegex(ValueError, "makes no hole"):
@@ -270,6 +280,96 @@ class Holes(_Design, unittest.TestCase):
         screw = library.make(self.doc, "Socket head screw", "M6", length=10)
         with self.assertRaisesRegex(ValueError, "not a pin"):
             holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how="pin")
+
+
+class Fastening(_Design, unittest.TestCase):
+    """Nuts and washers on a screw (PLAN 5.12; the user, 2026-12-05: "have washers and nuts default to the appropriate
+    size when going onto a fastener" and "the nuts/bolts clamp down like they would in real life"): one goes on the
+    screw's thread in its size, run down till it seats on the part the screw comes out of (or on a washer or nut
+    already there), fastened on the screw; what the screw goes through is then clamped, held fast where it is."""
+
+    IN = library.IN
+    AT = V(25.4, 25.4, 12.7)  # 1 in in from a corner, on the plate's top
+
+    def screw_through(self, how="threaded", length=0.75 * library.IN):
+        """A 1/4 in screw down into the user's 1/2 in plate, its head flush (counterbored 1/4 in): the screw's thread
+        starts 1/4 in down, so a 3/4 in screw comes 1/2 in out of the bottom."""
+        self.inch_plate()
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=length)
+        holes_for.make(self.plate, screw, self.AT, DOWN, how=how)
+        self.doc.recompute()
+        return screw
+
+    def assertAround(self, part, x, y, msg=""):
+        middle = part.Shape.BoundBox.Center
+        self.assertLess(math.hypot(middle.x - x, middle.y - y), 1e-4, f"{part.Label} at {middle}: {msg}")
+
+    def types(self, a, b):
+        return sorted(j.JointType for j in self.joined(a, b))
+
+    def test_a_nut_goes_on_the_screws_thread_against_the_plate(self):
+        screw = self.screw_through()
+        nut = fasten.onto(screw, "Hex nut")
+        self.assertEqual(library.describe(nut), "Hex nut 1/4", "the screw's size")
+        box = nut.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMax, 0, places=4, msg="run down tight against the plate's underside")
+        self.assertAlmostEqual(box.ZMin, -0.219 * self.IN, places=4)
+        self.assertAround(nut, 25.4, 25.4, "on the screw")
+        self.assertEqual(self.types(nut, screw), ["Fixed"], "fastened on the screw")
+        assembly.assembly_of(self.doc).solve()
+        self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, 0, places=4, msg="it stays when the design is solved")
+
+    def test_a_washer_then_a_nut_on_it(self):
+        screw = self.screw_through()
+        washer = fasten.onto(screw, "Washer")
+        self.assertEqual(library.describe(washer), "Washer 1/4")
+        self.assertAlmostEqual(washer.Shape.BoundBox.ZMax, 0, places=4, msg="the washer on the plate")
+        nut = fasten.onto(screw, "Hex nut")
+        self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, -0.065 * self.IN, places=4, msg="the nut on the washer")
+        self.assertAround(washer, 25.4, 25.4)
+
+    def test_a_nut_clamps_a_plate_the_screw_turns_in(self):
+        """A screw through a clearance hole turns in it (Revolute); with a nut tightened on it the plate is clamped,
+        as in real life: the screw's joint with it fastened (Rigid), nothing moved."""
+        screw = self.screw_through(how="clearance")
+        self.assertEqual(self.types(screw, self.plate), ["Revolute"])
+        before = FreeCAD.Placement(screw.Placement)
+        fasten.onto(screw, "Hex nut")
+        self.assertEqual(self.types(screw, self.plate), ["Fixed"], "clamped: the screw no longer turns in its hole")
+        self.assertTrue(screw.Placement.isSame(before, 1e-6), "nothing moved")
+
+    def test_two_plates_clamped_together(self):
+        """The user's play-test wish (#20): two plates held together with a screw. A second plate, loose under the
+        first with a hole for the screw, is clamped between them by the nut."""
+        screw = self.screw_through(how="clearance", length=1.0 * self.IN)
+        under = assembly.new_part(self.doc)
+        box = under.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 4 * self.IN, 2.5 * self.IN, 0.25 * self.IN
+        bore = under.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 3.6, 0.25 * self.IN
+        bore.Placement.Base = V(25.4, 25.4, 0)
+        self.doc.recompute()
+        under.Placement.Base = V(0, 0, -0.25 * self.IN)
+        self.doc.recompute()
+        where = FreeCAD.Placement(under.Placement)
+        nut = fasten.onto(screw, "Hex nut")
+        self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, -0.25 * self.IN, places=4, msg="under the second plate")
+        self.assertEqual(self.types(under, screw), ["Fixed"], "the second plate held fast on the screw")
+        self.assertTrue(under.Placement.isSame(where, 1e-6), "where it was")
+
+    def test_a_screw_too_short_for_a_nut_says_so(self):
+        screw = self.screw_through(length=0.375 * self.IN)  # 1/8 in out of the plate; the nut is 0.219 in thick
+        with self.assertRaisesRegex(ValueError, r"too short for a 0\.219 in nut"):
+            fasten.onto(screw, "Hex nut")
+        with self.assertRaisesRegex(ValueError, "is a hex nut or a washer"):
+            fasten.onto(screw, "Dowel pin")
+
+    def test_the_screw_at_a_spot(self):
+        screw = self.screw_through()
+        self.assertEqual(fasten.screw_at(self.doc, self.AT, DOWN), screw, "the spot it was put at")
+        self.assertEqual(fasten.screw_at(self.doc, V(25.4, 25.4, -12), UP), screw, "anywhere along it, either way")
+        self.assertIsNone(fasten.screw_at(self.doc, V(60, 25.4, 12.7), DOWN), "nowhere near")
+        self.assertIsNone(fasten.screw_at(self.doc, self.AT, V(1, 0, 0)), "across it")
 
 
 if __name__ == "__main__":

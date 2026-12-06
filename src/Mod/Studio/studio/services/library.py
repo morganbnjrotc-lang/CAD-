@@ -278,7 +278,10 @@ def _pad(body, name, sketch, length):
 
 
 def _sketch(body, height, *shapes):
+    """A sketch on the part's XY plane at `height`, hidden: the app draws a sketch's shapes filled, and a screw's
+    showed as two flat discs (the user, 2026-12-05: "the screw is not physically appearing")."""
     sketch = body.newObject("Sketcher::SketchObject", "Sketch")
+    sketch.Visibility = False
     sketch.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
     sketch.MapMode = "FlatFace"
     sketch.AttachmentOffset = FreeCAD.Placement(V(0, 0, height), FreeCAD.Rotation())

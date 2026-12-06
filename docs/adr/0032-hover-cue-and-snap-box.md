@@ -1,7 +1,7 @@
 # 0032 — Over a part the view says how it moves; a box after each snap
 
-- **Status:** the snap box accepted (the user's try, 2026-12-05: "I liked it, good job"); the hover cue proposed,
-  changed after the same try (5 below), accepted once the user has tried it again
+- **Status:** accepted: the snap box (the user's try, 2026-12-05: "I liked it, good job"); the hover cue, changed
+  after the same try (5 below), on the user's next (2026-12-06: "Perfect, I love it")
 - **Date:** 2026-12-05
 
 ## Context

@@ -44,6 +44,15 @@ def thread_drawings(part):
     return found
 
 
+def drawn_box(part):
+    """The box round what the app draws of `part` (its node, in the design)."""
+    from pivy import coin
+
+    action = coin.SoGetBoundingBoxAction(coin.SbViewportRegion(800, 600))
+    action.apply(part.ViewObject.RootNode)
+    return action.getBoundingBox()
+
+
 class LibraryPanel(_Design, unittest.TestCase):
     def setUp(self):
         super().setUp()
@@ -225,6 +234,65 @@ class LibraryPanel(_Design, unittest.TestCase):
         FreeCADGui.runCommand("Std_Redo", 0)
         settle(300)
         self.assertEqual(thread_drawings(self.plate), 3, "back with the holes on redo")
+
+    def assertDrawnWhole(self, part):
+        drawn, shape = drawn_box(part), part.Shape.BoundBox
+        self.assertFalse(drawn.isEmpty(), f"nothing of {part.Label} drawn")
+        low, high = drawn.getMin().getValue(), drawn.getMax().getValue()
+        for n, (a, b) in enumerate(((shape.XMin, shape.XMax), (shape.YMin, shape.YMax), (shape.ZMin, shape.ZMax))):
+            what = f"{part.Label} drawn {'XYZ'[n]} {low[n]:.2f} to {high[n]:.2f}, its shape {a:.2f} to {b:.2f}"
+            self.assertAlmostEqual(low[n], a, delta=0.5, msg=what)
+            self.assertAlmostEqual(high[n], b, delta=0.5, msg=what)
+
+    def test_a_screw_is_drawn_whole(self):
+        """The user saw no screw, only two flat discs where it should be (2026-12-05: "the screw is not physically
+        appearing"): nothing of its solid was drawn (its last feature, Studio's Thread, had no view made for it), and
+        its sketches, drawn filled, were left showing."""
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6")
+        (screw,) = panel.insert()
+        settle(200)
+        self.assertDrawnWhole(screw)
+        FreeCADGui.runCommand("Std_Undo", 0)
+        settle(300)
+        FreeCADGui.runCommand("Std_Redo", 0)
+        settle(300)
+        self.assertDrawnWhole(screw)
+
+    def test_screws_and_pins_cut_their_holes_to_start(self):
+        """The user, 2026-12-05: "the default for dowel pins and screws should be yes to cut"."""
+        panel = self.open_panel()
+        panel.item.setCurrentText("Socket head screw")
+        settle()
+        self.assertEqual(panel.hole.currentText(), "Threaded")
+        panel.item.setCurrentText("Dowel pin")
+        settle()
+        self.assertEqual(panel.hole.currentText(), "Yes")
+        panel.item.setCurrentText("Washer")
+        settle()
+        self.assertEqual(panel.hole.currentText(), "No")
+        self.assertFalse(panel.hole.isEnabled())
+
+    def test_nuts_go_on_the_picked_screws_in_their_size(self):
+        """The user, 2026-12-05: washers and nuts "default to the appropriate size when going onto a fastener", and
+        "clamp down like they would in real life". Screws at a sketch's points, then Hex nut: the screws' size, each
+        nut on its screw, run down tight under the plate."""
+        FreeCADGui.Selection.addSelection(self.sketch_of_points())
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Threaded")
+        panel.length.setProperty("rawValue", 16.0)  # 12 mm out of the 10 mm plate, its head flush
+        self.assertEqual(len(panel.insert()), 3, panel.said.text())
+        settle(200)
+        panel.item.setCurrentText("Hex nut")
+        settle(200)
+        self.assertEqual(panel.size.currentText(), "M6", "the screws' size")
+        self.assertIn("on 3 screws", panel.where.text())
+        nuts = panel.insert()
+        self.assertEqual(len(nuts), 3, panel.said.text())
+        self.assertEqual(sorted(round(n.Shape.BoundBox.Center.x) for n in nuts), [10, 30, 50])
+        for nut in nuts:
+            self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, 0, places=4, msg="tight under the plate")
 
     def test_a_failure_puts_everything_back_and_says_so(self):
         """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code crashed with
