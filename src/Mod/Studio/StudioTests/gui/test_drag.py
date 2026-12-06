@@ -21,6 +21,7 @@ import StudioGui
 from StudioTests.gui.sketch_input import CUBE, TASKS, camera_still, settle
 from studio.services import assembly
 from studio.services import joints
+from studio.shell import part_drag
 
 V = FreeCAD.Vector
 HEIGHT = 250.0  # mm across the view's height
@@ -185,10 +186,17 @@ class PartDrag(unittest.TestCase):
         self.assertLess((moved - V(0, 40, 0)).Length, NEAR, f"the free part moved {moved}")
 
     def test_the_grounded_part_stays_and_nothing_else_moves(self):
-        steps = self.doc.UndoCount
+        steps, heard = self.doc.UndoCount, []
+
+        def listener(kind, document, made, sub):
+            heard.append(kind)
+
+        part_drag.listen(listener)
+        self.addCleanup(part_drag._listeners.remove, listener)
         self.drag(V(10, 10, 20), V(10, 50, 20))
         self.assertStill(*self.parts())
         self.assertEqual(self.doc.UndoCount, steps, "no undo step for nothing")
+        self.assertEqual(heard, [], "not a drag: the snap and the contact stop hear of none")
 
     def test_a_drag_is_one_undo_step(self):
         steps = self.doc.UndoCount
@@ -254,6 +262,113 @@ class PartDrag(unittest.TestCase):
         settle(200)
         self.drag(V(-45, 0, 10), V(-45, 40, 10))
         self.assertStill(*self.parts())
+
+
+
+class Clamped(unittest.TestCase):
+    """An arm clamped by a nut (the clamp try, 2026-12-06; studio.services.fasten): a 1/4 in screw fast in a grounded
+    base's threaded hole, the arm on it, then a nut on the screw under the base. The arm says "Fixed in place"
+    (test_hover's words), yet a drag from it started FreeCAD's drag, which solved it back only to 0.2 mm off and kept
+    that as an undo step, which Ctrl+Z then took instead of the nut. Only after the arm had been swung and the swing
+    taken back (the try's steps): FreeCAD's drag then takes the clamped arm, before that it leaves it. A drag from a
+    part that doesn't move does nothing."""
+
+    IN = 25.4
+
+    def setUp(self):
+        from dataclasses import replace
+
+        from studio.services import blocks, fasten, library, snap
+
+        self.doc = FreeCAD.newDocument("Clamped" + uuid.uuid4().hex[:8])
+        self.addCleanup(self.close)
+        pivot = V(self.IN, 1.25 * self.IN, 0)
+        base = assembly.new_part(self.doc)
+        box = base.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 4 * self.IN, 2.5 * self.IN, 0.5 * self.IN
+        box.Placement.Base = V(-pivot.x, -pivot.y, 0)
+        self.doc.recompute()
+        library._threaded_hole(base, 0.25 * self.IN, 0.5 * self.IN, "inches")
+        base.Placement.Base = pivot
+        self.arm = assembly.new_part(self.doc)
+        box = self.arm.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 3 * self.IN, 0.75 * self.IN, 0.25 * self.IN
+        box.Placement.Base = V(-0.375 * self.IN, -0.375 * self.IN, 0)
+        bore = self.arm.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 0.281 * self.IN / 2, 0.25 * self.IN
+        self.doc.recompute()
+        self.arm.Placement = FreeCAD.Placement(pivot + V(0, 0, 0.5 * self.IN), FreeCAD.Rotation(V(0, 0, 1), 20))
+        self.doc.recompute()
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=1.25 * self.IN)
+        library.place_at(screw, pivot + V(0, 0, 0.75 * self.IN), V(0, 0, -1))
+        thread = fasten.thread_of(screw)
+
+        def mouth(part, kind, z):
+            return next(p for p in blocks.found(part) if p.kind == kind and p.direction.z > 0.9
+                        and abs(p.origin.z - z) < 1e-4)
+
+        def on_screw(z):
+            return replace(thread, origin=V(thread.origin.x, thread.origin.y, z))
+
+        snap.join("Rigid", base, mouth(base, "threaded hole", 0.5 * self.IN), screw, on_screw(0.5 * self.IN))
+        snap.join("Revolute", self.arm, mouth(self.arm, "hole", 0.75 * self.IN), screw, on_screw(0.75 * self.IN))
+        self.screw = screw
+        self.doc.recompute()
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        view = FreeCADGui.ActiveDocument.ActiveView
+        view.setCameraType("Orthographic")
+        view.viewTop()
+        self.assertTrue(camera_still(view))
+        camera = view.getCameraNode()
+        camera.height.setValue(HEIGHT)
+        camera.position.setValue(2 * self.IN, 1.25 * self.IN, 300)
+        self.assertTrue(camera_still(view))
+
+    def close(self):
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(50)
+
+    def drag_arm(self):
+        end = self.arm.Placement.multVec(V(2.4 * self.IN, 0, 0.25 * self.IN))
+        x0, y0 = StudioGui.view_point(end.x, end.y, end.z)
+        x1, y1 = StudioGui.view_point(end.x - 20, end.y + 30, end.z)
+        StudioGui.view_mouse("move", x0, y0)
+        settle(100)
+        StudioGui.view_mouse("press", x0, y0)
+        settle()
+        for n in range(1, 9):
+            StudioGui.view_mouse("move", x0 + (x1 - x0) * n / 8, y0 + (y1 - y0) * n / 8)
+            settle(30)
+        StudioGui.view_mouse("release", x1, y1)
+        settle(150)
+
+    def test_a_drag_from_the_clamped_arm_does_nothing(self):
+        from studio.services import fasten, motion
+
+        swung = FreeCAD.Placement(self.arm.Placement)
+        self.drag_arm()
+        self.assertFalse(self.arm.Placement.isSame(swung, 1e-6), "the arm swings on the screw")
+        self.doc.undo()
+        settle(150)
+        self.doc.openTransaction("Library")
+        fasten.onto(self.screw, "Hex nut")
+        self.doc.commitTransaction()
+        self.assertEqual(motion.how(self.arm), "fixed", "the nut clamps the arm")
+        where, steps = FreeCAD.Placement(self.arm.Placement), self.doc.UndoCount
+        heard = []
+
+        def listener(kind, document, made, sub):
+            heard.append(kind)
+
+        part_drag.listen(listener)
+        self.addCleanup(part_drag._listeners.remove, listener)
+        self.drag_arm()
+        # not a drag at all: one was started on it before FreeCAD's drag was asked whether it moves ("start" with no
+        # "end" for the snap and the contact stop), and FreeCAD's answer changes (after a swing taken back: yes)
+        self.assertEqual(heard, [], "a drag on the clamped arm")
+        self.assertTrue(self.arm.Placement.isSame(where, 1e-9), f"moved from {where} to {self.arm.Placement}")
+        self.assertEqual(self.doc.UndoCount, steps, "no undo step for nothing: Ctrl+Z takes the nut")
 
 
 if __name__ == "__main__":

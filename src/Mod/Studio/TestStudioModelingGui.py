@@ -34,6 +34,7 @@ from StudioTests.gui.test_snap import SnapInTheApp  # noqa: F401
 from StudioTests.gui.test_interactions import InTheApp as InteractionsInTheApp  # noqa: F401
 from StudioTests.gui.test_library import LibraryPanel  # noqa: F401
 from StudioTests.gui.test_grounded import GroundedBadge  # noqa: F401
+from StudioTests.gui.test_drag import Clamped as ClampedDrag  # noqa: F401
 from StudioTests.gui.test_drag import PartDrag  # noqa: F401
 from StudioTests.gui.test_tidy import AfterCtrlZ  # noqa: F401
 from StudioTests.gui.test_hover import HoverCue  # noqa: F401

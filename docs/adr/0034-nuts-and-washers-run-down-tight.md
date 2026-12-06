@@ -43,6 +43,8 @@ Asked at the same time: Make its hole now starts at a cut (Threaded for a screw,
 - No FreeCAD file changed.
 - A clamped stack is one rigid body for the solver: plates held by a screw and nut no longer turn about it. Ctrl+Z
   of the insert puts the turning joints back (one undo step); deleting the nut later leaves the parts clamped.
+- A clamped part says "Fixed in place" and isn't grabbed by a drag (polish #34: FreeCAD's drag took a clamped arm
+  after a swing taken back and solved it 0.2 mm off).
 - Washers go on from the screw's end only (under a nut); a washer under the head would need the screw to stand off
   its face and isn't made.
 - Tests: headless `test_library.py` `Fastening` (a nut tight under the user's 1/2 in plate in the screw's size, a

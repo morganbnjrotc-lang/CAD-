@@ -887,6 +887,17 @@ public:
         return spot;
     }
 
+    /// Whether Python says the part at `spot` doesn't move (grounded, or held fast to a grounded part); false when
+    /// there is no one to ask or it says nothing of it.
+    bool saysFixed(const Spot& spot) const
+    {
+        if (!listener) {
+            return false;
+        }
+        const Told told = ask(spot);
+        return !told.words.empty() && !told.moves;
+    }
+
     /// The part that moves the cue is showing for beside the pointer (not under it) in `viewer`: a press takes it.
     std::optional<Spot> nearPart(const Gui::View3DInventorViewer* viewer) const
     {
@@ -1330,6 +1341,12 @@ private:
         std::optional<HoverCue::Spot> pre = HoverCue::instance().nearPart(viewer);
         if (!pre) {
             pre = HoverCue::preselected();
+            // a part that says "Fixed in place" isn't grabbed: FreeCAD's drag was asked only once the drag had
+            // started, and took a part held fast through another (an arm clamped by a nut) after a swing taken
+            // back, solving it 0.2 mm off as an undo step that Ctrl+Z then took instead of the nut (2026-12-06)
+            if (pre && HoverCue::instance().saysFixed(*pre)) {
+                return std::nullopt;
+            }
         }
         if (!gui || !pre || pre->document != gui->getDocument()->getName()) {
             return std::nullopt;
