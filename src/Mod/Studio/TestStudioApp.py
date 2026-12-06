@@ -36,7 +36,7 @@ from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # n
 from StudioTests.test_extrude_direction import Switching, WhenToSwitch  # noqa: F401
 from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: F401
 from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  # noqa: F401
-from StudioTests.test_shaft_threads import EverySize, OnAShaft, Sizes as ThreadSizes  # noqa: F401
+from StudioTests.test_shaft_threads import EverySize, OnAPlacedShaft, OnAShaft, Sizes as ThreadSizes  # noqa: F401
 from StudioTests.test_tool_groups import Groups as ToolGroupsTest, Pins as ToolPins  # noqa: F401
 from StudioTests.test_field_defaults import Defaults as FieldDefaultsTest  # noqa: F401
 from StudioTests.test_section import StartingPlane  # noqa: F401
@@ -73,6 +73,7 @@ from StudioTests.test_library import Fastening as LibraryFastening  # noqa: F401
 from StudioTests.test_library import Holes as LibraryHoles  # noqa: F401
 from StudioTests.test_library import Parts as LibraryParts  # noqa: F401
 from StudioTests.test_library import Placing as LibraryPlacing  # noqa: F401
+from StudioTests.test_library import Through as LibraryThrough  # noqa: F401
 from StudioTests.test_interactions import Cam as InteractionCam  # noqa: F401
 from StudioTests.test_interactions import Contact as InteractionContact  # noqa: F401
 from StudioTests.test_interactions import Gears as InteractionGears  # noqa: F401

@@ -11,7 +11,9 @@ is made for it:
 - a tongue into a slot (or a groove) of its width: Slider, along the slot.
 
 "Of its size": within half a millimeter or a tenth of the hole's size, whichever is more (a screw and a threaded
-hole: the same thread size). The pin's (screw's, tongue's) point goes to the hole's mouth, the pin pointing in.
+hole: the same thread size); a screw goes through any plain hole from its own size to a coarse clearance (a quarter
+more and half a millimeter: ISO 273's, and an inch screw's 1/32 in, which the tenth missed, so an inch screw in its
+clearance hole was never joined). The pin's (screw's, tongue's) point goes to the hole's mouth, the pin pointing in.
 A part goes in from the side it is on, its end flush with that face (the user, 2026-12-04: a pin let go over a
 plate went in from below and stood up through it; "it should remain flush with the plate unless stated
 otherwise"); then the nearest fitting pair wins, within `near` (20 mm, or three times their size). Parts already
@@ -38,6 +40,11 @@ def _fits(male, female):
     return abs(male - female) <= max(0.5, 0.1 * female)
 
 
+def _passes(screw, hole):
+    """A screw goes through a plain hole of its size or any clearance up to a coarse one."""
+    return screw - 0.1 <= hole <= screw * 1.25 + 0.5
+
+
 def joint_for(a, b):
     """The joint two building block points make when snapped (Fusion's kind: "Revolute", "Rigid", "Slider"), or
     None if they don't fit."""
@@ -46,18 +53,21 @@ def joint_for(a, b):
         return None
     if male.kind == "screw" and female.kind == "threaded hole":
         return "Rigid" if abs(male.size - female.size) < 1e-3 else None
-    if male.kind in ("pin", "screw") and female.kind == "hole":
+    if male.kind == "screw" and female.kind == "hole":
+        return "Revolute" if _passes(male.size, female.size) else None
+    if male.kind == "pin" and female.kind == "hole":
         return "Revolute" if _fits(male.size, female.size) else None
     if male.kind == "tongue" and female.kind in ("slot", "groove"):
         return "Slider" if _fits(male.size, female.size) else None
     return None
 
 
-def nearest(part, near=None, by="tip"):
+def nearest(part, near=None, by="tip", among=None):
     """(distance, kind, the part's point, the other part, its point) for the nearest fitting pair, or None.
     `near`: how far apart they may be (None: `NEAR` or `NEAR_SIZES` times their size; 0: any distance). `by`:
     "tip", a pin's (screw's, tongue's) end that goes in first is measured to the hole's mouth, as when a part is
-    let go over a hole; "root", where it would sit, as when it was put at the hole."""
+    let go over a hole; "root", where it would sit, as when it was put at the hole. `among`: only these parts (a
+    screw seated in the part it was put on, not one it goes on through)."""
     doc = part.Document
     made = assembly.assembly_of(doc)
     if made is None:
@@ -66,7 +76,7 @@ def nearest(part, near=None, by="tip"):
     own = [p for p in blocks.points(part) if p.spot is not None]
     middles = {}
     best = None
-    for other in assembly.parts(doc):
+    for other in assembly.parts(doc) if among is None else among:
         if other == part or other in joined:
             continue
         for theirs in blocks.points(other):
@@ -112,12 +122,12 @@ def _end(point, by):
     return point.origin
 
 
-def snap(part, near=None, by="tip"):
+def snap(part, near=None, by="tip", among=None):
     """`part` snapped to the nearest fitting building block point of another part (`nearest`): the joint made
     and returned, or None. A grounded part isn't moved."""
     if assembly.is_grounded(part):
         return None
-    found = nearest(part, near, by)
+    found = nearest(part, near, by, among)
     if found is None:
         return None
     _, kind, mine, other, theirs = found
@@ -228,6 +238,60 @@ def flip(joint):
     if offset:
         adjust(made, offset)
     return made
+
+
+def take_off(part):
+    """`part`'s snapped joints taken away, what each was made from kept for `put_back`: a part built anew
+    (library.resize) can't keep joints naming its old faces and edges (FreeCAD: "Broken link", polish #33)."""
+    made = assembly.assembly_of(part.Document)
+    held = []
+    if made is None:
+        return held
+    for joint in list(assembly.joint_group(made).Group):
+        if not is_snapped(joint) or part not in joints._joins(joint):
+            continue
+        fixed = joint.Document.getObject(joint.StudioSnapFixed)
+        others = joints._joins(joint) - {fixed}
+        if fixed is None or len(others) != 1:
+            continue
+        held.append((joint.StudioSnapKind, fixed.Name, V(joint.StudioSnapHole), V(joint.StudioSnapHoleDir),
+                     next(iter(others)).Name, V(joint.StudioSnapEnd), V(joint.StudioSnapEndDir), offset_of(joint)))
+        joint.Document.removeObject(joint.Name)
+    return held
+
+
+def put_back(doc, held):
+    """The joints `take_off` took made again where they were, on the parts as they are now; a pair joined again
+    meanwhile (a screw seated in its hole again) is left. Returns the joints made."""
+    made = []
+    for kind, fixed_name, hole, hole_dir, moving_name, end, end_dir, offset in held:
+        fixed, moving = doc.getObject(fixed_name), doc.getObject(moving_name)
+        if fixed is None or moving is None or _joined_to(assembly.assembly_of(doc), moving) & {fixed}:
+            continue
+        theirs, mine = point_along(fixed, hole, hole_dir), point_along(moving, end, end_dir)
+        if theirs is None or mine is None:
+            continue
+        joint = join(kind, fixed, theirs, moving, mine)
+        if offset:
+            adjust(joint, offset)
+        made.append(joint)
+    return made
+
+
+def point_along(part, origin, direction):
+    """`part`'s building block point at `origin` facing `direction` (both in the part's own terms), or one facing that
+    way whose axis goes through `origin`, moved there (a nut's seat on a screw's thread); None if there's neither."""
+    from dataclasses import replace
+
+    exact = _point_at(part, origin, direction)
+    if exact is not None:
+        return exact
+    place = part.getGlobalPlacement()
+    at, way = place.multVec(origin), place.Rotation.multVec(direction)
+    for point in blocks.points(part):
+        if point.spot is not None and (point.direction - way).Length < 1e-4 and                 (at - point.origin).cross(way).Length < 1e-4:
+            return replace(point, origin=at)
+    return None
 
 
 def _made_from(joint):

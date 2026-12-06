@@ -124,6 +124,58 @@ def _by_part(part, element):
     return plain[len(part.Name) + 1:] if plain.startswith(f"{part.Name}.") else element
 
 
+def relink(doc):
+    """The design's joints' references set again from their elements' names, after Ctrl+Z or redo. A later feature
+    renews an element's inner (mapped) name in the joints naming it; when its name reads the same ("Edge10" before
+    and after), FreeCAD's Ctrl+Z doesn't put the inner one back, and the part as it was can't find it: "Broken
+    link" in red (the play test, 2026-12-06: Ctrl+Z after a pin's holes in plates held by screws). Set again from
+    "Edge10" (a "?" marks one FreeCAD lost), it is found in the part as it is. Returns the joints set again."""
+    import JointObject  # FreeCAD's Assembly
+
+    done = []
+    for joint in doc.Objects:
+        if not isinstance(getattr(joint, "Proxy", None), JointObject.Joint):
+            continue
+        refs = {}
+        for name in ("Reference1", "Reference2"):
+            ref = getattr(joint, name, None)
+            if ref and ref[0] is not None and ref[1]:
+                refs[name] = (ref[0], [sub.replace("?", "") for sub in ref[1]])
+        for name, (part, plain) in refs.items():
+            # the same names again are taken as no change (the inner ones kept): something else first
+            setattr(joint, name, (part, plain[:1] if len(plain) > 1 else []))
+            setattr(joint, name, (part, plain))
+        if refs:
+            done.append(joint)
+    return done
+
+
+def migrate(doc):
+    """The design's joints saved before 2026-12-05 (docs/adr/0033), naming a body's elements through its features
+    ("Hole001.Edge12"), named as FreeCAD's own are ("Edge12"): what they point at now (FreeCAD reads them so), then
+    followed as the body changes (polish #29: they went on jumping to other holes). Returns the joints changed."""
+    import JointObject  # FreeCAD's Assembly
+
+    changed = []
+    for joint in doc.Objects:
+        if not isinstance(getattr(joint, "Proxy", None), JointObject.Joint):
+            continue
+        fixed = {}
+        for name in ("Reference1", "Reference2"):
+            ref = getattr(joint, name, None)
+            if not ref or ref[0] is None:
+                continue
+            part, subs = ref[0], list(ref[1])
+            plain = [_by_part(part, sub) for sub in subs]
+            if plain != subs:
+                fixed[name] = (part, plain)
+        for name, ref in fixed.items():
+            setattr(joint, name, ref)
+        if fixed:
+            changed.append(joint)
+    return changed
+
+
 def outside(ref):
     """Which way a joint's spot (FreeCAD's joint reference) faces out of its part, in the design: a flat face's
     outside, and a circle's on a flat face (a hole's or a pin's end) that face's. None for a spot with no one

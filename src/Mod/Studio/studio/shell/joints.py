@@ -75,31 +75,35 @@ class _Quiet:
     open)."""
 
     def slotCreatedDocument(self, doc):
-        _when_read(doc.Name)  # made, or being opened: FreeCAD has yet to read it
+        from studio.shell import opened
+
+        opened.when_read(doc.Name, _put_right)  # made, or being opened: FreeCAD has yet to read it
 
     def slotBeforeRecomputeDocument(self, doc):
         quiet_all(doc)
 
     def slotUndoDocument(self, doc):
-        quiet_all(doc)
+        self._after_undo(doc)
 
     def slotRedoDocument(self, doc):
+        self._after_undo(doc)
+
+    @staticmethod
+    def _after_undo(doc):
+        """Ctrl+Z or redo: FreeCAD's mark put back to none, and the joints named again from their elements (one a
+        later feature had renamed inside wasn't put back: "Broken link")."""
         quiet_all(doc)
+        try:
+            service.relink(doc)
+        except Exception as e:  # noqa: BLE001 (Ctrl+Z goes on whatever a joint says)
+            FreeCAD.Console.PrintWarning(f"Studio: {doc.Label}'s joints couldn't be named again: {e}\n")
 
 
-def _when_read(doc_name, tries=0):
-    """The design's joints put right once FreeCAD has read it, views' settings and all (opening shows progress, which
-    runs events while it reads)."""
-    doc = FreeCAD.listDocuments().get(doc_name)
-    if doc is None:
-        return
-    if tries == 0 or (FreeCAD.isRestoring() or doc.Restoring) and tries < 400:
-        QtCore.QTimer.singleShot(0 if tries == 0 else 50, lambda: _when_read(doc_name, tries + 1))
-        return
-    gui = FreeCADGui.getDocument(doc_name)
-    was_changed = gui is not None and gui.Modified
-    if quiet_all(doc) and gui is not None and not was_changed:
-        gui.Modified = False  # only opened: no "Save?" on closing it (setting the mark back counts as a change)
+def _put_right(doc):
+    """A design's joints once it is read: FreeCAD's mark put back to none, and those saved before 2026-12-05 named
+    as FreeCAD's own are (polish #29)."""
+    quiet_all(doc)
+    service.migrate(doc)
 
 
 def install_once():

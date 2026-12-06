@@ -25,13 +25,13 @@ from studio.services import assembly, blocks, joints, library, snap
 
 V = FreeCAD.Vector
 ONTO = ("Hex nut", "Washer")
-SCREW = "Socket head screw"
+SCREWS = ("Socket head screw", "Countersunk screw")
 SQUARE = 1e-3  # how far from parallel (the sine) two axes may be
 TOUCH = 1e-6  # mm
 
 
 def is_screw(part):
-    return part is not None and library.is_library_part(part) and getattr(part, library.ITEM) == SCREW
+    return part is not None and library.is_library_part(part) and getattr(part, library.ITEM) in SCREWS
 
 
 def thread_of(screw):
@@ -169,7 +169,9 @@ def _clamp(screw, thread, through):
 
 
 def _entry(part, thread):
-    """`part`'s hole the screw goes into (its mouth facing the screw's head, on the screw's axis), or None."""
+    """`part`'s hole the screw goes into (its mouth facing the screw's head, on the screw's axis), or None. A
+    countersunk hole's bore isn't a building block mouth (its cone opens it): then its round edge nearest the head
+    on the axis, as a mouth there."""
     for point in blocks.points(part):
         if point.kind not in ("hole", "threaded hole") or point.spot is None:
             continue
@@ -177,7 +179,20 @@ def _entry(part, thread):
             continue
         if (point.origin - thread.origin).cross(thread.direction).Length < 1e-3:
             return point
-    return None
+    import Part
+
+    best = None
+    for n, edge in enumerate(Part.getShape(part).Edges, 1):
+        curve = edge.Curve
+        if curve.TypeId != "Part::GeomCircle" or (curve.Center - thread.origin).cross(thread.direction).Length > 1e-3:
+            continue
+        along = (curve.Center - thread.origin).dot(thread.direction)
+        if best is None or along < best[0]:
+            best = (along, n, V(curve.Center))
+    if best is None:
+        return None
+    return blocks.Point("hole", thread.size * 1.1, best[2], thread.direction * -1,
+                        spot=(part, [blocks._sub(part, f"Edge{best[1]}")]))
 
 
 def _length(mm, units):

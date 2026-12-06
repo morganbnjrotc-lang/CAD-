@@ -6,6 +6,7 @@ of a picked sketch, or on a picked face; a screw on a face with Make its hole cu
 Save to Library keeps the picked part in My Parts.
 """
 
+import os
 import shutil
 import tempfile
 import unittest
@@ -260,12 +261,89 @@ class LibraryPanel(_Design, unittest.TestCase):
         settle(300)
         self.assertDrawnWhole(screw)
 
+    def test_a_screw_saved_before_is_drawn_whole_when_opened(self):
+        """Polish #30 and #37: screws saved before 2026-12-06 have a Thread without its view (FreeCAD then draws their
+        solid plainly, but no thread, no icon, no panel); opened again, the Thread gets its view. The fix-up waited
+        for FreeCAD's finish-restore signal, which never reaches Python's observers."""
+        (screw,) = service.insert(self.doc, "Socket head screw", "M6", 16)
+        self.doc.recompute()
+        thread = next(f for f in screw.Group if f.Name.startswith("Thread"))
+        thread.ViewObject.Proxy = None  # as the library made them before
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "old screw.FCStd")
+        self.doc.saveAs(path)
+        name = screw.Name
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(100)
+        self.doc = FreeCAD.openDocument(path)
+        settle(500)
+        screw = self.doc.getObject(name)
+        self.assertDrawnWhole(screw)
+        from studio.shell import shaft_threads as threads_shell
+
+        thread = next(f for f in screw.Group if f.Name.startswith("Thread"))
+        self.assertIsInstance(thread.ViewObject.Proxy, threads_shell.ThreadView, "its icon and panel")
+        self.assertIsNotNone(threads_shell.overlay(thread), "its thread drawn on the shank")
+
+    def test_ctrl_z_after_holes_in_a_part_with_joints_says_nothing_wrong(self):
+        """The play test's steps (2026-12-06): screws through a top plate into the base, then a pin through both, then
+        Ctrl+Z: "Broken link" in red for each screw's joint. The panel recomputed after closing its undo step, so the
+        screws' joints, renamed to follow the plates, weren't put back with them."""
+        top = assembly.new_part(self.doc)
+        box = top.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+        top.Placement.Base = V(0, 0, 10)
+        self.doc.recompute()
+        spots = top.newObject("Sketcher::SketchObject", "Spots")
+        spots.AttachmentSupport = [(top.Origin.OriginFeatures[3], "")]
+        spots.MapMode = "FlatFace"
+        spots.AttachmentOffset = FreeCAD.Placement(V(0, 0, 10), FreeCAD.Rotation())
+        for x in (10, 50):
+            spots.addGeometry(Part.Point(V(x, 20, 0)))
+        pin_spot = top.newObject("Sketcher::SketchObject", "PinSpot")
+        pin_spot.AttachmentSupport = [(top.Origin.OriginFeatures[3], "")]
+        pin_spot.MapMode = "FlatFace"
+        pin_spot.AttachmentOffset = FreeCAD.Placement(V(0, 0, 10), FreeCAD.Rotation())
+        pin_spot.addGeometry(Part.Point(V(30, 20, 0)))
+        self.doc.recompute()
+        FreeCADGui.Selection.addSelection(spots)
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Threaded")
+        panel.length.setProperty("rawValue", 12.0)  # through the top plate into the base
+        self.assertEqual(len(panel.insert()), 2, panel.said.text())
+        settle(200)
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(pin_spot)
+        settle()
+        self.choose(panel, "Dowel pin", "6 mm", hole="Yes")
+        panel.length.setProperty("rawValue", 20.0)  # through both
+        self.assertEqual(len(panel.insert()), 1, panel.said.text())
+        settle(200)
+
+        def undo():
+            FreeCADGui.runCommand("Std_Undo", 0)
+            settle(300)
+            self.doc.recompute()
+
+        said = console.said_during(undo)
+        self.assertNotIn("Broken link", said, said[-500:])
+        self.assertNotIn("missing element", said, said[-500:])
+
     def test_screws_and_pins_cut_their_holes_to_start(self):
         """The user, 2026-12-05: "the default for dowel pins and screws should be yes to cut"."""
         panel = self.open_panel()
         panel.item.setCurrentText("Socket head screw")
         settle()
         self.assertEqual(panel.hole.currentText(), "Threaded")
+        self.assertTrue(panel.flush.isEnabled(), "a socket head: counterbored or not")
+        panel.item.setCurrentText("Countersunk screw")
+        settle()
+        self.assertEqual(panel.hole.currentText(), "Threaded")
+        self.assertEqual([panel.hole.itemText(n) for n in range(panel.hole.count())], ["Threaded", "Clearance", "No"])
+        self.assertFalse(panel.flush.isEnabled(), "a countersunk head is always flush")
         panel.item.setCurrentText("Dowel pin")
         settle()
         self.assertEqual(panel.hole.currentText(), "Yes")

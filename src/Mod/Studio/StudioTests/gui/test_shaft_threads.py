@@ -3,6 +3,9 @@
 inches: a round face picked offers Thread; its panel opens with the size from the face; OK keeps a cosmetic
 thread, drawn with FreeCAD's thread texture; Modeled cuts it; Cancel takes it away."""
 
+import os
+import shutil
+import tempfile
 import unittest
 import uuid
 
@@ -48,7 +51,8 @@ class ThreadTool(unittest.TestCase):
         if FreeCADGui.Control.activeDialog():
             FreeCADGui.Control.closeDialog()
             settle(200)
-        FreeCAD.closeDocument(self.doc.Name)
+        if self.doc.Name in FreeCAD.listDocuments():
+            FreeCAD.closeDocument(self.doc.Name)
         settle(50)
 
     def pick(self, face):
@@ -105,6 +109,23 @@ class ThreadTool(unittest.TestCase):
         self.assertIsNotNone(self.doc.getObject(thread.Name))
         self.assertAlmostEqual(thread.Shape.Volume, self.volume, places=6)
         self.assertIsNotNone(shaft_threads.overlay(thread), "no thread texture on the face")
+
+    def test_a_design_opened_again_shows_its_thread(self):
+        """Polish #37: the thread's texture was put back "when a file opens" by FreeCAD's finish-restore signal,
+        which Python's observers never get: a design opened again showed its threads plain."""
+        thread = self.thread_tool()
+        self.panel().accept()
+        settle(300)
+        name = thread.Name
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "thread.FCStd")
+        self.doc.saveAs(path)
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(100)
+        self.doc = FreeCAD.openDocument(path)
+        settle(500)
+        self.assertIsNotNone(shaft_threads.overlay(self.doc.getObject(name)), "its texture back on its face")
 
     def test_modeled_cuts_it(self):
         thread = self.thread_tool()

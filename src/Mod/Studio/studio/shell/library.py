@@ -30,7 +30,8 @@ STEP_NAME = "Library"
 OWN = "My Parts"
 # Make its hole: the first is the start, a cut (the user, 2026-12-05: "the default for dowel pins and screws should be
 # yes to cut")
-HOLES = {"Socket head screw": ["Threaded", "Clearance", "No"], "Dowel pin": ["Yes", "No"]}
+HOLES = {"Socket head screw": ["Threaded", "Clearance", "No"], "Countersunk screw": ["Threaded", "Clearance", "No"],
+         "Dowel pin": ["Yes", "No"]}
 
 _panel = None
 
@@ -226,6 +227,9 @@ class Panel:
                 made = assembly.insert(self.doc, service.own_parts()[size], link=False)
             else:
                 made = self._insert(item, size)
+            # inside the undo step: the parts' joints FreeCAD renames to follow the new holes are put back by its
+            # Ctrl+Z too (recomputed after it, they weren't: "Broken link" in red, the play test 2026-12-06)
+            self.doc.recompute()
         except ValueError as e:  # a refusal: it says why
             self.doc.abortTransaction()
             self.pick_again()
@@ -238,7 +242,6 @@ class Panel:
             self.said.setText(f"Couldn't insert the {item.lower()} {size}: {e}. Nothing was changed.")
             return []
         self.doc.commitTransaction()
-        self.doc.recompute()
         self.pick_again()
         self.said.setText(f"Inserted {len(made)}: {_in_short(made)}")
         return made

@@ -1,6 +1,7 @@
 # 0030 — Screws and pins make their own holes
 
-- **Status:** proposed (2026-12-03: PLAN 5.12; accepted once the user has tried it)
+- **Status:** accepted (screws with their holes tried by the user 2026-12-05 and -06, "amazing, love it");
+  countersunk added 2026-12-06
 - **Date:** 2026-12-03
 
 ## Context
@@ -23,7 +24,11 @@ counterbored or countersunk so the head is flush unless set otherwise, following
 
 ## Consequences
 
-- Only counterbores: the library's screws are socket head cap screws (no flat heads to countersink yet).
+- Countersunk (added 2026-12-06, polish #19, the user's ask): the Library's **Countersunk screw** (ISO 10642's 90°
+  head; ASME B18.3's 82° flat head for inch sizes; its length overall, as those standards give it) cuts a
+  **Countersink** in its hole, the head's own diameter and angle, so it is always flush; joined where it sits (a
+  countersunk bore's top isn't a building block mouth: the countersink's cone opens it). A socket head stays
+  counterbored or not.
 - The hole follows a resize made with `library.resize` (no panel for it yet: insert again at the new size).
 - Tests: 5 headless (threaded and flush, clearance, a pin's, following an M6 x 12 made M8 x 14, mistakes) and 1 in
   the app.

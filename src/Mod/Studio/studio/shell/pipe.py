@@ -323,7 +323,12 @@ class PipeView:
 
 
 class _Watch:
-    def slotFinishRestoreDocument(self, doc):
+    def slotCreatedDocument(self, doc):
+        from studio.shell import opened
+
+        opened.when_read(doc.Name, self.restored)  # made, or being opened: FreeCAD tells nothing once it's read
+
+    def restored(self, doc):
         for obj in doc.Objects:
             if isinstance(getattr(obj, "Proxy", None), pipe_service.PipeFeature):
                 if getattr(obj, "ViewObject", None) is not None and not isinstance(obj.ViewObject.Proxy, PipeView):

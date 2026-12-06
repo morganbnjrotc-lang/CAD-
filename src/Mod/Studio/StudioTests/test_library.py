@@ -68,6 +68,32 @@ class Parts(_Design, unittest.TestCase):
         self.assertLess((thread.origin - V(0, 0, 0)).Length, 1e-6, "where the thread starts, under the head")
         self.assertLess((thread.direction - UP).Length, 1e-6)
 
+    def test_a_countersunk_screw(self):
+        """The user, 2026-12-04 (#19): a screw should offer countersunk or not. A socket head doesn't sit in a
+        countersink: a countersunk (flat head) screw does, ISO 10642's, its head a 90° cone, its length overall as
+        the standard measures it."""
+        screw = library.make(self.doc, "Countersunk screw", "M6", length=16)
+        self.assertEqual(screw.Label, "Countersunk screw M6 x 16 mm")
+        box = screw.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, -3.72, places=4, msg="the head's cone under z = 0")
+        self.assertAlmostEqual(box.ZMax, 16 - 3.72, places=4, msg="16 mm overall")
+        self.assertAlmostEqual(box.XLength, 13.44, places=4, msg="the head 13.44 mm across")
+        (thread,) = [p for p in blocks.found(screw) if p.kind == "screw"]
+        self.assertAlmostEqual(thread.size, 6, places=6)
+        self.assertLess(thread.origin.Length, 1e-6, "where the thread starts, under the head")
+        self.assertAlmostEqual(thread.depth, 16 - 3.72, places=4)
+
+    def test_an_inch_countersunk_screw(self):
+        """ASME B18.3's flat head: an 82° head, 0.531 in across for 1/4."""
+        screw = library.make(self.doc, "Countersunk screw", "1/4", length=0.75 * library.IN)
+        self.assertEqual(screw.Label, "Countersunk screw 1/4 x 0.75 in")
+        k = (0.531 - 0.25) / 2 / math.tan(math.radians(41)) * library.IN
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMin, -k, places=4)
+        self.assertAlmostEqual(screw.Shape.BoundBox.XLength, 0.531 * library.IN, places=4)
+        self.assertIn("Countersunk screw", library.items())
+        self.assertEqual(library.items()["Countersunk screw"], library.items()["Socket head screw"],
+                         "the same sizes: a nut or washer fits either")
+
     def test_repeats_are_numbered(self):
         first = library.make(self.doc, "Dowel pin", "6 mm", length=20)
         second = library.make(self.doc, "Dowel pin", "6 mm", length=20)
@@ -219,6 +245,16 @@ class Holes(_Design, unittest.TestCase):
         self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 16, places=4, msg="the head on the face")
         self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Revolute"], "it turns in it")
 
+    def test_an_inch_screw_turns_in_its_clearance_hole(self):
+        """An inch clearance hole is 1/32 in bigger than its screw; the snap's fit (a tenth) never joined them, so the
+        user's 1/4 in screws in clearance holes were held by nothing (found 2026-12-06)."""
+        screw, hole = self.screw_on_top(how="clearance", size="1/4", length=0.5 * library.IN)
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Revolute"], "it turns in it")
+        big = library.make(self.doc, "Socket head screw", "M12", length=20)
+        hole = holes_for.make(self.plate, big, V(10, 20, 10), DOWN, how="clearance", flush=False)
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertEqual([j.JointType for j in self.joined(big, self.plate)], ["Revolute"], "M12's 13.5 mm too")
+
     def test_a_pin_cuts_its_hole_as_deep_as_it_is_long(self):
         pin = library.make(self.doc, "Dowel pin", "6 mm", length=8)
         hole = holes_for.make(self.plate, pin, V(15, 20, 10), DOWN)
@@ -234,6 +270,28 @@ class Holes(_Design, unittest.TestCase):
         self.assertAlmostEqual(hole.Diameter.Value, 6.35, places=6)
         self.assertAlmostEqual(hole.Depth.Value, 0.375 * 25.4, places=6)
         self.assertAlmostEqual(pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
+
+    def test_a_countersunk_screw_sits_flush_in_its_countersink(self):
+        screw = library.make(self.doc, "Countersunk screw", "M6", length=16)
+        hole = holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how="clearance")
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertEqual(hole.HoleCutType, "Countersink")
+        self.assertAlmostEqual(hole.HoleCutCountersinkAngle.Value, 90, places=6)
+        self.assertAlmostEqual(hole.HoleCutDiameter.Value, 13.44, places=6)
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="its head flush with the top")
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMin, -6, places=4, msg="16 mm overall, from the top")
+        self.assertLess(screw.Shape.common(self.plate.Shape).Volume, 1e-3, "its head fits its countersink")
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Revolute"], "it turns in it")
+
+    def test_a_countersunk_screw_in_a_threaded_hole(self):
+        screw = library.make(self.doc, "Countersunk screw", "1/4", length=0.5 * library.IN)
+        hole = holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how="threaded")
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        self.assertTrue(hole.Threaded)
+        self.assertEqual(hole.HoleCutType, "Countersink")
+        self.assertAlmostEqual(hole.HoleCutCountersinkAngle.Value, 82, places=6)
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="flush")
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Fixed"], "fastened")
 
     def test_the_hole_follows_the_screw(self):
         screw, hole = self.screw_on_top()
@@ -262,6 +320,51 @@ class Holes(_Design, unittest.TestCase):
             middle = screw.Shape.BoundBox.Center
             self.assertLess(math.hypot(middle.x - at.x, middle.y - at.y), 1e-3, f"{screw.Label} is at {middle}, not {at}")
 
+    def test_screws_saved_before_the_fix_stay_in_their_holes(self):
+        """Polish #29: joints saved before 2026-12-05 (ADR 0033) name the plate's edges through its features
+        ("Hole001.Edge12"), and went on jumping to other holes as the plate got new ones. Opened, the design's joints
+        are put as FreeCAD's own have them, then they follow the plate. A screw saved where it should be (its joint
+        through the plate's last feature then), then three more holes: it went to another one."""
+        plate = self.inch_plate()
+        corners = [V(12.7, 12.7, 12.7), V(88.9, 12.7, 12.7), V(88.9, 50.8, 12.7), V(12.7, 50.8, 12.7)]
+        original = joints._by_part
+        joints._by_part = lambda part, element: element  # the joints as Studio made them before
+        try:
+            screws = [self.corner_screw(plate, at) for at in corners[:1]]
+        finally:
+            joints._by_part = original
+        self.assertTrue(any("." in sub for j in self.joints() for sub in j.Reference2[1] + j.Reference1[1]),
+                        "made the old way, through the plate's features")
+        self.assertLess(math.hypot(screws[0].Shape.BoundBox.Center.x - corners[0].x,
+                                   screws[0].Shape.BoundBox.Center.y - corners[0].y), 1e-3, "where it should be, saved")
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "old screws.FCStd")
+        self.doc.saveAs(path)
+        names, plate_name = [s.Name for s in screws], plate.Name
+        FreeCAD.closeDocument(self.doc.Name)
+        self.doc = FreeCAD.openDocument(path)
+        plate = self.doc.getObject(plate_name)
+        changed = joints.migrate(self.doc)
+        self.assertEqual(len(changed), 1, "the screw's joint")
+        self.assertFalse(any("." in sub for j in self.joints() for sub in j.Reference2[1] + j.Reference1[1]))
+        screws = [self.doc.getObject(n) for n in names] + [self.corner_screw(plate, at) for at in corners[1:]]
+        self.doc.recompute()
+        assembly.assembly_of(self.doc).solve()
+        for at, screw in zip(corners, screws):
+            middle = screw.Shape.BoundBox.Center
+            self.assertLess(math.hypot(middle.x - at.x, middle.y - at.y), 1e-3, f"{screw.Label} is at {middle}, not {at}")
+        self.assertEqual(joints.migrate(self.doc), [], "once is enough")
+
+    def corner_screw(self, plate, at):
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=0.75 * library.IN)
+        holes_for.make(plate, screw, at, DOWN, how="clearance")
+        return screw
+
+    def joints(self):
+        made = assembly.assembly_of(self.doc)
+        return [j for j in assembly.joint_group(made).Group if hasattr(j, "JointType") and hasattr(j, "Reference1")]
+
     def test_a_hole_made_for_a_part_warns_of_nothing(self):
         """Its record of what it was made for (a part outside the plate) made FreeCAD warn "Hole links are out of
         scope" at every recompute: the user saw it pop up inserting dowel pins (2026-12-05)."""
@@ -280,6 +383,125 @@ class Holes(_Design, unittest.TestCase):
         screw = library.make(self.doc, "Socket head screw", "M6", length=10)
         with self.assertRaisesRegex(ValueError, "not a pin"):
             holes_for.make(self.plate, screw, V(30, 20, 10), DOWN, how="pin")
+
+
+class Through(_Design, unittest.TestCase):
+    """A screw or pin through several parts cuts its hole in each (polish #20, the user's play test: "pins and screws
+    going through several solids: two plates held together with screws, a cam between them turning on a pin that
+    goes through both plates"). The user's 1/4 in sizes: a 1/2 in top plate on a 1/4 in base."""
+
+    IN = library.IN
+
+    def setUp(self):
+        super().setUp()
+        box = next(f for f in self.plate.Group if f.TypeId == "PartDesign::AdditiveBox")  # the base, grounded
+        box.Length, box.Width, box.Height = 4 * self.IN, 2.5 * self.IN, 0.25 * self.IN
+        self.top = assembly.new_part(self.doc)
+        box = self.top.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 4 * self.IN, 2.5 * self.IN, 0.5 * self.IN
+        self.doc.recompute()
+        self.top.Placement.Base = V(0, 0, 0.25 * self.IN)
+        self.doc.recompute()
+        self.at = V(self.IN, self.IN, 0.75 * self.IN)  # on the top plate's top face
+
+    def types(self, a, b):
+        return sorted(j.JointType for j in self.joined(a, b))
+
+    def hole_in(self, part, screw):
+        return [h for h in holes_for.holes_for(screw) if h.getParentGeoFeatureGroup() == part]
+
+    def test_a_clearance_screw_goes_through_both_plates(self):
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=0.75 * self.IN)
+        holes_for.make(self.top, screw, self.at, DOWN, how="clearance")
+        self.doc.recompute()
+        (top,), (base,) = self.hole_in(self.top, screw), self.hole_in(self.plate, screw)
+        self.assertTrue(top.isValid() and base.isValid(), (top.getStatusString(), base.getStatusString()))
+        self.assertEqual((top.HoleCutType, base.HoleCutType), ("Counterbore", "None"), "the head's in the top one")
+        self.assertFalse(base.Threaded)
+        for plate in (self.top, self.plate):
+            self.assertLess(screw.Shape.common(plate.Shape).Volume, 1e-3, f"nothing of it in {plate.Label}")
+        self.assertEqual(self.types(screw, self.top), ["Revolute"])
+        self.assertEqual(self.types(screw, self.plate), ["Revolute"], "it turns in both")
+        fasten.onto(screw, "Hex nut")  # 1/4 in out of the base: a nut clamps both plates
+        self.assertEqual(self.types(screw, self.top), ["Fixed"])
+        self.assertEqual(self.types(screw, self.plate), ["Fixed"])
+
+    def test_a_threaded_screw_fastens_into_the_last_and_clamps_the_rest(self):
+        """Threaded: it threads into the last part it reaches, through a clearance hole in the others, which its head
+        then clamps (as a screw holding a plate down)."""
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=0.5 * self.IN)
+        holes_for.make(self.top, screw, self.at, DOWN, how="threaded")
+        self.doc.recompute()
+        (top,), (base,) = self.hole_in(self.top, screw), self.hole_in(self.plate, screw)
+        self.assertTrue(top.isValid() and base.isValid(), (top.getStatusString(), base.getStatusString()))
+        self.assertFalse(top.Threaded, "a clearance hole where it passes")
+        self.assertTrue(base.Threaded, "threaded where it fastens")
+        self.assertEqual(self.types(screw, self.plate), ["Fixed"], "fastened in the base")
+        self.assertEqual(self.types(screw, self.top), ["Fixed"], "the top plate clamped under its head")
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 0.75 * self.IN, places=4, msg="its head flush")
+
+    def test_a_pin_through_two_plates_and_a_cam_between(self):
+        """A dowel pin is pressed into the parts it goes through at its ends and what is between turns on it: a cam
+        between two plates (the user's play test). Turning in every one, the cam had two turning joints on its way to
+        the ground and said "Drag to move"."""
+        from studio.services import motion
+
+        self.top.Placement.Base = V(0, 0, 0.75 * self.IN)  # 1/2 in above the base: room for the cam
+        cam = assembly.new_part(self.doc)
+        disc = cam.newObject("PartDesign::AdditiveCylinder", "Disc")
+        disc.Radius, disc.Height = 0.6 * self.IN, 0.25 * self.IN
+        self.doc.recompute()
+        cam.Placement.Base = V(self.IN + 0.25 * self.IN, self.IN, 0.25 * self.IN)  # its pivot 1/4 in off its middle
+        self.doc.recompute()
+        pin = library.make(self.doc, "Dowel pin", "1/4 in", length=1.25 * self.IN)
+        holes_for.make(self.top, pin, V(self.IN, self.IN, 1.25 * self.IN), DOWN, how="pin")
+        self.doc.recompute()
+        holes = holes_for.holes_for(pin)
+        self.assertEqual(sorted(h.getParentGeoFeatureGroup().Name for h in holes),
+                         sorted((self.top.Name, cam.Name, self.plate.Name)))
+        self.assertTrue(all(h.isValid() for h in holes))
+        for part in (self.top, cam, self.plate):
+            self.assertLess(pin.Shape.common(part.Shape).Volume, 1e-3, f"nothing of it in {part.Label}")
+        self.assertEqual(self.types(pin, self.plate), ["Fixed"], "pressed into the base")
+        self.assertEqual(self.types(pin, self.top), ["Fixed"], "and the top plate")
+        self.assertEqual(self.types(pin, cam), ["Revolute"], "the cam turns on it")
+        self.assertEqual(motion.how(cam), "turn")
+
+    def test_ctrl_z_of_another_hole_leaves_the_joints_whole(self):
+        """The play test (2026-12-06): screws through the top plate into the base, a pin through both, then Ctrl+Z:
+        "Broken link" for a screw's joints. A later hole renews an element's inner (mapped) name in the joints naming
+        it; when it reads the same ("Edge10") Ctrl+Z doesn't put that back, and the plate as it was can't find it.
+        After Ctrl+Z the joints are named again from their elements (`joints.relink`, run by the app)."""
+        self.doc.UndoMode = 1
+        self.doc.openTransaction("Screws")
+        for x in (0.5, 3.5):
+            screw = library.make(self.doc, "Socket head screw", "1/4", length=0.5 * self.IN)
+            holes_for.make(self.top, screw, V(x * self.IN, self.IN, 0.75 * self.IN), DOWN, how="threaded")
+        self.doc.recompute()
+        self.doc.commitTransaction()
+        self.doc.openTransaction("Pin")
+        pin = library.make(self.doc, "Dowel pin", "1/4 in", length=0.75 * self.IN)
+        holes_for.make(self.top, pin, V(2 * self.IN, self.IN, 0.75 * self.IN), DOWN, how="pin")
+        self.doc.recompute()
+        self.doc.commitTransaction()
+        self.doc.undo()
+        joints.relink(self.doc)
+
+        def recompute():
+            self.doc.recompute()
+            assembly.assembly_of(self.doc).solve()
+
+        said = console.said_during(recompute)
+        self.assertNotIn("Broken link", said, said[-400:])
+        made = assembly.assembly_of(self.doc)
+        broken = [j.Name for j in assembly.joint_group(made).Group if hasattr(j, "Reference1") and not j.isValid()]
+        self.assertEqual(broken, [])
+
+    def test_one_part_as_before(self):
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=0.25 * self.IN)  # stays in the top plate
+        holes_for.make(self.top, screw, self.at, DOWN, how="threaded")
+        self.assertEqual(len(holes_for.holes_for(screw)), 1)
+        self.assertEqual(self.types(screw, self.top), ["Fixed"])
 
 
 class Fastening(_Design, unittest.TestCase):
@@ -356,6 +578,23 @@ class Fastening(_Design, unittest.TestCase):
         self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, -0.25 * self.IN, places=4, msg="under the second plate")
         self.assertEqual(self.types(under, screw), ["Fixed"], "the second plate held fast on the screw")
         self.assertTrue(under.Placement.isSame(where, 1e-6), "where it was")
+
+    def test_a_screw_made_again_keeps_its_joints(self):
+        """Polish #33: a part made again at another size or length (library.resize) is built anew, so its joints
+        named elements of features that were gone: FreeCAD said "Broken link in: Reference2", and a nut on the screw
+        lost its hold. Its joints are made again on the new part, where they were."""
+        screw = self.screw_through(length=1.0 * self.IN)
+        nut = fasten.onto(screw, "Hex nut")
+        where = FreeCAD.Placement(nut.Placement)
+        said = console.said_during(lambda: library.resize(screw, length=1.25 * self.IN))
+        self.doc.recompute()
+        self.assertNotIn("Broken link", said, said[-500:])
+        self.assertEqual(screw.Label, "Socket head screw 1/4 x 1.25 in")
+        self.assertEqual(self.types(screw, self.plate), ["Fixed"], "still fastened in its hole")
+        self.assertEqual(self.types(nut, screw), ["Fixed"], "the nut still on it")
+        assembly.assembly_of(self.doc).solve()
+        self.assertTrue(nut.Placement.isSame(where, 1e-6), f"the nut where it was: {nut.Placement}")
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 12.7, places=4, msg="its head still flush")
 
     def test_a_screw_too_short_for_a_nut_says_so(self):
         screw = self.screw_through(length=0.375 * self.IN)  # 1/8 in out of the plate; the nut is 0.219 in thick

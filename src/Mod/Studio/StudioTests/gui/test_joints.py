@@ -325,6 +325,25 @@ class JointViews(unittest.TestCase):
         said = console.said_during(remove_then_undo)
         self.assertNotIn("redrawJointPlacements", said, said[-600:])
 
+    def test_joints_saved_the_old_way_are_put_right_when_opened(self):
+        """Polish #29: joints Studio saved before 2026-12-05 name a part's faces through its features ("Shape.Face6"),
+        and jumped as the part got new features; opened, they are named as FreeCAD's own (docs/adr/0033)."""
+        original = joints._by_part
+        joints._by_part = lambda part, element: element  # the joints as Studio made them before
+        try:
+            joint = joints.make(self.doc, "Revolute", (self.base, ["Shape.Face6"]), (self.top, ["Shape.Face5"]))
+        finally:
+            joints._by_part = original
+        self.assertEqual(joint.Reference1[1][0], "Shape.Face6", "made the old way")
+        name = joint.Name
+        self.doc.saveAs(self.path)
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(100)
+        self.reopen_and_solve(name)
+        joint = self.reopened.getObject(name)
+        self.assertEqual([joint.Reference1[1][0], joint.Reference2[1][0]], ["Face6", "Face5"])
+        self.assertFalse(self.opened_changed, "only opened, it isn't marked changed")
+
     def reopen_and_solve(self, name):
         doc = FreeCAD.openDocument(self.path)
         self.names.append(doc.Name)

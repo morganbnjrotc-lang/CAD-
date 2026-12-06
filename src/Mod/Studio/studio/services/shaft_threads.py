@@ -196,7 +196,14 @@ class ThreadFeature:
             obj.setEditorMode(name, 1)  # read-only: they follow the size
 
     def execute(self, obj):
+        # Part Design keeps a part's features in its first feature's frame (its Placement, a placed solid's): the
+        # shape made here is in that frame, given that Placement (dropped, a countersunk screw's head, a cone placed
+        # under the origin, moved the whole screw up)
+        place = FreeCAD.Placement(obj.BaseFeature.Placement) if obj.BaseFeature is not None else FreeCAD.Placement()
         base = obj.BaseFeature.Shape.copy() if obj.BaseFeature is not None else Part.Shape()
+        if not base.isNull():
+            base.Placement = FreeCAD.Placement()
+        obj.Placement = place
         if not obj.Modeled:
             obj.AddSubShape = Part.Shape()
             obj.Shape = base
@@ -205,11 +212,13 @@ class ThreadFeature:
         face = round_face(link, names[0])
         surface = face.Surface
         start, end = span(obj, face)
+        to_frame = place.inverse()
         try:
             tool = groove(surface.Radius, obj.ThreadDiameter.Value, obj.ThreadPitch.Value, start, end,
                           obj.LeftHanded, obj.Fit.Value)
-            tool.Placement = FreeCAD.Placement(surface.Center,
-                                               FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), surface.Axis))
+            tool.Placement = FreeCAD.Placement(
+                to_frame.multVec(surface.Center),
+                FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), to_frame.Rotation.multVec(surface.Axis)))
             cut = base.cut(tool)
         except Part.OCCError as e:
             raise RuntimeError(f"The thread couldn't be cut ({e})") from e

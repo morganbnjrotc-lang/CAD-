@@ -224,6 +224,41 @@ class OnAShaft(unittest.TestCase):
             self.assertEqual(set(threads.not_modeled(made)), {thread, waits})
 
 
+class OnAPlacedShaft(unittest.TestCase):
+    """A shaft whose part starts with a placed solid (a cylinder 5 mm below the part's origin, as a countersunk screw's
+    head): Part Design keeps every feature's shape in that first feature's frame. The Thread dropped it and moved the
+    whole part 5 mm up (a countersunk screw stood out of its countersink, 2026-12-06)."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("PlacedShaft" + uuid.uuid4().hex[:8])
+        self.addCleanup(lambda: FreeCAD.closeDocument(self.doc.Name)
+                        if self.doc.Name in FreeCAD.listDocuments() else None)
+        self.body = self.doc.addObject("PartDesign::Body", "Body")
+        self.shaft = self.body.newObject("PartDesign::AdditiveCylinder", "Shaft")
+        self.shaft.Radius, self.shaft.Height = QUARTER / 2, LENGTH
+        self.shaft.AttachmentSupport = [(self.body.Origin.OriginFeatures[3], "")]
+        self.shaft.MapMode = "FlatFace"
+        self.shaft.AttachmentOffset = FreeCAD.Placement(V(0, 0, -5), FreeCAD.Rotation())
+        self.doc.recompute()
+        self.face = next(f"Face{n}" for n, f in enumerate(self.shaft.Shape.Faces, 1)
+                         if f.Surface.__class__.__name__ == "Cylinder")
+
+    def test_cosmetic_or_modeled_the_part_stays_where_it_is(self):
+        thread = shaft_threads.make(self.body, self.shaft, self.face, "inches")
+        self.doc.recompute()
+        self.assertTrue(thread.isValid(), thread.getStatusString())
+        box = self.body.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, -5, places=6, msg="cosmetic")
+        self.assertAlmostEqual(box.ZMax, LENGTH - 5, places=6)
+        thread.Modeled = True
+        self.doc.recompute()
+        self.assertTrue(thread.isValid(), thread.getStatusString())
+        box = self.body.Shape.optimalBoundingBox()  # a swept groove's plain box is loose by a millimeter or two
+        self.assertAlmostEqual(box.ZMin, -5, places=3, msg="modeled")
+        self.assertAlmostEqual(box.ZMax, LENGTH - 5, places=3)
+        self.assertLess(self.body.Shape.Volume, self.shaft.Shape.Volume, "its groove cut")
+
+
 class _BreaksWhenModeled:
     def __init__(self, obj, smooth_volume):
         obj.Proxy = self

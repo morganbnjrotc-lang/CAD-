@@ -2,9 +2,10 @@
 """The library (PLAN 5.11, docs/adr/0029): off-the-shelf parts made by Studio from the standards' tables (nothing
 downloaded), and the user's own parts.
 
-Studio's own: socket head cap screws (ISO 4762, ASME B18.3), hex nuts (ISO 4032, ASME B18.2.2), flat washers
-(ISO 7089, SAE), dowel pins (ISO 2338), ball bearings (the 600, 6000 and 6200 series) and spur gears (module and
-teeth, FreeCAD's involute gear). Each is made as a part of the design (a Part Design body) whose shape carries its
+Studio's own: socket head cap screws (ISO 4762, ASME B18.3), countersunk (flat head) socket screws (ISO 10642, ASME
+B18.3: a 90° or 82° head, their length overall), hex nuts (ISO 4032, ASME B18.2.2), flat washers (ISO 7089, SAE),
+dowel pins (ISO 2338), ball bearings (the 600, 6000 and 6200 series) and spur gears (module and teeth, FreeCAD's
+involute gear). Each is made as a part of the design (a Part Design body) whose shape carries its
 building block points (studio.services.blocks): a screw's thread, a nut's threaded hole, a washer's hole, a pin, a
 bearing's bore and outside, a gear's bore. A part made from the library keeps what it is (its item, size and
 length), so it can be made again at another size (`resize`), and its holes follow (studio.services.holes_for).
@@ -40,6 +41,22 @@ class Screw:  # socket head cap screw
 
 
 @dataclass(frozen=True)
+class FlatScrew:  # countersunk (flat head) socket screw
+    name: str
+    d: float  # mm
+    head: float  # head diameter (theoretical sharp)
+    key: float  # hex socket across flats
+    angle: float  # the head's cone, degrees
+
+    @property
+    def height(self):
+        """The head's height: its cone from its diameter down to the screw's."""
+        import math
+
+        return (self.head - self.d) / 2 / math.tan(math.radians(self.angle / 2))
+
+
+@dataclass(frozen=True)
 class Nut:
     name: str
     d: float
@@ -70,6 +87,13 @@ SCREWS = [Screw(*row) for row in (
     ("#10", 0.190 * IN, 0.312 * IN, 0.190 * IN, 5 / 32 * IN), ("1/4", 0.25 * IN, 0.375 * IN, 0.25 * IN, 3 / 16 * IN),
     ("5/16", 0.3125 * IN, 0.469 * IN, 0.3125 * IN, 1 / 4 * IN), ("3/8", 0.375 * IN, 0.562 * IN, 0.375 * IN, 5 / 16 * IN),
     ("1/2", 0.5 * IN, 0.75 * IN, 0.5 * IN, 3 / 8 * IN))]
+FLAT_SCREWS = [FlatScrew(*row) for row in (
+    ("M3", 3, 6.72, 2, 90), ("M4", 4, 8.96, 2.5, 90), ("M5", 5, 11.2, 3, 90), ("M6", 6, 13.44, 4, 90),
+    ("M8", 8, 17.92, 5, 90), ("M10", 10, 22.4, 6, 90), ("M12", 12, 26.88, 8, 90),
+    ("#6", 0.138 * IN, 0.307 * IN, 5 / 64 * IN, 82), ("#8", 0.164 * IN, 0.359 * IN, 3 / 32 * IN, 82),
+    ("#10", 0.190 * IN, 0.411 * IN, 1 / 8 * IN, 82), ("1/4", 0.25 * IN, 0.531 * IN, 5 / 32 * IN, 82),
+    ("5/16", 0.3125 * IN, 0.656 * IN, 3 / 16 * IN, 82), ("3/8", 0.375 * IN, 0.781 * IN, 7 / 32 * IN, 82),
+    ("1/2", 0.5 * IN, 0.937 * IN, 5 / 16 * IN, 82))]
 NUTS = [Nut(*row) for row in (
     ("M3", 3, 5.5, 2.4), ("M4", 4, 7, 3.2), ("M5", 5, 8, 4.7), ("M6", 6, 10, 5.2), ("M8", 8, 13, 6.8),
     ("M10", 10, 16, 8.4), ("M12", 12, 18, 10.8),
@@ -93,13 +117,14 @@ BEARINGS = [Bearing(*row) for row in (
 
 ITEMS = {
     "Socket head screw": [s.name for s in SCREWS],
+    "Countersunk screw": [s.name for s in FLAT_SCREWS],
     "Hex nut": [n.name for n in NUTS],
     "Washer": [w.name for w in WASHERS],
     "Dowel pin": [f"{p} mm" for p in PINS] + [f"{p} in" for p in PINS_INCH],
     "Ball bearing": [b.name for b in BEARINGS],
     "Spur gear": ["module 1", "module 1.5", "module 2", "module 0.5"],
 }
-HAS_LENGTH = {"Socket head screw": 20.0, "Dowel pin": 20.0}  # their length to start with, mm
+HAS_LENGTH = {"Socket head screw": 20.0, "Countersunk screw": 20.0, "Dowel pin": 20.0}  # to start with, mm
 LENGTH_INCH = 0.75 * IN  # an inch size's length to start with
 GEAR = {"teeth": 20, "width": 8.0, "bore": 5.0}
 
@@ -178,20 +203,23 @@ def is_library_part(part):
 
 
 def resize(part, size=None, length=None, teeth=None):
-    """`part` (made from the library) made again at another size or length; the holes made for it follow."""
+    """`part` (made from the library) made again at another size or length; the holes made for it follow, and its
+    snapped joints are made again where they were."""
     item = getattr(part, ITEM)
     size = getattr(part, SIZE) if size is None else size
     if size not in ITEMS[item]:
         raise ValueError(f"A {item.lower()} comes in {', '.join(ITEMS[item])}, not {size}")
     length = getattr(part, LENGTH).Value if length is None else length
+    from studio.services import holes_for, snap
+
+    held = snap.take_off(part)  # its joints name faces about to go: taken off, made again after (polish #33)
     _remember(part, item, size, length, teeth)
     for feature in reversed(list(part.Group)):  # made again from scratch (its origin stays)
         part.Document.removeObject(feature.Name)
     _build(part)
     _name(part)
-    from studio.services import holes_for
-
     holes_for.follow(part)
+    snap.put_back(part.Document, held)
 
 
 def _remember(body, item, size, length, teeth):
@@ -212,7 +240,13 @@ def _remember(body, item, size, length, teeth):
 
 
 def screw_of(part):
-    return _row(SCREWS, getattr(part, SIZE))
+    """A screw's row of its table (`d`, `head`, `height` of its head, `key`): a socket head's or a countersunk one's."""
+    table = FLAT_SCREWS if getattr(part, ITEM) == "Countersunk screw" else SCREWS
+    return _row(table, getattr(part, SIZE))
+
+
+def is_countersunk(part):
+    return getattr(part, ITEM, "") == "Countersunk screw"
 
 
 def units_of(size):
@@ -235,6 +269,25 @@ def _build(body):
             pocket.Reversed = False
             doc.recompute()
         shank = _pad(body, "Shank", _sketch(body, 0, _circle(row.d / 2)), length)  # the thread from z = 0 up
+        doc.recompute()
+        _thread(body, shank, row.d / 2, units_of(size))
+    elif item == "Countersunk screw":
+        row = _row(FLAT_SCREWS, size)
+        head = body.newObject("PartDesign::AdditiveCone", "Head")  # its flat face at the bottom, z = -height
+        head.Radius1, head.Radius2, head.Height = row.head / 2, row.d / 2, row.height
+        head.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]  # a primitive goes where it is attached
+        head.MapMode = "FlatFace"
+        head.AttachmentOffset = FreeCAD.Placement(V(0, 0, -row.height), FreeCAD.Rotation())
+        doc.recompute()
+        socket = _sketch(body, -row.height, _hexagon(row.key))
+        pocket = body.newObject("PartDesign::Pocket", "Socket")
+        pocket.Profile, pocket.Length, pocket.Reversed = socket, row.height * 0.6, True
+        doc.recompute()
+        if not pocket.isValid():  # the other way into the head
+            pocket.Reversed = False
+            doc.recompute()
+        # its length overall, as the standard measures it: the thread is what is left under the head
+        shank = _pad(body, "Shank", _sketch(body, 0, _circle(row.d / 2)), length - row.height)
         doc.recompute()
         _thread(body, shank, row.d / 2, units_of(size))
     elif item == "Hex nut":

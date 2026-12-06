@@ -33,8 +33,8 @@ keep working with whatever names they have.
 ## Consequences
 
 - No FreeCAD file changed.
-- Joints saved before this keep the old names (polish #29): a fix-up when a design is opened, as FreeCAD's own
-  migration of joints, would cure them; open.
+- Joints saved before this keep the old names (polish #29): since 2026-12-06 they are named again as a design is
+  opened (`joints.migrate`, run by studio.shell.joints once FreeCAD has read it), what they point at kept.
 - Tests: `test_library.py` (the user's four screws at a 4 × 2.5 × 1/2 in plate's corners, each in its own hole;
   red before: the third screw in the fourth hole). All of `TestStudioApp` (snap, joints, interactions, motion,
   explode) passes with the new names.
