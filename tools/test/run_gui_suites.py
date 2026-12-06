@@ -49,6 +49,8 @@ def main() -> int:
     parser.add_argument("suites", nargs="*", default=["TestStudioGui"], help="GUI test module names")
     parser.add_argument("--build-dir", type=Path, default=REPO / "build/relWithDebInfo")
     parser.add_argument("--timeout", type=int, default=600, help="seconds allowed for the whole run")
+    parser.add_argument("--scale", type=float, default=None,
+                        help="run as on a screen scaled this much (Windows' display scale: 1.25 for 125 %%)")
     args = parser.parse_args()
     sys.stdout.reconfigure(errors="backslashreplace")
 
@@ -61,6 +63,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="studio-gui-test-") as tmp:
         env = dict(os.environ)
         env.update(make_profile(Path(tmp), SETTINGS))
+        if args.scale:
+            env["QT_SCALE_FACTOR"] = str(args.scale)
         try:
             proc = subprocess.run(
                 [str(exe), "-t", suites],

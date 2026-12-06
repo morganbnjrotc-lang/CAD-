@@ -21,6 +21,7 @@ if(BUILD_GUI)
         InitGui.py
         TestStudioGui.py
         TestStudioModelingGui.py
+        TestStudioScaledGui.py
     )
 endif(BUILD_GUI)
 

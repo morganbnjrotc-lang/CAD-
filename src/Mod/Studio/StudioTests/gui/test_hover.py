@@ -106,6 +106,23 @@ class HoverCue(_Design, unittest.TestCase):
         settle()
         self.assertEqual(StudioGui.hover_cue(), ("", False, -1))
 
+    def mouse(self, x, y):
+        StudioGui.view_mouse("move", x, y)
+        settle(200)
+        return StudioGui.hover_cue()
+
+    def test_just_beside_a_part_that_moves(self):
+        """The user, 2026-12-05: "the selectable area to actuate the move needs to increase". A few pixels past a
+        part that moves, the cue is that part's, even over the grounded base (a press there takes it: test_drag)."""
+        x, y = StudioGui.view_point(70, 25, 10)  # the loose box's right side, on its top
+        self.mouse(x - 4, y)
+        self.assertEqual(self.mouse(x + 6, y), ("Drag to move", True, OPEN_HAND))
+
+    def test_farther_off_it_the_base(self):
+        x, y = StudioGui.view_point(70, 25, 10)
+        self.mouse(x - 4, y)
+        self.assertEqual(self.mouse(x + 40, y), ("Fixed in place", False, ARROW))
+
     def test_with_the_mouse(self):
         x, y = StudioGui.view_point(0, 6, 5)  # over the wheel, beside its bore
         StudioGui.view_mouse("move", x - 3, y)

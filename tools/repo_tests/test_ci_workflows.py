@@ -100,6 +100,9 @@ class StudioCITest(unittest.TestCase):
         # that workbenches load without switching, which needs them not loaded yet (PLAN 3.5).
         self.assertRegex(commands, r"run_gui_suites\.py TestStudioModelingGui .*--build-dir build/slim-release")
         self.assertNotRegex(commands, r"run_gui_suites\.py[^\n]*TestStudioGui[^\n]*TestStudioModelingGui")
+        # The drag and hover tests again on a 125 % screen, as the user's: above 100 % the widgets' pixels and the 3D
+        # view's differ, and a slow drag became FreeCAD's box selection only there (2026-12-05).
+        self.assertRegex(commands, r"run_gui_suites\.py TestStudioScaledGui --scale 1\.25 .*--build-dir build/slim-release")
         self.assertNotRegex(commands, r"FreeCAD\.exe.* -t ")
         self.assertIn("startup_smoke.py", commands)
         # The runner has no graphics card, only Windows' OpenGL 1.1, with which FreeCAD's 3D view

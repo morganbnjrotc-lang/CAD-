@@ -99,9 +99,18 @@ class PartDrag(unittest.TestCase):
         return px, py
 
     def drag(self, start, end, steps=8):
-        (x0, y0), (x1, y1) = self.at(start), self.at(end)
+        self.drag_pixels(self.at(start), self.at(end), steps)
+
+    def drag_pixels(self, start, end, steps=8, slow=0):
+        """Pressed at pixel `start`, moved to `end` in `steps`, let go there; the first `slow` pixels one at a time
+        (a slow hand)."""
+        (x0, y0), (x1, y1) = start, end
         StudioGui.view_mouse("press", x0, y0)  # the pointer comes over the part first, as a real one does
         settle()
+        length = math.hypot(x1 - x0, y1 - y0)
+        for n in range(1, slow + 1):
+            StudioGui.view_mouse("move", x0 + (x1 - x0) * n / length, y0 + (y1 - y0) * n / length)
+            settle(5)
         for n in range(1, steps + 1):
             StudioGui.view_mouse("move", x0 + (x1 - x0) * n / steps, y0 + (y1 - y0) * n / steps)
             settle(30)
@@ -150,6 +159,30 @@ class PartDrag(unittest.TestCase):
         moved = self.free.Placement.Base - start
         self.assertLess((moved - V(0, 40, 0)).Length, NEAR, f"the free part moved {moved}")
         self.assertStill(self.base, self.arm, self.block)
+
+    def test_a_slow_drag_moves_the_part_not_a_box(self):
+        """The user's drags on their 125 % screen (2026-12-05): "instead of moving the object it goes into box select
+        mode if I don't click, hold and move just right". Moved slowly, FreeCAD's box selection started first: it
+        starts once the pointer has gone the drag distance in the screen's own pixels, and Studio waited for that
+        distance in scaled ones, farther on any screen above 100 % (run at 125 %: TestStudioScaledGui)."""
+        start = self.free.Placement.Base
+        self.drag_pixels(self.at(V(-45, 0, 10)), self.at(V(-45, 40, 10)), slow=30)
+        moved = self.free.Placement.Base - start
+        self.assertLess((moved - V(0, 40, 0)).Length, NEAR, f"the free part moved {moved}")
+
+    def test_a_press_just_beside_a_part_that_moves_takes_it(self):
+        """The user, 2026-12-05: "the selectable area to actuate the move needs to increase". A press a few pixels
+        off a part that moves takes it, as one on it (its cue shows there too: test_hover)."""
+        start = self.free.Placement.Base
+        x, y = self.at(V(-45, 0, 10))
+        edge, _ = self.at(V(-50, 0, 10))  # the free part's left side; nothing beyond it
+        StudioGui.view_mouse("move", x, y)  # the pointer over the part, then just off it
+        settle()
+        StudioGui.view_mouse("move", edge - 6, y)
+        settle(100)
+        self.drag_pixels((edge - 6, y), (edge - 6, self.at(V(-45, 40, 10))[1]))
+        moved = self.free.Placement.Base - start
+        self.assertLess((moved - V(0, 40, 0)).Length, NEAR, f"the free part moved {moved}")
 
     def test_the_grounded_part_stays_and_nothing_else_moves(self):
         steps = self.doc.UndoCount

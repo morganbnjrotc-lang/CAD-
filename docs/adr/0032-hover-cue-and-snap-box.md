@@ -1,6 +1,7 @@
 # 0032 — Over a part the view says how it moves; a box after each snap
 
-- **Status:** proposed (2026-12-05: Phase 5R from the user's try of Phase 5; accepted once the user has tried it)
+- **Status:** the snap box accepted (the user's try, 2026-12-05: "I liked it, good job"); the hover cue proposed,
+  changed after the same try (5 below), accepted once the user has tried it again
 - **Date:** 2026-12-05
 
 ## Context
@@ -39,6 +40,17 @@ appear for the other two as well" (the screw, the tongue), and it "should pop up
    undoes it). Snap Together snaps after its command returns: FreeCAD closes a command's undo step as it returns.
    The joint remembers what it was snapped from (hidden properties), so Offset moves the frame on the part snapped
    to along the hole (out of a slot for a tongue), and Flip makes the joint again at the hole's other mouth.
+5. **A drag starts where the user means it to** (after their try, 2026-12-05: "I love the highlighting but it's still
+   hard to drag or rotate… instead of moving the object it goes into box select mode if I don't click, hold and move
+   just right. The selectable area to actuate the move needs to increase"):
+   - The drag starts once the pointer has gone Qt's drag distance in the view's own pixels, the same measure
+     FreeCAD's box selection uses, which hears of each move after Studio: the drag always starts first. Studio had
+     scaled the distance to the screen, so on the user's 125 % screen a slow drag, and most turns and slides, crossed
+     FreeCAD's mark first and became a box.
+   - A part that moves reaches 12 pixels past its edge: with nothing that moves under the pointer, rays at 6 and 12
+     pixels around it look for one (FreeCAD's own pick reaches past lines and points, not faces); its cue shows (lit,
+     open hand, its words), even over a part fixed in place, and a press there takes it. A fixed part's own cue
+     still needs the pointer on it.
 
 ## Consequences
 
@@ -49,5 +61,11 @@ appear for the other two as well" (the screw, the tongue), and it "should pop up
 - Still open (polish log): a part that can't be dragged right now (a tool open) says nothing; dragging a cam still
   lags the pointer (#14).
 - Tests: `test_motion.py` (9), `test_snap.py` (the side rule; offset, flip, a blind hole's one way in, a screw, a
-  tongue), `gui/test_hover.py` (7, the real mouse among them), `gui/test_snap.py` (the box after a drag and after
-  Snap Together; Offset, Flip, Keep, Undo, Enter and Esc, Ctrl+Z and another tool meanwhile).
+  tongue), `gui/test_hover.py` (the real mouse among them; beside a part that moves, over the fixed base),
+  `gui/test_snap.py` (the box after a drag and after Snap Together; Offset, Flip, Keep, Undo, Enter and Esc, Ctrl+Z
+  and another tool meanwhile), `gui/test_drag.py` (a slow drag; a press beside a part).
+- The drag and hover tests run a second time as on a 125 % screen (`TestStudioScaledGui`, `run_gui_suites.py
+  --scale 1.25`, in CI): at 125 % the old start failed the slow drag and also the turn, slide and undo tests, which
+  pass at 100 %.
+- Off a part that moves, each move of the pointer casts up to 16 rays (a ray per pick, as FreeCAD's preselection
+  casts one): cheap for the designs tried; to watch on large assemblies.

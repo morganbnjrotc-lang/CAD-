@@ -4,6 +4,7 @@
 // can't safely reach (see style_panels). See docs/adr/0007-lazy-loading-command-catalog.md.
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <optional>
@@ -49,8 +50,10 @@
 #include <Inventor/SbPlane.h>
 #include <Inventor/SbViewportRegion.h>
 #include <Inventor/SoPath.h>
+#include <Inventor/SoPickedPoint.h>
 #include <Inventor/SoRenderManager.h>
 #include <Inventor/actions/SoGetBoundingBoxAction.h>
+#include <Inventor/actions/SoRayPickAction.h>
 #include <Inventor/actions/SoSearchAction.h>
 #include <Inventor/annex/FXViz/nodes/SoShadowDirectionalLight.h>
 #include <Inventor/annex/FXViz/nodes/SoShadowGroup.h>
@@ -842,13 +845,55 @@ private:
 /// assembly, path to what is under the pointer) each time FreeCAD's preselection changes, and answers (words,
 /// whether it moves) or None. The cue is put up after FreeCAD has lit the face under the pointer (on the next
 /// pass of the event loop), so lighting the whole part doesn't fight FreeCAD's own highlight.
+///
+/// A part that moves reaches a little past its edge (the user, 2026-12-05: "the selectable area to actuate the move
+/// needs to increase"): with nothing that moves under the pointer, one within `reach` pixels of it gets the cue, even
+/// over a part fixed in place, and a press there takes it (PartDrag).
 class HoverCue: public Gui::SelectionObserver
 {
 public:
+    /// What is under the pointer, or near it, as FreeCAD's preselection has it: the assembly, the path in it to a
+    /// part's face, edge or corner, and the point.
+    struct Spot
+    {
+        std::string document;
+        std::string object;
+        std::string sub;
+        float x = 0;
+        float y = 0;
+        float z = 0;
+    };
+
     static HoverCue& instance()
     {
         static auto* cue = new HoverCue();  // lives as long as the app
         return *cue;
+    }
+
+    /// FreeCAD's preselection, if any.
+    static std::optional<Spot> preselected()
+    {
+        if (!Gui::Selection().hasPreselection()) {
+            return std::nullopt;
+        }
+        const Gui::SelectionChanges& pre = Gui::Selection().getPreselection();
+        Spot spot;
+        spot.document = pre.pDocName ? pre.pDocName : "";
+        spot.object = pre.pObjectName ? pre.pObjectName : "";
+        spot.sub = pre.pSubName ? pre.pSubName : "";
+        spot.x = pre.x;
+        spot.y = pre.y;
+        spot.z = pre.z;
+        return spot;
+    }
+
+    /// The part that moves the cue is showing for beside the pointer (not under it) in `viewer`: a press takes it.
+    std::optional<Spot> nearPart(const Gui::View3DInventorViewer* viewer) const
+    {
+        if (!besidePart || inDrag || current() != viewer) {
+            return std::nullopt;
+        }
+        return besidePart;
     }
 
     void setListener(PyObject* callable)
@@ -862,11 +907,17 @@ public:
         }
     }
 
-    /// The pointer moved over `widget` (the view's): the label follows it.
-    void follow(QWidget* widget, const QPoint& at)
+    /// The pointer moved to `at` over `widget`, `viewer`'s: the label follows it, and off a part that moves what is
+    /// near it is looked at again (over one, FreeCAD's preselection says when it is left).
+    void follow(Gui::View3DInventorViewer* viewer, QWidget* widget, const QPoint& at)
     {
+        pointer = viewer;
+        pointerAt = at;
         if (label && label->isVisible() && label->parentWidget()) {
             place(widget->mapTo(label->parentWidget(), at));
+        }
+        if (!moves || besidePart) {
+            schedule();
         }
     }
 
@@ -901,6 +952,7 @@ public:
         view = nullptr;
         words.clear();
         moves = false;
+        besidePart.reset();
     }
 
     /// For tests: (the words shown, or "", whether the part is lit whole, the pointer's shape).
@@ -942,66 +994,134 @@ private:
         }
     }
 
+    /// What Python said of a spot: the words, and whether the part moves.
+    struct Told
+    {
+        std::string words;
+        bool moves = false;
+    };
+
+    Told ask(const Spot& spot) const
+    {
+        Told told;
+        Base::PyGILStateLocker lock;
+        try {
+            Py::Callable asked(listener);
+            Py::Tuple args(3);
+            args.setItem(0, Py::String(spot.document));
+            args.setItem(1, Py::String(spot.object));
+            args.setItem(2, Py::String(spot.sub));
+            Py::Object answer = asked.apply(args);
+            if (!answer.isNone()) {
+                Py::Sequence said(answer);
+                told.words = Py::String(said[0]).as_std_string("utf-8");
+                told.moves = Py::Boolean(said[1]);
+            }
+        }
+        catch (Py::Exception&) {
+            Base::PyException error;
+            error.reportException();
+        }
+        return told;
+    }
+
     void update()
     {
         if (inDrag) {
             return;
         }
-        if (!listener || !Gui::Selection().hasPreselection()) {
+        if (!listener) {
             clear();
             return;
         }
-        const Gui::SelectionChanges& pre = Gui::Selection().getPreselection();
-        const std::string document = pre.pDocName ? pre.pDocName : "";
-        const std::string object = pre.pObjectName ? pre.pObjectName : "";
-        const std::string sub = pre.pSubName ? pre.pSubName : "";
-        std::string said;
-        bool canMove = false;
-        {
-            Base::PyGILStateLocker lock;
-            try {
-                Py::Callable ask(listener);
-                Py::Tuple args(3);
-                args.setItem(0, Py::String(document));
-                args.setItem(1, Py::String(object));
-                args.setItem(2, Py::String(sub));
-                Py::Object told = ask.apply(args);
-                if (!told.isNone()) {
-                    Py::Sequence answer(told);
-                    said = Py::String(answer[0]).as_std_string("utf-8");
-                    canMove = Py::Boolean(answer[1]);
-                }
-            }
-            catch (Py::Exception&) {
-                Base::PyException error;
-                error.reportException();
+        std::optional<Spot> spot = preselected();
+        Told told = spot ? ask(*spot) : Told();
+        bool beside = false;
+        if (!told.moves) {  // nothing that moves under the pointer: one just beside it?
+            if (auto found = nearby()) {
+                spot = found->first;
+                told = found->second;
+                beside = true;
             }
         }
-        App::Document* doc = App::GetApplication().getDocument(document.c_str());
-        App::DocumentObject* made = doc ? doc->getObject(object.c_str()) : nullptr;
+        App::Document* doc = spot ? App::GetApplication().getDocument(spot->document.c_str()) : nullptr;
+        App::DocumentObject* made = doc ? doc->getObject(spot->object.c_str()) : nullptr;
         Gui::Document* gui = doc ? Gui::Application::Instance->getDocument(doc) : nullptr;
         auto* view = gui ? dynamic_cast<Gui::View3DInventor*>(gui->getActiveView()) : nullptr;
-        if (said.empty() || !made || !view) {
+        if (told.words.empty() || !made || !view) {
             clear();
             return;
         }
-        const std::string part = sub.substr(0, sub.find('.') + 1);  // "Body001." of "Body001.Shape.Face6"
+        const std::string part = spot->sub.substr(0, spot->sub.find('.') + 1);  // "Body001." of "Body001.Shape.Face6"
         if (this->view && this->view != view) {
             clear();
         }
         this->view = view;
         Gui::View3DInventorViewer* viewer = view->getViewer();
-        if (canMove) {
+        if (told.moves) {  // again each time: FreeCAD's own highlight going off a face takes the part's off too
             highlight(made, part);
         }
         else {
             unhighlight();
         }
-        viewer->setComponentCursor(QCursor(canMove ? Qt::OpenHandCursor : Qt::ArrowCursor));
+        viewer->setComponentCursor(QCursor(told.moves ? Qt::OpenHandCursor : Qt::ArrowCursor));
         cursorSet = true;
-        words = said;
-        moves = canMove;
+        words = told.words;
+        moves = told.moves;
+        besidePart = beside ? spot : std::nullopt;
         show(view);
+    }
+
+    /// A part that moves within `reach` pixels of the pointer, and what Python said of it, when none is under it.
+    /// Rays around the pointer, nearer ones first (FreeCAD's own pick reaches past only lines and points, not faces).
+    std::optional<std::pair<Spot, Told>> nearby() const
+    {
+        Gui::View3DInventorViewer* viewer = pointer;
+        if (!viewer || viewer->isEditing() || !viewer->isSelectionEnabled()) {
+            return std::nullopt;
+        }
+        Gui::Document* gui = viewer->getDocument();
+        QWidget* widget = viewer->getGLWidget();
+        if (!gui || !widget->rect().contains(pointerAt)
+            || gui->getDocument()->countObjectsOfType("Assembly::AssemblyObject") == 0) {  // no parts to drag: no rays
+            return std::nullopt;
+        }
+        const double ratio = widget->devicePixelRatioF();
+        const double turn = 2 * std::acos(-1.0);
+        std::set<std::string> asked;
+        for (const double distance : {reach / 2.0, double(reach)}) {
+            for (int k = 0; k < 8; ++k) {
+                const double x = pointerAt.x() + distance * std::cos(turn * k / 8);
+                const double y = pointerAt.y() + distance * std::sin(turn * k / 8);
+                SoRayPickAction pick(viewer->getSoRenderManager()->getViewportRegion());
+                pick.setPoint(SbVec2s(short(std::lround(x * ratio)),  // the view's own pixels, from its bottom
+                                      short(std::lround((widget->height() - y - 1.0) * ratio))));
+                pick.apply(viewer->getSoRenderManager()->getSceneGraph());
+                const SoPickedPoint* picked = pick.getPickedPoint();
+                Gui::ViewProviderDocumentObject* vp =
+                    picked ? gui->getViewProviderByPathFromHead(picked->getPath()) : nullptr;
+                std::string sub;
+                if (!vp || !vp->getObject() || !vp->getElementPicked(picked, sub) || sub.empty()) {
+                    continue;
+                }
+                Spot spot;
+                spot.document = gui->getDocument()->getName();
+                spot.object = vp->getObject()->getNameInDocument();
+                spot.sub = sub;
+                const SbVec3f& point = picked->getPoint();
+                spot.x = point[0];
+                spot.y = point[1];
+                spot.z = point[2];
+                if (!asked.insert(spot.object + "." + sub.substr(0, sub.find('.') + 1)).second) {
+                    continue;  // that part asked about already
+                }
+                Told told = ask(spot);
+                if (told.moves) {
+                    return std::make_pair(spot, told);
+                }
+            }
+        }
+        return std::nullopt;
     }
 
     void show(Gui::View3DInventor* view)
@@ -1075,9 +1195,14 @@ private:
         }
     }
 
+    static constexpr int reach = 12;  // pixels past a part that moves where it can still be taken
+
     PyObject* listener = nullptr;
     QPointer<QLabel> label;
     QPointer<Gui::View3DInventor> view;
+    QPointer<Gui::View3DInventorViewer> pointer;  // the view the pointer is over, and where (its widget's pixels)
+    QPoint pointerAt;
+    std::optional<Spot> besidePart;  // the part the cue is for, when beside the pointer ("near" is a Windows macro)
     SoFullPath* lit = nullptr;
     std::string words;
     bool moves = false;
@@ -1106,7 +1231,7 @@ public:
         viewer->setProperty(marker, true);
         viewer->addEventCallback(SoEvent::getClassTypeId(), &PartDrag::event, nullptr);
         QWidget* widget = viewer->getGLWidget();
-        widget->installEventFilter(new ReleaseWatch(widget));
+        widget->installEventFilter(new ReleaseWatch(widget, viewer));
         return true;
     }
 
@@ -1117,7 +1242,10 @@ private:
     class ReleaseWatch: public QObject
     {
     public:
-        using QObject::QObject;
+        ReleaseWatch(QWidget* widget, Gui::View3DInventorViewer* viewer)
+            : QObject(widget)
+            , viewer(viewer)
+        {}
 
         bool eventFilter(QObject* watched, QEvent* event) override
         {
@@ -1125,8 +1253,8 @@ private:
                 && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton && grab && !grab->dragging) {
                 grab.reset();
             }
-            else if (event->type() == QEvent::MouseMove) {  // the hover cue's label follows the pointer
-                HoverCue::instance().follow(static_cast<QWidget*>(watched),
+            else if (event->type() == QEvent::MouseMove && viewer) {  // the hover cue follows the pointer
+                HoverCue::instance().follow(viewer, static_cast<QWidget*>(watched),
                                             static_cast<QMouseEvent*>(event)->position().toPoint());
             }
             else if (event->type() == QEvent::Leave) {
@@ -1134,6 +1262,9 @@ private:
             }
             return QObject::eventFilter(watched, event);
         }
+
+    private:
+        QPointer<Gui::View3DInventorViewer> viewer;
     };
 
     /// A left press on a part, until it is let go.
@@ -1191,27 +1322,31 @@ private:
         constexpr auto otherButtons = Qt::MiddleButton | Qt::RightButton;
         if (ev->wasCtrlDown() || ev->wasShiftDown() || (QApplication::mouseButtons() & otherButtons).toInt() != 0
             || viewer->isEditing() || viewer->isSelecting() || !viewer->isSelectionEnabled()
-            || Gui::Control().activeDialog() || !Gui::Selection().hasPreselection()) {
+            || Gui::Control().activeDialog()) {
             return std::nullopt;
         }
         Gui::Document* gui = viewer->getDocument();
-        const SelectionChangesView pre(Gui::Selection().getPreselection());
-        if (!gui || pre.document != gui->getDocument()->getName()) {
+        // a part that moves just beside the pointer (its cue showing) before a fixed one under it
+        std::optional<HoverCue::Spot> pre = HoverCue::instance().nearPart(viewer);
+        if (!pre) {
+            pre = HoverCue::preselected();
+        }
+        if (!gui || !pre || pre->document != gui->getDocument()->getName()) {
             return std::nullopt;
         }
-        App::DocumentObject* root = gui->getDocument()->getObject(pre.object.c_str());
+        App::DocumentObject* root = gui->getDocument()->getObject(pre->object.c_str());
         if (!root || !root->isDerivedFrom(Base::Type::fromName("Assembly::AssemblyObject"))) {
             return std::nullopt;  // not a part of the design's assembly
         }
         Grab made;
         made.viewer = viewer;
         made.at = ev->getPosition();
-        made.document = pre.document;
-        made.assembly = pre.object;
-        made.sub = pre.sub;
-        made.x = pre.x;
-        made.y = pre.y;
-        made.z = pre.z;
+        made.document = pre->document;
+        made.assembly = pre->object;
+        made.sub = pre->sub;
+        made.x = pre->x;
+        made.y = pre->y;
+        made.z = pre->z;
         return made;
     }
 
@@ -1226,7 +1361,11 @@ private:
         }
         Gui::View3DInventorViewer* viewer = grab->viewer;
         if (!grab->dragging) {
-            const double reach = QApplication::startDragDistance() * viewer->getGLWidget()->devicePixelRatioF();
+            // in the view's own pixels, as FreeCAD's box selection measures it (NavigationStyle::
+            // selectionMoveThreshold), which hears of the move after this: the drag starts first. Scaled to the
+            // screen it started later on any screen above 100 %, and a slow drag became a box (the user's 125 %
+            // screen, 2026-12-05)
+            const double reach = QApplication::startDragDistance();
             const double dx = at[0] - grab->at[0];
             const double dy = at[1] - grab->at[1];
             if (dx * dx + dy * dy < reach * reach) {
@@ -1323,25 +1462,6 @@ private:
         App::DocumentObject* made = doc ? doc->getObject(grab->assembly.c_str()) : nullptr;
         return made ? Gui::Application::Instance->getViewProvider(made) : nullptr;
     }
-
-    /// FreeCAD's preselection message, its strings kept.
-    struct SelectionChangesView
-    {
-        explicit SelectionChangesView(const Gui::SelectionChanges& msg)
-            : document(msg.pDocName ? msg.pDocName : "")
-            , object(msg.pObjectName ? msg.pObjectName : "")
-            , sub(msg.pSubName ? msg.pSubName : "")
-            , x(msg.x)
-            , y(msg.y)
-            , z(msg.z)
-        {}
-        std::string document;
-        std::string object;
-        std::string sub;
-        float x;
-        float y;
-        float z;
-    };
 
     static constexpr const char* marker = "StudioPartDrag";
     static inline std::optional<Grab> grab;
