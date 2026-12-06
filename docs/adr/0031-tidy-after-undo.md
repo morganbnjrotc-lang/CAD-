@@ -1,6 +1,8 @@
 # 0031 — Ctrl+Z, redo and deleting leave nothing loose
 
-- **Status:** proposed (2026-12-04: the user's try of Phase 5; accepted once the user has tried it)
+- **Status:** accepted (the user's try, 2026-12-05: no mark left on the construction solid, "Beautiful, thank you";
+  the library's Ctrl+Z no longer crashed or left a step half made. What else that try found is ADR 0033, polish
+  #25–#28)
 - **Date:** 2026-12-04
 
 ## Context
