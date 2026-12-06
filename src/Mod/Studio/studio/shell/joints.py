@@ -96,7 +96,10 @@ def _when_read(doc_name, tries=0):
     if tries == 0 or (FreeCAD.isRestoring() or doc.Restoring) and tries < 400:
         QtCore.QTimer.singleShot(0 if tries == 0 else 50, lambda: _when_read(doc_name, tries + 1))
         return
-    quiet_all(doc)
+    gui = FreeCADGui.getDocument(doc_name)
+    was_changed = gui is not None and gui.Modified
+    if quiet_all(doc) and gui is not None and not was_changed:
+        gui.Modified = False  # only opened: no "Save?" on closing it (setting the mark back counts as a change)
 
 
 def install_once():

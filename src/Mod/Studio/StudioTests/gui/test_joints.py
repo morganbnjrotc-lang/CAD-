@@ -310,6 +310,7 @@ class JointViews(unittest.TestCase):
         joint = doc.getObject(name)
         self.assertNotIn("redrawJointPlacements", said, said[-600:])
         self.assertNotIsInstance(joint.ViewObject.Proxy, int)
+        self.assertFalse(self.opened_changed, "only opened, it isn't marked changed (Save? on closing)")
 
         def remove_then_undo():  # as Ctrl+Z after the nut took the turning joint away
             doc.openTransaction("Clamp")
@@ -329,6 +330,7 @@ class JointViews(unittest.TestCase):
         self.names.append(doc.Name)
         self.reopened = doc
         settle(200)
+        self.opened_changed = FreeCADGui.getDocument(doc.Name).Modified
         doc.getObject(name).touch()
         doc.recompute()
         assembly.assembly_of(doc).solve()
