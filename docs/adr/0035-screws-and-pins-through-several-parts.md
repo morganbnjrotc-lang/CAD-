@@ -1,6 +1,6 @@
 # 0035 — Screws and pins through several parts
 
-- **Status:** proposed (2026-12-06: Phase 5R, polish #20; accepted once the user has tried it)
+- **Status:** accepted (the user's play test, 2026-12-06: "Amazing, you did that beautifully")
 - **Date:** 2026-12-06
 
 ## Context
