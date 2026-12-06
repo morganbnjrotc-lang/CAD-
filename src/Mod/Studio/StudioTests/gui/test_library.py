@@ -196,6 +196,17 @@ class LibraryPanel(_Design, unittest.TestCase):
         button = panel.form.findChild(QtWidgets.QPushButton, "libraryInsert")
         self.assertLess(rows.indexOf(panel.said), rows.indexOf(button), "what was inserted, above the button")
 
+    def test_what_was_inserted_in_one_short_line(self):
+        """Above the button, a line naming every part (four screws: four lines) pushed Insert out of the app's short
+        panel (the try-out's pictures, 2026-12-05). Parts alike are counted."""
+        FreeCADGui.Selection.addSelection(self.sketch_of_points())
+        settle()
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6", hole="Clearance")
+        panel.length.setProperty("rawValue", 16.0)
+        self.assertEqual(len(panel.insert()), 3, panel.said.text())
+        self.assertEqual(panel.said.text(), "Inserted 3: Socket head screw M6 x 16 mm")
+
     def test_threads_go_with_their_holes_on_ctrl_z(self):
         """The user's screws with threaded holes, then Ctrl+Z (2026-12-05): the holes went, but the plate still drew
         their threads, and they showed in the pin holes cut there next ("the threads remain after I did an undo").

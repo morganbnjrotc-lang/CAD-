@@ -192,7 +192,7 @@ class Panel:
         self.doc.commitTransaction()
         self.doc.recompute()
         self.pick_again()
-        self.said.setText(f"Inserted {len(made)}: {', '.join(p.Label for p in made)}")
+        self.said.setText(f"Inserted {len(made)}: {_in_short(made)}")
         return made
 
     def pick_again(self):
@@ -239,6 +239,18 @@ class Panel:
         FreeCAD.removeDocumentObserver(self._watch)
         FreeCADGui.Control.closeDialog()
         return True
+
+
+def _in_short(parts):
+    """What `parts` are, alike ones counted: "Socket head screw M6 x 16 mm", "Washer M6 ×2, Hex nut M6". One line:
+    a line naming each part (four screws, four lines) pushed Insert out of the app's short panel."""
+    counts = {}
+    for part in parts:
+        what = service.describe(part) if service.is_library_part(part) else part.Label
+        counts[what] = counts.get(what, 0) + 1
+    if len(counts) == 1:
+        return next(iter(counts))
+    return ", ".join(what if n == 1 else f"{what} ×{n}" for what, n in counts.items())
 
 
 def _picks():
