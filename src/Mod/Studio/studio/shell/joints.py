@@ -37,6 +37,76 @@ NAMES = {freecad: kind for kind, freecad in service.KINDS.items()}  # FreeCAD's 
 
 _panel = None
 _Panel = None
+_views = None
+
+
+# -- joints read back say nothing wrong ---------------------------------------------------------------------------
+
+
+def quiet(obj):
+    """A joint (FreeCAD's Joint proxy) read back without a view of FreeCAD's has its view's proxy put back to None;
+    whether it had to.
+
+    Studio's joints (snap, the library, a nut's clamp, gears and cams) are made in services, with no view of
+    FreeCAD's. FreeCAD marks such a view 1 when the design is read back, and its joint then redraws through that at
+    every solve: "'int' object has no attribute 'redrawJointPlacements'", in red (the user's clamp try, 2026-12-06).
+    With None it draws nothing, as for a joint made in the session. Not FreeCAD's joint view: it draws each joint's
+    frames in the 3D view, where they took the presses that drag parts (dragging broke at any screen scale)."""
+    import JointObject  # FreeCAD's Assembly
+
+    if not isinstance(getattr(obj, "Proxy", None), JointObject.Joint):
+        return False
+    vobj = getattr(obj, "ViewObject", None)
+    if vobj is None or not isinstance(getattr(vobj, "Proxy", None), int):
+        return False
+    vobj.Proxy = None
+    return True
+
+
+def quiet_all(doc):
+    return sum(quiet(obj) for obj in doc.Objects)
+
+
+class _Quiet:
+    """FreeCAD's document observer: a design's joints are put right once it is read, before any recompute, and after
+    Ctrl+Z or redo. FreeCAD tells Python's observers nothing once a design is read; FreeCADGui's observer of view
+    changes, which would catch the moment FreeCAD marks a view 1, isn't used: having one makes FreeCAD wrap views
+    while they are being made, and the assembly's then lacked its own methods (FreeCAD's joint panel failed to
+    open)."""
+
+    def slotCreatedDocument(self, doc):
+        _when_read(doc.Name)  # made, or being opened: FreeCAD has yet to read it
+
+    def slotBeforeRecomputeDocument(self, doc):
+        quiet_all(doc)
+
+    def slotUndoDocument(self, doc):
+        quiet_all(doc)
+
+    def slotRedoDocument(self, doc):
+        quiet_all(doc)
+
+
+def _when_read(doc_name, tries=0):
+    """The design's joints put right once FreeCAD has read it, views' settings and all (opening shows progress, which
+    runs events while it reads)."""
+    doc = FreeCAD.listDocuments().get(doc_name)
+    if doc is None:
+        return
+    if tries == 0 or (FreeCAD.isRestoring() or doc.Restoring) and tries < 400:
+        QtCore.QTimer.singleShot(0 if tries == 0 else 50, lambda: _when_read(doc_name, tries + 1))
+        return
+    quiet_all(doc)
+
+
+def install_once():
+    global _views
+    if _views is None:
+        _views = _Quiet()
+        FreeCAD.addDocumentObserver(_views)
+        for doc in FreeCAD.listDocuments().values():  # designs open before
+            quiet_all(doc)
+    return _views
 
 
 def current_panel():

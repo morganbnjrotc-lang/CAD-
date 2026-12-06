@@ -1,6 +1,7 @@
 # 0034 — Nuts and washers go on a screw, run down tight
 
-- **Status:** proposed (2026-12-06: Phase 5R, from the user's try; accepted once the user has tried it)
+- **Status:** accepted (the user's try, 2026-12-06: washers and nuts "amazing, love it", "I love the clamp feature";
+  the errors it showed were Studio's joints lacking FreeCAD's view, polish #35)
 - **Date:** 2026-12-06
 
 ## Context

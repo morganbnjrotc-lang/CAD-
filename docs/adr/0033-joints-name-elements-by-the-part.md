@@ -1,6 +1,6 @@
 # 0033 — Joints name a part's faces and edges by the part
 
-- **Status:** proposed (2026-12-05: Phase 5R, from the user's try; accepted once the user has tried it)
+- **Status:** accepted (the user's try, 2026-12-06: the 1/4 in screws each in their own hole, "amazing, love it")
 - **Date:** 2026-12-05
 
 ## Context

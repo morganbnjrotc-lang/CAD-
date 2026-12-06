@@ -7,6 +7,9 @@ of each part) make the joint of the kind chosen and bring the parts together; a 
 Show motion plays the joint's motion and puts the part back.
 """
 
+import os
+import shutil
+import tempfile
 import unittest
 import uuid
 from unittest import mock
@@ -14,6 +17,7 @@ from unittest import mock
 import FreeCAD
 import FreeCADGui
 
+from StudioTests import console
 from StudioTests.gui.sketch_input import settle
 from studio.services import assembly, joints
 from studio.shell import joints as joints_shell
@@ -242,3 +246,91 @@ class JointTool(unittest.TestCase):
         self.assertEqual(sorted(o.Name for o in self.doc.Objects), names, "nothing left behind")
         panel.reject()
         settle(100)
+
+
+class JointViews(unittest.TestCase):
+    """Studio's joints read back say nothing wrong (polish #35). The user's clamp try (2026-12-06): inserting the nut
+    "flagged a lot of errors", and Ctrl+Z threw one: "'int' object has no attribute 'redrawJointPlacements'".
+    Studio's joints (snap, the library, a nut's clamp: made in services) have no view of FreeCAD's; FreeCAD marks
+    such a view 1 when the design is read back, and its joint redrew through that at every solve. (Giving them
+    FreeCAD's joint view instead drew their frames in the 3D view, which took the presses that drag parts:
+    test_drag.)"""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("JointViews" + uuid.uuid4().hex[:8])
+        self.names = [self.doc.Name]
+        self.addCleanup(self.close)
+        self.base = self.box(FreeCAD.Vector(0, 0, 0))
+        self.top = self.box(FreeCAD.Vector(0, 0, 30))
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.path = os.path.join(folder, "joints.FCStd")
+
+    def box(self, where):
+        body = assembly.new_part(self.doc)
+        shape = body.newObject("PartDesign::AdditiveBox", "Shape")
+        shape.Length = shape.Width = 20
+        shape.Height = 10
+        body.Placement.Base = where
+        self.doc.recompute()
+        return body
+
+    def close(self):
+        for name in self.names:
+            if name in FreeCAD.listDocuments():
+                FreeCAD.closeDocument(name)
+        settle(50)
+
+    def test_a_joint_made_in_the_session_says_nothing_wrong(self):
+        def make_solve_undo_redo():
+            self.doc.openTransaction("Joint")
+            joints.make(self.doc, "Revolute", (self.base, ["Shape.Face6"]), (self.top, ["Shape.Face5"]))
+            self.doc.commitTransaction()
+            settle()
+            assembly.assembly_of(self.doc).solve()
+            self.doc.undo()
+            self.doc.redo()
+            settle()
+            self.doc.recompute()
+            assembly.assembly_of(self.doc).solve()
+
+        said = console.said_during(make_solve_undo_redo)
+        self.assertNotIn("redrawJointPlacements", said, said[-600:])
+
+    def test_a_design_saved_with_studios_joints_read_back_says_nothing_wrong(self):
+        """The clamp try's design was saved with joints like that (and so were the user's designs before)."""
+        joint = joints.make(self.doc, "Revolute", (self.base, ["Shape.Face6"]), (self.top, ["Shape.Face5"]))
+        settle()
+        name = joint.Name
+        self.doc.saveAs(self.path)
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(100)
+        said = console.said_during(lambda: self.reopen_and_solve(name))
+        doc = self.reopened
+        joint = doc.getObject(name)
+        self.assertNotIn("redrawJointPlacements", said, said[-600:])
+        self.assertNotIsInstance(joint.ViewObject.Proxy, int)
+
+        def remove_then_undo():  # as Ctrl+Z after the nut took the turning joint away
+            doc.openTransaction("Clamp")
+            doc.removeObject(name)
+            doc.commitTransaction()
+            doc.undo()
+            settle(100)
+            doc.getObject(name).touch()
+            doc.recompute()
+            assembly.assembly_of(doc).solve()
+
+        said = console.said_during(remove_then_undo)
+        self.assertNotIn("redrawJointPlacements", said, said[-600:])
+
+    def reopen_and_solve(self, name):
+        doc = FreeCAD.openDocument(self.path)
+        self.names.append(doc.Name)
+        self.reopened = doc
+        settle(200)
+        doc.getObject(name).touch()
+        doc.recompute()
+        assembly.assembly_of(doc).solve()
+        settle(100)
+

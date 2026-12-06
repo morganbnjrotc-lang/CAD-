@@ -163,12 +163,34 @@ class Panel:
             self._units = units
 
     def forget_result(self):
-        if _panel is self:
+        if self._alive():
             self.said.setText("")
+
+    def _alive(self):
+        """Whether the panel is showing. One closed other than by Close (FreeCAD can close a task's panel without
+        asking it, setting its form to None) stops listening: its watchers went on at each pick and Ctrl+Z, at widgets
+        gone ("Internal C++ object already deleted", in red: the clamp try's log, 2026-12-06)."""
+        if _panel is not self:
+            return False
+        try:
+            if self.form is not None:
+                self.form.objectName()
+                return True
+        except RuntimeError:  # its widgets deleted
+            pass
+        self._stop()
+        return False
+
+    def _stop(self):
+        global _panel
+        if _panel is self:
+            _panel = None
+        FreeCADGui.Selection.removeObserver(self._watch)
+        FreeCAD.removeDocumentObserver(self._watch)
 
     def say_where(self):
         """Where Insert puts the parts, as the picks are now; a nut or washer starts in the picked screws' size."""
-        if _panel is not self:
+        if not self._alive():
             return
         screws = screws_picked(self.doc) if self.item.currentText() in fasten.ONTO else []
         if screws:
@@ -225,7 +247,7 @@ class Panel:
         """The picks the last insert went by, picked again if nothing is picked now (FreeCAD drops every pick
         when a design closes: the thread tables' scratch one, read for a session's first screw), as far as they
         are still there: the next part goes at the same spots (the user's screws by mistake, Ctrl+Z, pins)."""
-        if _panel is not self or FreeCADGui.Selection.getSelectionEx("", 0):
+        if not self._alive() or FreeCADGui.Selection.getSelectionEx("", 0):
             return
         for doc_name, obj_name, subs in self.picks:
             doc = FreeCAD.listDocuments().get(doc_name)
@@ -261,11 +283,7 @@ class Panel:
         return self.reject()
 
     def reject(self):
-        global _panel
-        if _panel is self:
-            _panel = None
-        FreeCADGui.Selection.removeObserver(self._watch)
-        FreeCAD.removeDocumentObserver(self._watch)
+        self._stop()
         FreeCADGui.Control.closeDialog()
         return True
 

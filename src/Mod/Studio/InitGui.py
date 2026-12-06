@@ -28,8 +28,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
                                   export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
-                                  grounded, home, hover, interactions, linked_files, new_features, part_drag, pipe,
-                                  shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
+                                  grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
+                                  pipe, shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
                                   tool_groups, units, warmup, window)
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
@@ -71,6 +71,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         assembly.install_once()
         # Back in the app, linked parts whose file was saved elsewhere get a badge and the Update bar (PLAN 5.3).
         linked_files.install_once()
+        # Every joint drawn as FreeCAD's own: Studio's had no view, and FreeCAD's joint said so in red (polish #35).
+        joints.install_once()
         # Grounded parts get a pin on their tree icon, as Fusion shows them (PLAN 5.4).
         grounded.install_once()
         # A part grabbed in the view is dragged as its joints allow, the solver live, no assembly mode (PLAN 5.5).

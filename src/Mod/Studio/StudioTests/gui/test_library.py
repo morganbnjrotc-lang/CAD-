@@ -15,6 +15,7 @@ import FreeCADGui
 import Part
 from PySide import QtWidgets  # FreeCAD's PySide shim
 
+from StudioTests import console
 from StudioTests.gui.sketch_input import settle
 from StudioTests.test_library import _Design
 from studio.services import assembly, holes_for
@@ -293,6 +294,29 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertEqual(sorted(round(n.Shape.BoundBox.Center.x) for n in nuts), [10, 30, 50])
         for nut in nuts:
             self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, 0, places=4, msg="tight under the plate")
+
+    def test_a_panel_closed_without_close_says_nothing_wrong(self):
+        """The clamp try's log (2026-12-06): "Internal C++ object (QComboBox) already deleted", from the Library's
+        watchers after its panel was closed other than by its Close button (FreeCAD can close a task's panel without
+        asking it), at each pick and Ctrl+Z after."""
+        self.open_panel()
+        FreeCADGui.Control.closeDialog()
+        settle(100)
+
+        def after():
+            FreeCADGui.Selection.addSelection(self.other)
+            settle(100)
+            FreeCADGui.Selection.clearSelection()
+            settle(100)
+            self.doc.openTransaction("Move")
+            self.other.Placement.Base = V(1, 2, 3)
+            self.doc.commitTransaction()
+            self.doc.undo()
+            settle(100)
+
+        said = console.said_during(after)
+        self.assertNotIn("already deleted", said, said[-600:])
+        self.assertIsNone(library.current_panel())
 
     def test_a_failure_puts_everything_back_and_says_so(self):
         """Not only a refusal (a ValueError): anything that goes wrong part way (FreeCAD's joint code crashed with
