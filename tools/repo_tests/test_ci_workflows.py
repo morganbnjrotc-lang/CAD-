@@ -103,6 +103,12 @@ class StudioCITest(unittest.TestCase):
         # The drag and hover tests again on a 125 % screen, as the user's: above 100 % the widgets' pixels and the 3D
         # view's differ, and a slow drag became FreeCAD's box selection only there (2026-12-05).
         self.assertRegex(commands, r"run_gui_suites\.py TestStudioScaledGui --scale 1\.25 .*--build-dir build/slim-release")
+        # ... on a screen of a usual size: the runner's 1024 x 768 at 125 % left a 553 x 410 view, too small for the drag
+        # tests' parts to stay clear of the navigation cube and the Tasks panel (2026-12-06). Set after the visual
+        # baselines, which are pictures at the runner's own size.
+        self.assertIn("Set-DisplayResolution -Width 1920 -Height 1080", commands)
+        self.assertLess(commands.index("run_visual.py"), commands.index("Set-DisplayResolution"))
+        self.assertLess(commands.index("Set-DisplayResolution"), commands.index("TestStudioScaledGui"))
         self.assertNotRegex(commands, r"FreeCAD\.exe.* -t ")
         self.assertIn("startup_smoke.py", commands)
         # The runner has no graphics card, only Windows' OpenGL 1.1, with which FreeCAD's 3D view
