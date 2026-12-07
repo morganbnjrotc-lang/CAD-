@@ -10,6 +10,9 @@ and ignored in a task panel.
 Fully Constrain (Studio_FullyConstrain, PLAN 3.4) runs studio.services.auto_constrain on the sketch being
 edited and says what it did in the status bar (through FreeCAD's console, which FreeCAD shows there).
 
+The tools also show boxes for where a shape starts (its first point's x and y, a circle's center), typed
+like the sizes (studio.services.sketch_typing, engine batch 1).
+
 Ways to draw FreeCAD has no command for (a 3-point rectangle, PLAN 3.12) start its tool and pick the way
 in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 """
@@ -17,7 +20,7 @@ in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 import FreeCAD
 import FreeCADGui
 
-from studio.services import auto_constrain
+from studio.services import auto_constrain, sketch_typing
 
 last_message = ""  # what Fully Constrain last said, for tests
 
@@ -29,6 +32,7 @@ def install_once():
     if _installed:
         return
     _installed = True
+    sketch_typing.show_position_boxes()
     try:
         import StudioGui
     except ImportError as exc:

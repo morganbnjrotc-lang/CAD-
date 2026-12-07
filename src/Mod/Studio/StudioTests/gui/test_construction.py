@@ -69,6 +69,18 @@ class Construction(SketchInput):
         self.assertEqual(self.construction(), [True])
         self.assertLit(True)
 
+    def test_x_before_the_first_point_makes_the_line_construction(self):
+        # The start's position boxes have the keys as soon as a tool starts (typed positions, engine batch 1);
+        # X still reaches Studio.
+        self.tool("Sketcher_CreateLine")
+        self.move(1, 1)
+        self.type("X")
+        self.click(0, 0)
+        self.click(2, 1)
+        self.finish()
+        self.assertEqual(self.construction(), [True])
+        self.assertLit(True)
+
     def test_x_with_geometry_selected_switches_that_geometry(self):
         self.line((0, 0), (2, 0))
         self.line((0, 1), (2, 1))

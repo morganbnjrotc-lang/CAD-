@@ -121,6 +121,12 @@ Code's C++ indexer). The same code then passed 7 full runs in a row on a quiet m
 passed one busy run in 481 s. Not explained: if it comes back, wrap the run with
 `faulthandler.dump_traceback_later` to get the stuck thread's stack.
 
+Seen again 2026-12-06 (the Tasks panel sized to its task, engine batch 1), screen unlocked, machine quiet: one full
+`TestStudioModelingGui` run killed after 1500 s in `test_joints.JointTool.test_the_picked_faces_end_up_against_each_other`
+(the test before passed; FreeCAD's "Could not find reference to 3D View camera" repeated), and one run of
+`test_extrude_direction` alone killed after 600 s before its first test printed. The joint tests then passed alone and
+the whole suite passed in its next three runs (224 OK each). Still not explained; the same advice stands.
+
 ### Known upstream issue: "Use software OpenGL" has no effect on Windows
 
 `StartupProcess::setupApplication` always sets `Qt::AA_UseDesktopOpenGL`, and sets

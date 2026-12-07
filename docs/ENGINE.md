@@ -49,7 +49,7 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 
 | Batch | Steps | What gets built | Tools it uses (new ones in bold) |
 |---|---|---|---|
-| 1 | 1–5 | Crankcase: profile, extrude, shell, deck plate, bearing bosses | **New Part, Sketch, Line, Arc, Circle, Rectangle, Construction, Coincident, Tangent, Vertical, Horizontal, Symmetric, Dimension (radius, distance, diameter), Show Unconstrained, Project, Extrude (symmetric, reversed), Shell, Mirror (pattern)** |
+| 1 | 1–5 | Crankcase: profile, extrude, shell, deck plate, bearing bosses | **New Part, Sketch, Line, Arc, Circle, Rectangle, Construction, typed positions and sizes, Coincident, Tangent, Vertical, Horizontal, Symmetric, Dimension (radius, distance, diameter), Show Unconstrained, Project, Extrude (symmetric, reversed), Shell, Mirror (pattern)** |
 | 2 | 6–10 | Crankcase: bearing seats, feet and their holes, inspection opening, name, rounded edges | **Hole (counterbored, through), Point, Point Pattern, Rectangular Pattern, Ellipse, Cut, Text, Emboss, Fillet, Chamfer, Equal, Vertical Distance, Look at Sketch** |
 | 3 | 11–15 | Cylinder: flange, barrel and bore, fins, held down | **Sketch fillet, Carbon Copy, Revolve, Multi-Transform, Draft, Library (screws through several parts), Lock Position** |
 | 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Fully Constrain** |
@@ -66,13 +66,15 @@ sketch, Remove Axes Alignment, Delete All); the coverage is checked again before
 ## Batch 1: the crankcase's shape (steps 1–5)
 
 1. **New design, the Crankcase part, its side profile.** Home › New Part; name the part Crankcase. Sketch on the
-   front plane (XZ). With Line: the left side, the top and the right side; with Arc: the bottom round from one side to
-   the other, its center on the origin. A Line straight up from the origin to the top, made Construction (the
-   cylinder's axis: a guide, not part of the shape). Constraints: Tangent where the round meets each side, Vertical
-   (both sides and the guide), Horizontal (the top), Coincident (the round's center on the origin, the guide's ends
-   on the origin and on the top). Dimensions: the round 1.75 in (radius), the top 1.25 in above the origin; the
-   3.5 in width follows. Show Unconstrained picks nothing: the sketch is fully constrained (a width dimension too
-   would be one too many: FreeCAD says "redundant").
+   front plane (XZ), drawn by typing where things go and how big (the user, after batch 1's first try: "being able to
+   type the location of where I want to start ... like in AutoCAD and Fusion 360"; polish #46). Arc: its center typed
+   on the origin (0, Tab, 0, Enter), its radius and where it starts (1.75, Tab, 180, Enter), half a turn round
+   underneath (180, Enter). Line from the round's left end, up 1.25 (1.25, Tab, 90, Enter); on from its top, across
+   3.5 (3.5, Tab, 0, Enter); from the top's right end, a click on the round's right end. X, then a line from the
+   origin up to the top's middle: the cylinder's axis, dashed (construction). The constraints come as it is drawn
+   (Coincident, Radius, the half turn, Tangent, Vertical, Horizontal, the lengths, Symmetric for the axis's top):
+   fully constrained, nothing redundant. Checked with these keys in the app (an order that types every corner
+   instead has one condition too many: FreeCAD drops a joint and the round comes loose).
 2. **Extrude it both ways**: Symmetric, 2.5 in deep.
 3. **Shell it**: pick the top face, 3/16 in walls: a hollow case, open on top.
 4. **The deck plate**: a sketch on the top rim; Project two opposite outer corners of the rim; a Rectangle from one to

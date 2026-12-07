@@ -14,10 +14,10 @@ TEST_PARENT = "User parameter:BaseApp/Preferences/Mod/Studio/Tests"
 CUBE = 132  # px: FreeCAD's navigation cube
 
 
-def height(area_height, cube=CUBE):
+def height(area_height, cube=CUBE, wanted=0):
     """The panel's height FreeCAD lays out: the room under the cube less the gap Studio keeps below it."""
     room = area_height - (cube + tasks_panel.CUBE_GAP)
-    return room - tasks_panel.bottom_gap(area_height, cube)
+    return room - tasks_panel.bottom_gap(area_height, cube, wanted)
 
 
 class Size(unittest.TestCase):
@@ -35,6 +35,28 @@ class Size(unittest.TestCase):
     def test_a_bit_wider_than_freecads(self):
         self.assertGreater(tasks_panel.WIDTH, 352)  # FreeCAD's width for the panel
         self.assertLess(tasks_panel.WIDTH, 352 * 1.4)  # "slightly"
+
+
+class FitsItsTask(unittest.TestCase):
+    """The user (engine batch 1, 2026-12-06): "the task bar should automatically size so that everything is in
+    view". With a task open the panel is as tall as the task needs (`wanted`, px), within the room under the
+    navigation cube; with none, medium as above."""
+
+    def test_as_tall_as_its_task(self):
+        self.assertEqual(height(760, wanted=520), 520)
+
+    def test_a_short_task_gets_a_short_panel(self):
+        self.assertLess(260, height(760))
+        self.assertEqual(height(760, wanted=260), 260)
+
+    def test_never_taller_than_the_room_under_the_cube(self):
+        self.assertEqual(tasks_panel.bottom_gap(760, CUBE, wanted=2000), 0)
+
+    def test_never_tiny(self):
+        self.assertEqual(height(760, wanted=40), tasks_panel.FIT_MIN)
+
+    def test_medium_with_no_task(self):
+        self.assertEqual(tasks_panel.bottom_gap(760, CUBE, wanted=0), tasks_panel.bottom_gap(760, CUBE))
 
 
 class FreeCADPanelSettings(unittest.TestCase):
@@ -61,6 +83,11 @@ class FreeCADPanelSettings(unittest.TestCase):
         self.panel.apply(760, CUBE)
         self.panel.apply(600, CUBE)
         self.assertEqual(self.overlay.GetInt("Offset2"), tasks_panel.bottom_gap(600, CUBE))
+
+    def test_the_gap_follows_the_task(self):
+        self.panel.apply(760, CUBE)
+        self.assertTrue(self.panel.apply(760, CUBE, wanted=300))
+        self.assertEqual(self.overlay.GetInt("Offset2"), tasks_panel.bottom_gap(760, CUBE, wanted=300))
 
     def test_writes_nothing_when_nothing_changes(self):
         # FreeCAD lays its floating panels out again on each write.

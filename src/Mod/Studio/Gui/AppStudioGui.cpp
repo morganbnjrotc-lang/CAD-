@@ -33,6 +33,8 @@
 #include <QStatusBar>
 #include <QSvgRenderer>
 #include <QTabBar>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <QTextEdit>
 #include <QTimer>
@@ -388,6 +390,144 @@ private:
 
     Py::Object callback;
     bool pending = false;
+};
+
+/// Calls back when the Tasks panel may need another height (PLAN 3.10, engine batch 1): a task opened or
+/// ended (`changed`, on the task view's signal), or the task changed what it shows (its content asked for
+/// a new layout: a section opened, a field appeared). Once per turn of the event loop. The callback is
+/// kept for the life of the app: the watch goes with the task view, at exit, without the GIL.
+class TasksWatch: public QObject
+{
+public:
+    explicit TasksWatch(Gui::TaskView::TaskView* tasks)
+        : QObject(tasks)
+        , tasks(tasks)
+    {}
+
+    /// The Python callable to call (the GIL held); a new one replaces it.
+    void setCallback(PyObject* function)
+    {
+        Py_XINCREF(function);
+        callback = function;  // the one before stays referenced: never released, see above
+    }
+
+    void changed()
+    {
+        auto* page = qobject_cast<Gui::TaskView::TaskPanel*>(tasks->currentWidget());
+        if (page != nullptr && page->scrollArea->widget() != nullptr) {
+            page->scrollArea->widget()->installEventFilter(this);  // Qt installs a filter once per object
+        }
+        if (auto* panel = Gui::getMainWindow()->findChild<QTabWidget*>(QStringLiteral("OverlayRight"))) {
+            panel->installEventFilter(this);  // it shows: sizes measured before it did are stale
+        }
+        tellSoon();
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show) {
+            tellSoon();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void tellSoon()
+    {
+        if (!pending) {
+            pending = true;
+            QTimer::singleShot(0, this, [this] { tell(); });
+        }
+    }
+
+    void tell()
+    {
+        pending = false;
+        if (callback == nullptr) {
+            return;
+        }
+        Base::PyGILStateLocker lock;
+        try {
+            Py::Callable(callback).apply(Py::Tuple());
+        }
+        catch (Py::Exception&) {
+            Base::PyException error;  // takes the pending Python error
+            error.reportException();
+        }
+    }
+
+    Gui::TaskView::TaskView* tasks;
+    PyObject* callback = nullptr;
+    bool pending = false;
+};
+
+/// Gives the Tasks panel's field the keys back once FreeCAD has put its floating panels back (PLAN 3.10, engine
+/// batch 1). Studio sizes the panel through FreeCAD's settings for it, and FreeCAD answers each written setting by
+/// taking every floating panel out and putting it back 100 ms later (OverlayManager's reload): the field that had
+/// the keys (Extrude's length, as a task opens) lost them to the 3D view. `hold()` opens a short window after a
+/// write; a field of the panel that loses the keys to something outside the panel in that window gets them back.
+class TasksFocusKeeper: public QObject
+{
+public:
+    explicit TasksFocusKeeper(QObject* parent)
+        : QObject(parent)
+    {
+        window.setSingleShot(true);
+        window.setInterval(WindowMs);
+        QObject::connect(&window, &QTimer::timeout, this, [this] { giveBack(true); });
+        QObject::connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* now) {
+            if (window.isActive() && inTasks(old) && !inTasks(now)) {
+                lost = old;
+                // FreeCAD puts the panel back in the same turn of the event loop: as soon as it shows again
+                QTimer::singleShot(0, this, [this] { giveBack(false); });
+            }
+        });
+    }
+
+    void hold()
+    {
+        window.start();  // FreeCAD's reload comes 100 ms after the last write
+    }
+
+private:
+    static constexpr int WindowMs = 400;
+
+    /// In the Tasks panel, a task open: an empty panel holding the keys would never hide (follow_tasks).
+    static bool inTasks(QWidget* widget)
+    {
+        Gui::TaskView::TaskView* tasks = Gui::Control().taskPanel();
+        return widget != nullptr && tasks != nullptr && !tasks->isEmpty(false) && tasks->isAncestorOf(widget);
+    }
+
+    /// `last`: the window has ended, so a field that isn't back yet is let go.
+    void giveBack(bool last)
+    {
+        QWidget* field = lost;
+        if (field == nullptr || !inTasks(field) || inTasks(qApp->focusWidget())) {
+            lost = nullptr;
+            return;
+        }
+        if (!field->isVisible()) {
+            if (last) {
+                lost = nullptr;
+            }
+            return;  // not back yet: tried again when the window ends
+        }
+        lost = nullptr;
+        field->setFocus(Qt::OtherFocusReason);
+        auto* edit = qobject_cast<QLineEdit*>(field);
+        if (edit == nullptr) {
+            if (auto* spinBox = qobject_cast<QAbstractSpinBox*>(field)) {
+                spinBox->selectAll();  // as a field given the keys shows it: typing replaces the value
+            }
+        }
+        else {
+            edit->selectAll();
+        }
+    }
+
+    QTimer window;
+    QPointer<QWidget> lost;
 };
 
 /// Right-click on a size box in the task panel: FreeCAD's items, then Studio's (PLAN 3.6, Make
@@ -1903,13 +2043,29 @@ public:
         add_varargs_method(
             "follow_tasks",
             &Module::followTasks,
-            "follow_tasks() -> bool\n\n"
+            "follow_tasks(changed=None) -> bool\n\n"
             "Has a solid Tasks panel (FreeCAD's \"Auto task\" mode) hide when its task ends (PLAN 3.10). FreeCAD\n"
             "never hides a floating panel holding the keyboard focus, and a task's fields have it (Extrude's\n"
             "length): once the task has ended the focus sits on the empty task view. It goes back to the 3D\n"
             "view, and FreeCAD checks its panels again, which it does itself on the task view's signal only\n"
             "when another panel shares the Tasks panel's side (OverlayManager::onTaskViewUpdate). Once; False\n"
-            "if there is no task view."
+            "if there is no task view. `changed()` is called when a task opens or ends, or changes what it\n"
+            "shows, so the panel can be sized to it (engine batch 1); it is kept for the life of the app."
+        );
+        add_varargs_method(
+            "tasks_fit",
+            &Module::tasksFit,
+            "tasks_fit() -> (needed, shown, hidden) or None\n\n"
+            "The floating Tasks panel's height that would show all of its task, its height now and how much\n"
+            "of the task is scrolled out of view, in px; None while no task is open (PLAN 3.10, engine\n"
+            "batch 1: \"so that everything is in view\")."
+        );
+        add_varargs_method(
+            "hold_task_focus",
+            &Module::holdTaskFocus,
+            "hold_task_focus() -> None\n\n"
+            "Call after writing a setting of FreeCAD's floating Tasks panel: FreeCAD takes its panels out and\n"
+            "puts them back for it, and a field of the panel that loses the keys then gets them back (PLAN 3.10)."
         );
         add_varargs_method(
             "tasks_panel_rect",
@@ -1972,6 +2128,8 @@ private:
     std::map<long, MouseReleaseWatch*> releaseWatches;
     FieldMenuGate* fieldMenu = nullptr;
     QPointer<Gui::TaskView::TaskView> followedTasks;  // follow_tasks
+    QPointer<TasksWatch> tasksWatch;  // follow_tasks
+    QPointer<TasksFocusKeeper> focusKeeper;  // hold_task_focus
     QPointer<Gui::View3DInventor> pickingOff;  // view_picking: the view it is off in, and how it was
     bool pickingWasOn = true;
     SectionView sectionView;
@@ -2795,7 +2953,8 @@ private:
 
     Py::Object followTasks(const Py::Tuple& args)
     {
-        if (!PyArg_ParseTuple(args.ptr(), "")) {
+        PyObject* callback = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "|O", &callback)) {
             throw Py::Exception();
         }
         Gui::TaskView::TaskView* tasks = Gui::Control().taskPanel();
@@ -2804,8 +2963,11 @@ private:
         }
         if (followedTasks != tasks) {
             followedTasks = tasks;
-            QObject::connect(tasks, &Gui::TaskView::TaskView::taskUpdate, tasks, [tasks]() {
-                QTimer::singleShot(0, tasks, [tasks]() {  // once the task view has finished changing
+            auto* watch = new TasksWatch(tasks);
+            tasksWatch = watch;
+            QObject::connect(tasks, &QStackedWidget::currentChanged, watch, [watch]() { watch->changed(); });
+            QObject::connect(tasks, &Gui::TaskView::TaskView::taskUpdate, tasks, [tasks, watch]() {
+                QTimer::singleShot(0, tasks, [tasks, watch]() {  // once the task view has finished changing
                     QWidget* focus = qApp->focusWidget();
                     if (tasks->isEmpty(false) && focus && (focus == tasks || tasks->isAncestorOf(focus))) {
                         if (QWidget* view = Gui::getMainWindow()->activeWindow()) {
@@ -2816,10 +2978,71 @@ private:
                         }
                     }
                     Gui::OverlayManager::instance()->refresh();
+                    watch->changed();
                 });
             });
         }
+        if (callback != nullptr && callback != Py_None && tasksWatch) {
+            tasksWatch->setCallback(callback);
+        }
         return Py::True();
+    }
+
+    /// The task's content in the Tasks panel: the scroll area of its page for the active document.
+    static QScrollArea* tasksScrollArea()
+    {
+        Gui::TaskView::TaskView* tasks = Gui::Control().taskPanel();
+        if (tasks == nullptr || tasks->isEmpty(false)) {
+            return nullptr;
+        }
+        auto* page = qobject_cast<Gui::TaskView::TaskPanel*>(tasks->currentWidget());
+        return page != nullptr ? page->scrollArea : nullptr;
+    }
+
+    /// The floating panel's height that shows all of the task: the panel as it is, less what its scroll
+    /// area shows, plus what the task wants at the scroll area's width (its scroll bar not counted, so a
+    /// panel that fits doesn't then lose the bar, widen its content and want less). 0 if unknown.
+    static int tasksNeeded(QWidget* panel, QScrollArea* scroll)
+    {
+        QWidget* content = scroll->widget();
+        if (content == nullptr) {
+            return 0;
+        }
+        const int width = scroll->width() - 2 * scroll->frameWidth();
+        QLayout* layout = content->layout();
+        const int wanted = layout != nullptr && layout->hasHeightForWidth()
+            ? layout->totalHeightForWidth(width)
+            : content->sizeHint().height();
+        return panel->height() - scroll->viewport()->height() + wanted;
+    }
+
+    Py::Object tasksFit(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        auto* panel = Gui::getMainWindow()->findChild<QTabWidget*>(QStringLiteral("OverlayRight"));
+        QScrollArea* scroll = tasksScrollArea();
+        if (panel == nullptr || scroll == nullptr) {
+            return Py::None();
+        }
+        return Py::TupleN(
+            Py::Long(tasksNeeded(panel, scroll)),
+            Py::Long(panel->height()),
+            Py::Long(scroll->verticalScrollBar()->maximum())
+        );
+    }
+
+    Py::Object holdTaskFocus(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        if (!focusKeeper) {
+            focusKeeper = new TasksFocusKeeper(Gui::getMainWindow());
+        }
+        focusKeeper->hold();
+        return Py::None();
     }
 
     Py::Object tasksPanelRect(const Py::Tuple& args)

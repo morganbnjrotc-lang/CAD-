@@ -73,6 +73,59 @@ class TypedSizes(SketchInput):
         self.assertAlmostEqual(abs(arcs[0].LastParameter - arcs[0].FirstParameter), 3.141592653589793 / 2, places=4)
         self.assertIn(("Radius", round(INCH, 4)), self.dimensions())
 
+    # Where a shape starts, typed (the user, engine batch 1: "being able to type the location of where I want
+    # to start a sketch feature would be nice, like in AutoCAD and Fusion 360"): the first boxes are the
+    # start's x and y; the typed ones become dimensions from the sketch's axes.
+    def test_a_line_starts_where_its_position_is_typed(self):
+        self.tool("Sketcher_CreateLine")
+        self.move(2, 2)
+        self.type("0.5{Tab}0.75{Return}")
+        self.move(2.5, 0.75)
+        self.type("2{Tab}0{Return}")
+        self.finish()
+        self.assertEqual(len(self.sketch.Geometry), 1)
+        line = self.sketch.Geometry[0]
+        self.assertAlmostEqual(line.StartPoint.x, 0.5 * INCH, places=4)
+        self.assertAlmostEqual(line.StartPoint.y, 0.75 * INCH, places=4)
+        self.assertAlmostEqual(line.length(), 2 * INCH, places=4)
+        self.assertIn(("DistanceX", round(0.5 * INCH, 4)), self.dimensions())
+        self.assertIn(("DistanceY", round(0.75 * INCH, 4)), self.dimensions())
+
+    def test_a_circle_is_centered_where_its_position_is_typed(self):
+        self.tool("Sketcher_CreateCircle")
+        self.move(2, 2)
+        self.type("1{Tab}0.5{Return}")
+        self.move(2, 0.5)
+        self.type("1.5{Return}")
+        self.finish()
+        self.assertEqual(len(self.sketch.Geometry), 1)
+        circle = self.sketch.Geometry[0]
+        self.assertAlmostEqual(circle.Center.x, INCH, places=4)
+        self.assertAlmostEqual(circle.Center.y, 0.5 * INCH, places=4)
+        self.assertIn(("Diameter", round(1.5 * INCH, 4)), self.dimensions())
+
+    def test_a_start_on_an_axis_is_put_on_it(self):
+        # 0 typed: on the axis (no 0 in dimension), as FreeCAD does it.
+        self.tool("Sketcher_CreateLine")
+        self.move(2, 2)
+        self.type("-0.5{Tab}0{Return}")
+        self.move(-0.5, 1)
+        self.type("1{Tab}90{Return}")
+        self.finish()
+        line = self.sketch.Geometry[0]
+        self.assertAlmostEqual(line.StartPoint.y, 0, places=4)
+        self.assertIn(("DistanceX", round(-0.5 * INCH, 4)), self.dimensions())
+        self.assertIn("PointOnObject", self.kinds())
+
+    def test_a_click_still_starts_a_shape_where_it_is(self):
+        self.tool("Sketcher_CreateLine")
+        self.click(1, 1)
+        self.click(2.5, 1)
+        self.finish()
+        line = self.sketch.Geometry[0]
+        self.assertAlmostEqual(line.StartPoint.x, INCH, delta=0.05 * INCH)
+        self.assertNotIn("DistanceX", [kind for kind, _ in self.dimensions()], "a clicked start was dimensioned")
+
     def test_a_typed_rectangle_width_and_height_become_dimensions(self):
         self.tool("Sketcher_CreateRectangle")
         self.click(0.5, 0.5)
