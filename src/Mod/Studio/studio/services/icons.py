@@ -205,6 +205,10 @@ FREECAD_ICONS = {
 # Only on Studio's surfaces: the command palette's icon is called "Studio", like the workbench.
 STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "finish": "finish", "cancel": "cancel",  # a task panel's buttons on the toolbar (PLAN 3.5)
+               # Extrude's directions and Intersect, Inventor's way (engine batch 1)
+               "extrude-one-way": "extrude-one-way", "extrude-flipped": "extrude-flipped",
+               "extrude-symmetric": "extrude-symmetric", "extrude-two-ways": "extrude-two-ways",
+               "extrude-intersect": "extrude-intersect",
                "section": "section",  # the section view (PLAN 3.7)
                "hole-chamfer": "hole-chamfer",  # one-click hole chamfer (PLAN 3.9)
                "thread": "thread",  # the Thread tool for round faces (PLAN 3.20)

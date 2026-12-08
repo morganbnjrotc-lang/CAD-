@@ -39,6 +39,9 @@ from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  #
 from StudioTests.test_shaft_threads import EverySize, OnAPlacedShaft, OnAShaft, Sizes as ThreadSizes  # noqa: F401
 from StudioTests.test_tool_groups import Groups as ToolGroupsTest, Pins as ToolPins  # noqa: F401
 from StudioTests.test_field_defaults import Defaults as FieldDefaultsTest  # noqa: F401
+from StudioTests.test_field_defaults import InchStarts  # noqa: F401
+from StudioTests.test_panel_titles import Titles as PanelTitles  # noqa: F401
+from StudioTests.test_face_edges import OnABlocksTop, OnAFaceWithAHole  # noqa: F401
 from StudioTests.test_section import StartingPlane  # noqa: F401
 from StudioTests.test_display import Presets  # noqa: F401
 from StudioTests.test_holes import Holes  # noqa: F401

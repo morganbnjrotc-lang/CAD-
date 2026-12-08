@@ -13,6 +13,9 @@ edited and says what it did in the status bar (through FreeCAD's console, which 
 The tools also show boxes for where a shape starts (its first point's x and y, a circle's center), typed
 like the sizes (studio.services.sketch_typing, engine batch 1).
 
+A sketch started on a face opens with the face's edges projected, like Fusion (studio.services.face_edges, engine
+batch 1): only a sketch made now, when it first opens; one edited again keeps what the user left.
+
 Ways to draw FreeCAD has no command for (a 3-point rectangle, PLAN 3.12) start its tool and pick the way
 in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 """
@@ -20,11 +23,50 @@ in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 import FreeCAD
 import FreeCADGui
 
-from studio.services import auto_constrain, sketch_typing
+from studio.services import auto_constrain, face_edges, sketch_typing
 
 last_message = ""  # what Fully Constrain last said, for tests
+PROJECT_STEP = "Project the face's edges"
 
 _installed = False
+
+
+class _NewSketches:
+    """FreeCAD document observer (sketches made) and FreeCADGui document observer (a sketch opening)."""
+
+    def __init__(self):
+        self.made = None  # (document, name) of the sketch made last, until it opens
+
+    def slotCreatedObject(self, obj):
+        doc = obj.Document
+        if obj.TypeId == face_edges.SKETCH and not doc.Restoring and not doc.Transacting:
+            self.made = (doc.Name, obj.Name)
+
+    def slotInEdit(self, view_provider):
+        sketch = getattr(view_provider, "Object", None)
+        made, self.made = self.made, None
+        if sketch is None or made != (sketch.Document.Name, sketch.Name):
+            return
+        try:
+            _project(sketch)
+        except Exception as exc:  # never in the way of sketching
+            FreeCAD.Console.PrintWarning(f"Studio: the face's edges weren't projected: {exc}\n")
+
+
+def _project(sketch):
+    if face_edges.face_of(sketch) is None:
+        return
+    doc = sketch.Document
+    own_step = not doc.HasPendingTransaction  # else it joins the step that made the sketch
+    if own_step:
+        doc.openTransaction(PROJECT_STEP)
+    if face_edges.project_face(sketch):
+        sketch.recompute()
+    if own_step:
+        doc.commitTransaction()
+
+
+_new_sketches = None
 
 
 def install_once():
@@ -33,6 +75,10 @@ def install_once():
         return
     _installed = True
     sketch_typing.show_position_boxes()
+    global _new_sketches
+    _new_sketches = _NewSketches()
+    FreeCAD.addDocumentObserver(_new_sketches)
+    FreeCADGui.addDocumentObserver(_new_sketches)
     try:
         import StudioGui
     except ImportError as exc:

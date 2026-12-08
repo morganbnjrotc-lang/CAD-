@@ -57,6 +57,11 @@ using namespace Gui;
 using namespace App;
 using namespace Base;
 
+namespace
+{
+Gui::QuantitySpinBoxStyle* boxStyle = nullptr;  // Studio's inch styles (docs/CORE_PATCHES.md)
+}
+
 namespace Gui
 {
 
@@ -94,9 +99,10 @@ public:
         }
         constraints.minimum = minimum;
         constraints.maximum = maximum;
+        const QString readable = boxStyle ? boxStyle->readable(*q, input).value_or(input) : input;
         const auto parse = [&](const App::QuantityInputGrammar selectedGrammar) {
             return App::interpretQuantityInput(
-                input.toUtf8().toStdString(),
+                readable.toUtf8().toStdString(),
                 selectedGrammar,
                 path,
                 displayUnit,
@@ -142,6 +148,11 @@ public:
     Q_DECLARE_PUBLIC(QuantitySpinBox)
 };
 }  // namespace Gui
+
+void QuantitySpinBox::setInputStyle(QuantitySpinBoxStyle* style)
+{
+    boxStyle = style;
+}
 
 QuantitySpinBox::QuantitySpinBox(QWidget* parent)
     : QAbstractSpinBox(parent)
@@ -395,6 +406,9 @@ void QuantitySpinBox::updateText(const Quantity& quant)
     QString displayUnit;
     QString txt = getUserString(quant, displayFactor, displayUnit);
     Q_UNUSED(displayFactor);
+    if (boxStyle) {
+        txt = boxStyle->shown(*this, quant).value_or(txt);
+    }
     d->displayUnit = App::QuantityInputUnit(quant.getUnit(), displayUnit.toStdString());
     updateEdit(txt);
     d->validStr = txt;
@@ -918,6 +932,15 @@ void QuantitySpinBox::stepBy(int steps)
     // A valid pending edit is the user's intended current value. Invalid and incomplete edits do
     // not set pendingEmit, so they naturally fall back to the last committed quantity.
     const Base::Quantity base = d->pendingEmit ? d->cached : d->quantity;
+
+    if (boxStyle) {
+        if (auto stepped = boxStyle->stepped(*this, base, steps)) {
+            commitQuantity(*stepped, TextPolicy::ReformatEditor, true);
+            update();
+            selectNumber();
+            return;
+        }
+    }
 
     // Re-select the display unit for the value being stepped. A pending edit can cross a
     // magnitude-dependent schema threshold, in which case the cached display unit is stale.

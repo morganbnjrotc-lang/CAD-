@@ -16,6 +16,7 @@ from studio.services.settings import Settings
 
 TEST_PARENT = "User parameter:BaseApp/Preferences/Mod/Studio/Tests"
 PAD, FILLET = "PartDesign::Pad", "PartDesign::Fillet"
+INCH = 25.4
 
 
 class Defaults(unittest.TestCase):
@@ -68,3 +69,39 @@ class Defaults(unittest.TestCase):
     def test_names_that_settings_cannot_hold_are_refused(self):
         with self.assertRaises(ValueError):
             self.defaults.make(PAD, "length edit", 1.0)
+
+
+class InchStarts(Defaults):
+    """In inches a new feature starts with round inch sizes, not FreeCAD's millimeter ones (the user, 2026-12-07:
+    "can the default number not be .39 and be something more inch based"; Extrude's 10 mm shows as 0.39 in)."""
+
+    def test_in_inches_an_extrude_starts_at_one_inch(self):
+        starts = self.defaults.for_feature(PAD, "inches")
+        self.assertAlmostEqual(starts["lengthEdit"], 1.0 * INCH)
+        self.assertAlmostEqual(starts["lengthEdit2"], 1.0 * INCH)
+
+    def test_a_cut_starts_at_a_quarter_inch(self):
+        self.assertAlmostEqual(self.defaults.for_feature("PartDesign::Pocket", "inches")["lengthEdit"], 0.25 * INCH)
+
+    def test_small_sizes_start_at_five_hundredths(self):
+        self.assertAlmostEqual(self.defaults.for_feature(FILLET, "inches")["filletRadius"], 0.05 * INCH)
+        self.assertAlmostEqual(self.defaults.for_feature("PartDesign::Chamfer", "inches")["chamferSize"], 0.05 * INCH)
+        self.assertAlmostEqual(self.defaults.for_feature("PartDesign::Thickness", "inches")["Value"], 0.05 * INCH)
+
+    def test_every_start_shows_exactly_with_two_decimals(self):
+        from studio.services.field_defaults import INCH_STARTS
+
+        for kind, fields in INCH_STARTS.items():
+            for field, mm in fields.items():
+                hundredths = mm / INCH * 100
+                self.assertAlmostEqual(hundredths, round(hundredths), places=9, msg=f"{kind} {field}")
+
+    def test_in_millimeters_freecads_starts_stay(self):
+        self.assertEqual(self.defaults.for_feature(PAD, "millimeters"), {})
+        self.assertEqual(self.defaults.for_feature(PAD), {})
+
+    def test_a_default_the_user_made_wins(self):
+        self.defaults.make(PAD, "lengthEdit", 12.7)
+        starts = self.defaults.for_feature(PAD, "inches")
+        self.assertAlmostEqual(starts["lengthEdit"], 12.7)
+        self.assertAlmostEqual(starts["lengthEdit2"], 1.0 * INCH)

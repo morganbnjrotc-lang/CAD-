@@ -98,3 +98,50 @@ class Snaps(SketchInput):
         middle = ((line.StartPoint.x + line.EndPoint.x) / 2 / INCH, (line.StartPoint.y + line.EndPoint.y) / 2 / INCH)
         self.assertAt(self.start_of(1), middle)
         self.assertIn("Symmetric", [t for t, _, _ in self.held(1)])
+
+
+class SquareSnap(SketchInput):
+    """A line snaps level, plumb, square or parallel to the line it starts from when the pointer is within 5° of it
+    (FreeCAD: 2°). The user's top line, pointed about 3° off level from the end of a plumb line, came out slanted
+    with nothing to say so (engine batch 1: "the perpendicular snap did not happen")."""
+
+    def constraints(self, geo_id):
+        return sorted(c.Type for c in self.sketch.Constraints
+                      if geo_id in (c.First, c.Second) and c.Type not in ("Coincident",))
+
+    def draw(self, start, angle_deg, length=2.0):
+        import math
+
+        end = (start[0] + length * math.cos(math.radians(angle_deg)), start[1] + length * math.sin(math.radians(angle_deg)))
+        self.tool("Sketcher_CreateLine")
+        self.click(*start)
+        self.click(*end)
+        self.finish()
+        line = self.sketch.Geometry[-1]
+        return math.degrees(math.atan2(line.EndPoint.y - line.StartPoint.y, line.EndPoint.x - line.StartPoint.x))
+
+    def test_four_degrees_off_level_snaps_level(self):
+        self.assertAlmostEqual(self.draw((0, 0), 4.0), 0.0, places=6)
+        self.assertEqual(self.constraints(0), ["Horizontal"])
+
+    def test_four_degrees_off_plumb_snaps_plumb(self):
+        self.assertAlmostEqual(self.draw((0, 0), 94.0), 90.0, places=6)
+        self.assertEqual(self.constraints(0), ["Vertical"])
+
+    def test_from_the_end_of_a_plumb_line_three_degrees_off_square(self):
+        self.line((0, 0), (0, 1.25))  # the crankcase's left side
+        self.assertAlmostEqual(self.draw((0, 1.25), 3.0), 0.0, places=6)  # the top
+        self.assertEqual(self.constraints(1), ["Horizontal"])
+
+    def test_square_to_a_slanted_line(self):
+        import math
+
+        self.line((0, 0), (2, 1))  # about 26.57°: its end is where the click landed, to the pixel
+        first = self.sketch.Geometry[0]
+        square = math.degrees(math.atan2(first.EndPoint.y - first.StartPoint.y, first.EndPoint.x - first.StartPoint.x)) + 90
+        self.assertAlmostEqual(self.draw((2, 1), square + 4.0, length=1.5), square, places=6)
+        self.assertEqual(self.constraints(1), ["Perpendicular"])
+
+    def test_ten_degrees_off_stays_as_drawn(self):
+        self.assertAlmostEqual(self.draw((0, 0), 10.0), 10.0, delta=0.5)
+        self.assertEqual(self.constraints(0), [])

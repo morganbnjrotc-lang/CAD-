@@ -23,6 +23,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <Gui/MetaTypes.h>
 #include <Gui/SpinBox.h>
 
@@ -32,6 +34,31 @@ Q_DECLARE_METATYPE(Base::Quantity)
 
 namespace Gui
 {
+
+class QuantitySpinBox;
+
+/** How size boxes read, show and step their values: one for the whole app, set with
+ * QuantitySpinBox::setInputStyle (Studio's inch styles, decimal, thou and fractions:
+ * docs/CORE_PATCHES.md). Each returns nothing for FreeCAD's own way.
+ */
+class GuiExport QuantitySpinBoxStyle
+{
+public:
+    virtual ~QuantitySpinBoxStyle() = default;
+    /// The text to read for what the box holds ("1 1/4" -> "1.25"), or nothing to read it as is.
+    virtual std::optional<QString> readable(const QuantitySpinBox& box, const QString& text) = 0;
+    /// The text to show for a value, or nothing for the unit schema's.
+    virtual std::optional<QString> shown(
+        const QuantitySpinBox& box,
+        const Base::Quantity& value
+    ) = 0;
+    /// The value `steps` steps (mouse wheel, arrows) from `value`, or nothing for the box's step.
+    virtual std::optional<Base::Quantity> stepped(
+        const QuantitySpinBox& box,
+        const Base::Quantity& value,
+        int steps
+    ) = 0;
+};
 
 class QuantitySpinBoxPrivate;
 class GuiExport QuantitySpinBox: public QAbstractSpinBox, public ExpressionSpinBox
@@ -67,6 +94,9 @@ class GuiExport QuantitySpinBox: public QAbstractSpinBox, public ExpressionSpinB
 public:
     explicit QuantitySpinBox(QWidget* parent = nullptr);
     ~QuantitySpinBox() override;
+
+    /// How every size box reads, shows and steps its value (not owned; nullptr: FreeCAD's way).
+    static void setInputStyle(QuantitySpinBoxStyle* style);
 
     /// Get the current quantity
     Base::Quantity value() const;

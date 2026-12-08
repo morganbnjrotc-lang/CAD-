@@ -63,10 +63,14 @@ double angleDistance(double angle1, double angle2)
     return std::abs(std::atan2(std::sin(angle1 - angle2), std::cos(angle1 - angle2)));
 }
 
+// Studio (docs/CORE_PATCHES.md): a line snaps level, plumb, square or parallel within this many degrees
+// (FreeCAD: 2). The user's top line, pointed 3 degrees off level, came out slanted (engine batch 1).
+constexpr double alignmentSnapDegrees = 5;
+
 bool isParallelAngle(double referenceAngle, double candidateAngle)
 {
     using std::numbers::pi;
-    constexpr double angleDevRad = Base::toRadians<double>(2);
+    constexpr double angleDevRad = Base::toRadians<double>(alignmentSnapDegrees);
 
     const double distance = angleDistance(referenceAngle, candidateAngle);
     return distance < angleDevRad || std::abs(distance - pi) < angleDevRad;
@@ -75,7 +79,7 @@ bool isParallelAngle(double referenceAngle, double candidateAngle)
 bool isPerpendicularAngle(double referenceAngle, double candidateAngle)
 {
     using std::numbers::pi;
-    constexpr double angleDevRad = Base::toRadians<double>(2);
+    constexpr double angleDevRad = Base::toRadians<double>(alignmentSnapDegrees);
 
     return std::abs(angleDistance(referenceAngle, candidateAngle) - 0.5 * pi) < angleDevRad;
 }
@@ -936,7 +940,7 @@ bool DrawSketchHandler::seekAlignmentAutoConstraint(
 )
 {
     using std::numbers::pi;
-    constexpr double angleDevRad = Base::toRadians<double>(2);
+    constexpr double angleDevRad = Base::toRadians<double>(alignmentSnapDegrees);
 
     AutoConstraint constr;
     constr.Type = Sketcher::None;

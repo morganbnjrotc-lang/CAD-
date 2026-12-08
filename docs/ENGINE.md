@@ -50,15 +50,15 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | Batch | Steps | What gets built | Tools it uses (new ones in bold) |
 |---|---|---|---|
 | 1 | 1–5 | Crankcase: profile, extrude, shell, deck plate, bearing bosses | **New Part, Sketch, Line, Arc, Circle, Rectangle, Construction, typed positions and sizes, Coincident, Tangent, Vertical, Horizontal, Symmetric, Dimension (radius, distance, diameter), Show Unconstrained, Project, Extrude (symmetric, reversed), Shell, Mirror (pattern)** |
-| 2 | 6–10 | Crankcase: bearing seats, feet and their holes, inspection opening, name, rounded edges | **Hole (counterbored, through), Point, Point Pattern, Rectangular Pattern, Ellipse, Cut, Text, Emboss, Fillet, Chamfer, Equal, Vertical Distance, Look at Sketch** |
-| 3 | 11–15 | Cylinder: flange, barrel and bore, fins, held down | **Sketch fillet, Carbon Copy, Revolve, Multi-Transform, Draft, Library (screws through several parts), Lock Position** |
-| 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Fully Constrain** |
+| 2 | 6–10 | Crankcase: bearing seats, a foot plate and its holes, inspection opening, rounded corners | **Hole (counterbored, through; a bolt's clearance hole), Point, Mirror of a hole, Ellipse, Extrude's Output (Cut), the view's toolbar, Fillet, Chamfer, Look at Sketch; inches as fractions and thou, the wheel** |
+| 3 | 11–15 | Cylinder: flange, barrel and bore, fins, held down | **Sketch fillet, Carbon Copy, Revolve, Rectangular Pattern, Multi-Transform, Draft, Library (screws through several parts), Lock Position, Equal, Vertical Distance** |
+| 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Point Pattern, Fully Constrain** |
 | 5 | 21–25 | Crankshaft | **Trim, Extend, Split, Join, Perpendicular, Parallel, Angle, Revolve about an axis, Thread, Fix** |
 | 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
 | 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread** |
 | 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off** |
-| 10 | 46–50 | Finishing | **Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
+| 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
 Sketch tools not in a batch above are worked in where they fit (Chamfer in a sketch, Validate, Section View in a
 sketch, Remove Axes Alignment, Delete All); the coverage is checked again before batch 10.
@@ -83,3 +83,30 @@ sketch, Remove Axes Alignment, Delete All); the coverage is checked again before
 5. **Bearing bosses**: a sketch on the front face; Project the bottom round's edge (its center is the crankshaft's);
    a Circle 1.5 in across, its center on the projected round's; Extrude 1/4 in out. Then Mirror (pattern) the boss
    across the front plane (XZ, through the middle) for the back one.
+
+**The user's notes (2026-12-07), fixed before batch 2** ([POLISH](POLISH.md) #48–#53): the top line didn't snap
+square (now within 5°); new features start at inch sizes (Extrude 1 in); "Pad" is gone from the panels; Extrude
+works Inventor's way (Direction, Extents, Distance, Output, More, and a toolbar in the view); a sketch on a face
+opens with the face's edges projected, so steps 4 and 5 need no Project; the deck plate's hiccup was Studio turning
+the reversed plate into a cut (now: Flipped, then Join, and it stays a plate); inches typed three ways (2.5, .125 as
+thou, 1 1/4 with the wheel by 64ths). "Everything else worked great."
+
+## Batch 2: seats, feet, holes, a window, rounded corners (steps 6–10)
+
+Each step done in the app with these clicks and keys first (14 checks; a script builds batch 1 as the user did).
+
+6. **Bearing seats**: a sketch on the front boss's flat face (its edge comes projected), a Point on the projected
+   circle's center; Hole: Standard None, 1/2 in (typed as a fraction), Through all, Counterbore 28 mm across, 8 mm
+   deep (a 6001 ball bearing; the boxes take millimeters and show inches). Mirror the hole across XZ for the back.
+7. **The foot plate**: a sketch on XZ, a Rectangle typed: corner -2.25, -2; 4.5 by 3/8. Extrude: Symmetric (the
+   Direction buttons), 2 1/2 typed in the view's toolbar, Enter. Its top (z -1 5/8) stays under the case's inside
+   bottom (-1 9/16): it doesn't poke into the hollow.
+8. **Foot holes**: a sketch on XY, two Points typed (2, 7/8 and 2, -7/8); Hole: a 1/4 in bolt's clearance hole
+   (Studio's inch start, UNC 1/4, 0.28 in), Through all (from the XY plane down: only the plate is under them).
+   Mirror across YZ: four. (A Mirror of a Rectangular Pattern came out invalid in FreeCAD: the pattern waits for
+   batch 3's fins.)
+9. **Inspection window**: a sketch on YZ, an Ellipse typed: center 0, 1/2; 3/4 level; 3/8. Extrude, Output: Cut
+   (carried over pointing the same way, +X), 2 in: a window in the right wall only.
+10. **Rounded corners**: the foot plate's four upright corners, Fillet 1/16 typed and the wheel up 4 to 1/8 (the
+    case's own upright corners can't be rounded: they run into its round bottom and OpenCASCADE refuses); the
+    deck's hole, Chamfer .03 (shows 30 thou), the wheel up one: 31 thou.

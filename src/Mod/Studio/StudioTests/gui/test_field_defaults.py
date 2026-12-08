@@ -17,9 +17,20 @@ from studio.services.settings import Settings
 PAD = "PartDesign::Pad"
 
 
+def in_units(test, choice):
+    """Switches the app to `choice` ("inches", "millimeters") for the test."""
+    from studio.services import units as units_service
+    from studio.shell import units
+
+    current = units.current()
+    test.addCleanup(current.set_choice, Settings().get(units_service.UNITS))
+    current.set_choice(choice)
+
+
 class MakeDefault(Extruding):
     def setUp(self):
         super().setUp()
+        in_units(self, "inches")
         defaults = FieldDefaults(Settings())
         self.addCleanup(defaults.forget, PAD, "lengthEdit")
         defaults.forget(PAD, "lengthEdit")
@@ -68,7 +79,7 @@ class MakeDefault(Extruding):
         pad = self.open_extrude()
         self.assertAlmostEqual(pad.Length.Value, 0.75 * INCH, places=4)
 
-    def test_forget_default_goes_back_to_freecads_start(self):
+    def test_forget_default_goes_back_to_the_usual_start(self):
         self.open_extrude()
         StudioGui.set_field("lengthEdit", 0.75 * INCH)
         settle(300)
@@ -78,7 +89,16 @@ class MakeDefault(Extruding):
         self.assertIn("Forget Default", self.menu_of("lengthEdit", choose="Forget Default"))
         self.cancel()
         pad = self.open_extrude()
-        self.assertAlmostEqual(pad.Length.Value, 10.0, places=4)  # FreeCAD's own start
+        self.assertAlmostEqual(pad.Length.Value, 1.0 * INCH, places=4)  # the usual start in inches
+
+    def test_in_inches_a_new_extrude_starts_at_one_inch(self):
+        pad = self.open_extrude()
+        self.assertAlmostEqual(pad.Length.Value, 1.0 * INCH, places=4)  # FreeCAD's 10 mm showed as 0.39 in
+
+    def test_in_millimeters_a_new_extrude_starts_at_freecads_ten(self):
+        in_units(self, "millimeters")
+        pad = self.open_extrude()
+        self.assertAlmostEqual(pad.Length.Value, 10.0, places=4)
 
     def test_editing_an_existing_extrude_keeps_its_length(self):
         FieldDefaults(Settings()).make(PAD, "lengthEdit", 0.75 * INCH)

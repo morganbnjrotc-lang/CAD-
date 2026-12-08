@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 
+#include <QAbstractButton>
 #include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
@@ -40,6 +41,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
+#include <QWheelEvent>
 
 #include <CXX/Extensions.hxx>
 
@@ -108,6 +110,9 @@
 #include <Gui/Workbench.h>
 #include <Gui/WorkbenchManager.h>
 
+#include "ExtrudeTools.h"
+#include "InchInput.h"
+
 namespace StudioGui
 {
 
@@ -153,6 +158,8 @@ int keyForCharacter(QChar c)
             return Qt::Key_Minus;
         case '"':
             return Qt::Key_QuoteDbl;
+        case '/':
+            return Qt::Key_Slash;  // fractions, 1 1/4 (engine batch 1)
         default:
             return 0;
     }
@@ -1974,6 +1981,97 @@ public:
             "when it opens a task (a size field gets its number selected). Raises KeyError if none."
         );
         add_varargs_method(
+            "field_text",
+            &Module::fieldText,
+            "field_text(object_name) -> str or None\n\n"
+            "For tests: the text the main window's visible field with that object name shows."
+        );
+        add_varargs_method(
+            "wheel_field",
+            &Module::wheelField,
+            "wheel_field(object_name, notches) -> bool\n\n"
+            "For tests: turns the mouse wheel over the main window's visible size box with that object name,\n"
+            "`notches` notches (up for more, negative for down). False if no such box shows."
+        );
+        add_varargs_method(
+            "restyle_extrude",
+            &Module::restyleExtrudeMethod,
+            "restyle_extrude(output, can_switch, icons) -> bool\n\n"
+            "Reorganizes the open Extrude or Cut panel as Inventor's (Direction, Extents, Distance; Output;\n"
+            "More) and shows its toolbar in the 3D view (engine batch 1). `output`: 'join', 'cut' or\n"
+            "'intersect', what the feature does now; `can_switch` False turns the outputs off (an existing\n"
+            "feature edited); `icons`: {name: SVG file}. FreeCAD's panel keeps doing the work. False if no\n"
+            "Extrude or Cut panel is open."
+        );
+        add_varargs_method(
+            "on_extrude_output",
+            &Module::onExtrudeOutput,
+            "on_extrude_output(callback)\n\n"
+            "callback('join' | 'cut' | 'intersect') when the user picks another output in the Extrude or Cut\n"
+            "panel or its toolbar. Kept for the life of the app."
+        );
+        add_varargs_method(
+            "click_widget",
+            &Module::clickWidget,
+            "click_widget(object_name) -> bool\n\n"
+            "For tests: clicks the middle of the main window's visible widget with that object name, a real\n"
+            "press and release. False if none shows."
+        );
+        add_varargs_method(
+            "widget_state",
+            &Module::widgetState,
+            "widget_state(object_name) -> dict or None\n\n"
+            "For tests: {'visible', 'enabled', 'checked', 'text', 'rect': (x, y, width, height) in the main\n"
+            "window} of the main window's widget with that object name (a visible one first); None if none."
+        );
+        add_varargs_method(
+            "set_choice",
+            &Module::setChoice,
+            "set_choice(object_name, index) -> bool\n\n"
+            "Picks item `index` of the main window's visible list (QComboBox) with that object name, as the\n"
+            "user would (its panel follows). False if none shows."
+        );
+        add_varargs_method(
+            "set_checked",
+            &Module::setChecked,
+            "set_checked(object_name, checked) -> bool\n\n"
+            "Ticks or clears the main window's check box (or checkable button) with that object name, shown\n"
+            "or kept hidden by Studio, as a click would; its panel follows. False if there is none."
+        );
+        add_varargs_method(
+            "install_inch_input",
+            &Module::installInchInputMethod,
+            "install_inch_input()\n\n"
+            "Every size box takes inches written three ways while lengths show in inches (engine batch 1):\n"
+            "decimal (2.5), thou (.125, shown \"125 thou\", the wheel stepping a thou) and fractions (1 1/4,\n"
+            "the wheel stepping a 64th). Through FreeCAD's QuantitySpinBox style hook (docs/CORE_PATCHES.md)."
+        );
+        add_varargs_method(
+            "inch_style",
+            &Module::inchStyle,
+            "inch_style(text) -> 'decimal', 'thou', 'fraction' or None\n\n"
+            "For tests: the style a size box's text is written in (None: it doesn't tell)."
+        );
+        add_varargs_method(
+            "inch_readable",
+            &Module::inchReadableMethod,
+            "inch_readable(text) -> str or None\n\n"
+            "For tests: a fraction (\"1 1/4 in\") written as FreeCAD reads it (\"1.25 in\"); None if none in it."
+        );
+        add_varargs_method(
+            "inch_text",
+            &Module::inchTextMethod,
+            "inch_text(millimeters, style) -> str or None\n\n"
+            "For tests: a size shown in a style ('thou', 'fraction'); None for FreeCAD's own decimal, or a\n"
+            "fraction that isn't a 64th."
+        );
+        add_varargs_method(
+            "inch_stepped",
+            &Module::inchSteppedMethod,
+            "inch_stepped(millimeters, style, steps) -> float or None\n\n"
+            "For tests: the size `steps` wheel notches away in a style (a 64th, a thou); None for decimal."
+        );
+        add_varargs_method(
             "set_field",
             &Module::setField,
             "set_field(object_name, value) -> bool\n\n"
@@ -2083,6 +2181,19 @@ public:
             "dialog holds the Tasks panel (PLAN 4.1). FreeCAD owns it from then on and deletes it when it is\n"
             "taken out (remove_task_panel) or the Tasks panel goes: make it with a parent, so Python doesn't\n"
             "delete it too, and don't use it once taken out. False without a task view or document."
+        );
+        add_varargs_method(
+            "task_titles",
+            &Module::taskTitles,
+            "task_titles() -> [str]\n\n"
+            "The titles of the open task's boxes, top to bottom ([] with no task view)."
+        );
+        add_varargs_method(
+            "set_task_title",
+            &Module::setTaskTitle,
+            "set_task_title(old, new) -> bool\n\n"
+            "Retitles the open task's boxes titled `old` (\"Pad Parameters\" -> \"Extrude\": POLISH #44); False\n"
+            "if none is."
         );
         add_varargs_method(
             "remove_task_panel",
@@ -3159,6 +3270,41 @@ private:
         return Py::Boolean(tasks->isAncestorOf(widget));  // FreeCAD adds it only for a document it shows
     }
 
+    static QList<Gui::TaskView::TaskBox*> taskBoxes()
+    {
+        Gui::TaskView::TaskView* tasks = Gui::Control().taskPanel();
+        return tasks ? tasks->findChildren<Gui::TaskView::TaskBox*>() : QList<Gui::TaskView::TaskBox*>();
+    }
+
+    Py::Object taskTitles(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        Py::List titles;
+        for (Gui::TaskView::TaskBox* box : taskBoxes()) {
+            titles.append(Py::String(box->headerText().toStdString()));
+        }
+        return titles;
+    }
+
+    Py::Object setTaskTitle(const Py::Tuple& args)
+    {
+        char* old = nullptr;
+        char* title = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "ss", &old, &title)) {
+            throw Py::Exception();
+        }
+        bool found = false;
+        for (Gui::TaskView::TaskBox* box : taskBoxes()) {
+            if (box->headerText() == QString::fromUtf8(old)) {
+                box->setHeaderText(QString::fromUtf8(title));
+                found = true;
+            }
+        }
+        return Py::Boolean(found);
+    }
+
     Py::Object removeTaskPanel(const Py::Tuple& args)
     {
         PyObject* object = nullptr;
@@ -3194,6 +3340,270 @@ private:
             return Py::None();
         }
         throw Py::KeyError(std::string("no visible field named ") + name);
+    }
+
+    Py::Object fieldText(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &name)) {
+            throw Py::Exception();
+        }
+        for (QWidget* field : Gui::getMainWindow()->findChildren<QWidget*>(QString::fromUtf8(name))) {
+            if (!inUse(field)) {
+                continue;
+            }
+            if (auto* spinBox = qobject_cast<QAbstractSpinBox*>(field)) {
+                return Py::String(spinBox->text().toStdString());
+            }
+            if (auto* line = qobject_cast<QLineEdit*>(field)) {
+                return Py::String(line->text().toStdString());
+            }
+        }
+        return Py::None();
+    }
+
+    Py::Object wheelField(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        int notches = 0;
+        if (!PyArg_ParseTuple(args.ptr(), "si", &name, &notches)) {
+            throw Py::Exception();
+        }
+        for (auto* box : Gui::getMainWindow()->findChildren<QAbstractSpinBox*>(QString::fromUtf8(name))) {
+            if (!inUse(box)) {
+                continue;
+            }
+            const QPointF at(box->width() / 2.0, box->height() / 2.0);
+            const int step = notches < 0 ? -1 : 1;
+            for (int i = 0; i != notches; i += step) {
+                QWheelEvent wheel(
+                    at,
+                    box->mapToGlobal(at),
+                    QPoint(),
+                    QPoint(0, 120 * step),
+                    Qt::NoButton,
+                    Qt::NoModifier,
+                    Qt::NoScrollPhase,
+                    false
+                );
+                QApplication::sendEvent(box, &wheel);
+            }
+            return Py::True();
+        }
+        return Py::False();
+    }
+
+    Py::Object restyleExtrudeMethod(const Py::Tuple& args)
+    {
+        char* output = nullptr;
+        PyObject* canSwitch = nullptr;
+        PyObject* icons = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "sOO!", &output, &canSwitch, &PyDict_Type, &icons)) {
+            throw Py::Exception();
+        }
+        std::map<std::string, QString> files;
+        for (const auto& item : Py::Dict(icons)) {
+            files[Py::String(item.first).as_std_string()] = QString::fromStdString(
+                Py::String(item.second).as_std_string()
+            );
+        }
+        return Py::Boolean(
+            restyleExtrude(QString::fromUtf8(output), PyObject_IsTrue(canSwitch) == 1, files)
+        );
+    }
+
+    Py::Object onExtrudeOutput(const Py::Tuple& args)
+    {
+        PyObject* callback = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &callback)) {
+            throw Py::Exception();
+        }
+        if (!PyCallable_Check(callback)) {
+            throw Py::TypeError("on_extrude_output: a callable is needed");
+        }
+        setExtrudeOutputCallback(callback);
+        return Py::None();
+    }
+
+    static QWidget* namedWidget(const char* name, bool visibleOnly)
+    {
+        QWidget* hidden = nullptr;
+        for (QWidget* widget : Gui::getMainWindow()->findChildren<QWidget*>(QString::fromUtf8(name))) {
+            if (widget->isVisible()) {
+                return widget;
+            }
+            hidden = hidden ? hidden : widget;
+        }
+        return visibleOnly ? nullptr : hidden;
+    }
+
+    Py::Object clickWidget(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &name)) {
+            throw Py::Exception();
+        }
+        QWidget* widget = namedWidget(name, true);
+        if (widget == nullptr) {
+            return Py::False();
+        }
+        const QPointF at(widget->width() / 2.0, widget->height() / 2.0);
+        const QPointF global = widget->mapToGlobal(at);
+        QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(widget, &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(widget, &release);
+        return Py::True();
+    }
+
+    Py::Object widgetState(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &name)) {
+            throw Py::Exception();
+        }
+        QWidget* widget = namedWidget(name, false);
+        if (widget == nullptr) {
+            return Py::None();
+        }
+        Gui::MainWindow* main = Gui::getMainWindow();
+        QString text;
+        bool checked = false;
+        if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
+            text = button->text();
+            checked = button->isChecked();
+        }
+        else if (auto* label = qobject_cast<QLabel*>(widget)) {
+            text = label->text();
+        }
+        else if (auto* spinBox = qobject_cast<QAbstractSpinBox*>(widget)) {
+            text = spinBox->text();
+        }
+        else if (auto* combo = qobject_cast<QComboBox*>(widget)) {
+            text = combo->currentText();
+        }
+        const QPoint corner = widget->mapTo(main, QPoint(0, 0));
+        Py::Dict state;
+        state["visible"] = Py::Boolean(widget->isVisible());
+        state["enabled"] = Py::Boolean(widget->isEnabled());
+        state["checked"] = Py::Boolean(checked);
+        state["text"] = Py::String(text.toStdString());
+        state["rect"] = Py::TupleN(
+            Py::Long(corner.x()),
+            Py::Long(corner.y()),
+            Py::Long(widget->width()),
+            Py::Long(widget->height())
+        );
+        return state;
+    }
+
+    Py::Object setChoice(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        int index = 0;
+        if (!PyArg_ParseTuple(args.ptr(), "si", &name, &index)) {
+            throw Py::Exception();
+        }
+        auto* combo = qobject_cast<QComboBox*>(namedWidget(name, false));
+        if (combo == nullptr || index < 0 || index >= combo->count()) {
+            return Py::False();
+        }
+        combo->setCurrentIndex(index);
+        Q_EMIT combo->activated(index);  // as the user's pick: some panels follow only that
+        return Py::True();
+    }
+
+    Py::Object setChecked(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        PyObject* checked = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "sO", &name, &checked)) {
+            throw Py::Exception();
+        }
+        auto* button = qobject_cast<QAbstractButton*>(namedWidget(name, false));
+        if (button == nullptr) {
+            return Py::False();
+        }
+        button->setChecked(PyObject_IsTrue(checked) == 1);
+        return Py::True();
+    }
+
+    Py::Object installInchInputMethod(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        installInchInput();
+        return Py::None();
+    }
+
+    static std::optional<InchStyle> inchStyleNamed(const std::string& name)
+    {
+        if (name == "decimal") {
+            return InchStyle::Decimal;
+        }
+        if (name == "thou") {
+            return InchStyle::Thou;
+        }
+        if (name == "fraction") {
+            return InchStyle::Fraction;
+        }
+        return std::nullopt;
+    }
+
+    Py::Object inchStyle(const Py::Tuple& args)
+    {
+        char* text = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &text)) {
+            throw Py::Exception();
+        }
+        const auto style = inchStyleOf(QString::fromUtf8(text));
+        if (!style) {
+            return Py::None();
+        }
+        static const char* names[] = {"decimal", "thou", "fraction"};
+        return Py::String(names[static_cast<int>(*style)]);
+    }
+
+    Py::Object inchReadableMethod(const Py::Tuple& args)
+    {
+        char* text = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &text)) {
+            throw Py::Exception();
+        }
+        const auto readable = inchReadable(QString::fromUtf8(text));
+        return readable ? Py::Object(Py::String(readable->toStdString())) : Py::None();
+    }
+
+    Py::Object inchTextMethod(const Py::Tuple& args)
+    {
+        double millimeters = 0;
+        char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "ds", &millimeters, &name)) {
+            throw Py::Exception();
+        }
+        const auto style = inchStyleNamed(name);
+        if (!style) {
+            throw Py::ValueError(std::string("no inch style named ") + name);
+        }
+        const auto text = inchText(millimeters, *style);
+        return text ? Py::Object(Py::String(text->toStdString())) : Py::None();
+    }
+
+    Py::Object inchSteppedMethod(const Py::Tuple& args)
+    {
+        double millimeters = 0;
+        char* name = nullptr;
+        int steps = 0;
+        if (!PyArg_ParseTuple(args.ptr(), "dsi", &millimeters, &name, &steps)) {
+            throw Py::Exception();
+        }
+        const auto style = inchStyleNamed(name);
+        if (!style) {
+            throw Py::ValueError(std::string("no inch style named ") + name);
+        }
+        const auto stepped = inchStepped(millimeters, *style, steps);
+        return stepped ? Py::Object(Py::Float(*stepped)) : Py::None();
     }
 
     Py::Object setField(const Py::Tuple& args)

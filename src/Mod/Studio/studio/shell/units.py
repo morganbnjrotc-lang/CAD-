@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Inches or millimeters in the app (PLAN 3.1): applied at startup, ☰ › Units, and files opened later take
-the user's units (see studio.services.units for why)."""
+the user's units (see studio.services.units for why). In inches, every size box takes inches written three ways:
+decimal, thou (.125) and fractions (1 1/4), the mouse wheel stepping a thou or a 64th (StudioGui.install_inch_input,
+engine batch 1)."""
 
 import FreeCAD
 import FreeCADGui
@@ -104,6 +106,12 @@ def install_once():
 
         _units = Units(Settings(), units.FreeCADUnits())
         _units.apply()
+        try:
+            import StudioGui
+
+            StudioGui.install_inch_input()
+        except ImportError as exc:
+            FreeCAD.Console.PrintWarning(f"Studio: inches only as decimals ({exc})\n")
         _observer = _OpenedDocuments(_units)
         FreeCAD.addDocumentObserver(_observer)
         if window.current() is not None:

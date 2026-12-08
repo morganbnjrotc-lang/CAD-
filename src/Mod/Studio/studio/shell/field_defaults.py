@@ -3,8 +3,8 @@
 
 Right-clicking a size box in a Part Design feature's panel offers Make Default (and Forget Default once
 one is made); StudioGui shows the menu with FreeCAD's items first. When a tool then makes a new feature
-of that type, its panel's boxes start with the defaults made. Editing an existing feature keeps its
-values.
+of that type, its panel's boxes start with the defaults made, and in inches with Studio's inch starts where no
+default is made (studio.services.field_defaults). Editing an existing feature keeps its values.
 """
 
 import FreeCAD
@@ -58,7 +58,7 @@ class Defaults:
             _tell(f"New {_short(kind)} features will start with this value")
         elif label == FORGET:
             self._store.forget(kind, field)
-            _tell(f"New {_short(kind)} features will start with FreeCAD's value again")
+            _tell(f"New {_short(kind)} features will start with the usual value again")
 
     # -- a new feature's panel opens ---------------------------------------------------------
     def slotInEdit(self, view_provider):
@@ -67,16 +67,29 @@ class Defaults:
         if obj is None or self._created.last != (obj.Document.Name, obj.Name):
             return  # an existing feature edited: its own values stay
         self._created.last = None  # new only for the panel its tool opened, not when edited later
-        defaults = self._store.for_feature(kind)
+        defaults = self._store.for_feature(kind, _units())
         if defaults:
-            QtCore.QTimer.singleShot(0, lambda: _fill(defaults))
+            QtCore.QTimer.singleShot(0, lambda: _fill(defaults, kind))
 
 
-def _fill(defaults):
+def _units():
+    from studio.shell import units
+
+    current = units.current()
+    return current.units if current is not None and current.units else "millimeters"
+
+
+def _fill(defaults, kind=""):
     import StudioGui  # C++: Python wrappers of FreeCAD's panels make FreeCAD abort at exit
+
+    from studio.shell import feature_panels
 
     for field, value in defaults.items():
         StudioGui.set_field(field, value)
+    if kind in feature_panels.PICKING:
+        # A size set in Fillet's or Chamfer's panel stops it picking edges (FreeCAD shows the result): a size the
+        # panel starts with mustn't, they open ready to pick (studio.shell.feature_panels)
+        StudioGui.start_picking()
 
 
 def _short(kind):
