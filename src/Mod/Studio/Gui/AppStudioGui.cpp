@@ -110,6 +110,7 @@
 #include <Gui/Workbench.h>
 #include <Gui/WorkbenchManager.h>
 
+#include "ConsoleListener.h"
 #include "ExtrudeTools.h"
 #include "InchInput.h"
 
@@ -1994,6 +1995,14 @@ public:
             "`notches` notches (up for more, negative for down). False if no such box shows."
         );
         add_varargs_method(
+            "on_console",
+            &Module::onConsole,
+            "on_console(callback)\n\n"
+            "callback(kind, source, text) for each warning and error FreeCAD's console gets ('warning', 'error',\n"
+            "'critical'), on the main thread after the message: the journal's (studio.shell.journal). Kept for the\n"
+            "life of the app; a second call replaces the callback."
+        );
+        add_varargs_method(
             "restyle_extrude",
             &Module::restyleExtrudeMethod,
             "restyle_extrude(output, can_switch, icons) -> bool\n\n"
@@ -3391,6 +3400,19 @@ private:
             return Py::True();
         }
         return Py::False();
+    }
+
+    Py::Object onConsole(const Py::Tuple& args)
+    {
+        PyObject* callback = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &callback)) {
+            throw Py::Exception();
+        }
+        if (!PyCallable_Check(callback)) {
+            throw Py::TypeError("on_console: a callable is needed");
+        }
+        listenToConsole(callback);
+        return Py::None();
     }
 
     Py::Object restyleExtrudeMethod(const Py::Tuple& args)

@@ -31,6 +31,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
                                   grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
                                   pipe, shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
                                   tool_groups, units, warmup, window)
+        from studio.shell import journal
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -38,6 +39,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         shortcuts.install_once()
         # Top bar, toolbar that follows the selection, status-bar hint (docs/adr/0009).
         window.install_once()
+        # A journal of what is done, kept on this computer, for finding what went wrong; F9 marks a problem.
+        journal.install_once()
         # Every tool in Fusion's groups on the top bar (Create, Modify…); right-click one to pin it (PLAN 3.17).
         tool_groups.install_once()
         # Studio's look: Fusion, its light or dark palette, 3D colors; follows Windows (docs/adr/0010).
@@ -166,6 +169,29 @@ class _FullyConstrain:
 
 
 FreeCADGui.addCommand("Studio_FullyConstrain", _FullyConstrain())
+
+
+class _MarkProblem:
+    """Marks a problem in the journal: a note, a picture of the window and a copy of the design, next to the
+    journal (F9; studio.shell.journal)."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Mark a Problem",
+            "ToolTip": "Puts your note, a picture of the window and a copy of the design in the journal, for finding "
+                       "what went wrong",
+        }
+
+    def IsActive(self):
+        return True
+
+    def Activated(self):
+        from studio.shell import journal
+
+        journal.mark_problem()
+
+
+FreeCADGui.addCommand("Studio_MarkProblem", _MarkProblem())
 
 
 class _PanelButton:

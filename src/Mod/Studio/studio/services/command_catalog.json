@@ -1673,6 +1673,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/library.svg"
   },
   {
+   "name": "Studio_MarkProblem",
+   "workbench": null,
+   "menu_text": "Mark a Problem",
+   "tooltip": "Puts your note, a picture of the window and a copy of the design in the journal, for finding what went wrong",
+   "shortcut": "",
+   "icon": null
+  },
+  {
    "name": "Studio_MeshGears",
    "workbench": null,
    "menu_text": "Mesh Gears",

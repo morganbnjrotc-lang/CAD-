@@ -4,7 +4,7 @@
 # (docs/adr/0007-lazy-loading-command-catalog.md). Built next to Studio's Python files
 # (build/Mod/Studio/StudioGui.pyd) by SET_BIN_DIR.
 
-add_library(StudioGui SHARED AppStudioGui.cpp ExtrudeTools.cpp ExtrudeTools.h InchInput.cpp InchInput.h)
+add_library(StudioGui SHARED AppStudioGui.cpp ConsoleListener.cpp ConsoleListener.h ExtrudeTools.cpp ExtrudeTools.h InchInput.cpp InchInput.h)
 
 target_include_directories(
     StudioGui

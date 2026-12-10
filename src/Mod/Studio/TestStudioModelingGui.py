@@ -17,6 +17,7 @@ from StudioTests.gui.test_field_defaults import MakeDefault  # noqa: F401
 from StudioTests.gui.test_panel_titles import PanelTitles  # noqa: F401
 from StudioTests.gui.test_face_edges import SketchOnAFace  # noqa: F401
 from StudioTests.gui.test_extrude_tools import InventorPanel, Output, ViewToolbar  # noqa: F401
+from StudioTests.gui.test_journal import JournalInTheApp  # noqa: F401
 from StudioTests.gui.test_hole_chamfer import ChamferHole  # noqa: F401
 from StudioTests.gui.test_export_threads import AThreadNotModeled, ExportedThreads  # noqa: F401
 from StudioTests.gui.test_thread_fit import ThreadFit  # noqa: F401

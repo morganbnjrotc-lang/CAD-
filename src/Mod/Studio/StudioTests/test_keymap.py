@@ -84,10 +84,11 @@ class Defaults(KeymapTestCase):
     def test_studio_defaults_in_global(self):
         # E / F / Shift+F from PLAN 2.4; S and Ctrl+K open the command palette (the user's choice for
         # 2.5: S like Fusion 360 outside sketches, where S is Sketcher's; Ctrl+K everywhere). While
-        # sketching, X switches construction, as in Fusion (the user asked for a way to it, PLAN 3.13).
+        # sketching, X switches construction, as in Fusion (the user asked for a way to it, PLAN 3.13). F9 marks a
+        # problem in the journal (the user's pick, 2026-12-09, ADR 0038).
         self.assertEqual(STUDIO_DEFAULTS, {
             GLOBAL: {"E": "PartDesign_Pad", "F": "Std_ViewFitSelection", "Shift+F": "Std_ViewFitAll",
-                     "S": "Studio_CommandPalette", "Ctrl+K": "Studio_CommandPalette"},
+                     "S": "Studio_CommandPalette", "Ctrl+K": "Studio_CommandPalette", "F9": "Studio_MarkProblem"},
             "SketcherWorkbench": {"X": "Studio_Construction"},
         })
 
