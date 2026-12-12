@@ -2213,7 +2213,7 @@ void DSHPolyLineController::addStepConstraints()
         if (p4set) {
             Gui::cmdAppObjectArgs(
                 obj,
-                "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+                "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
                 lastCurve,
                 fabs(Base::toRadians(p4))
             );

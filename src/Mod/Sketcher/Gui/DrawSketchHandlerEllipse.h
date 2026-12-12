@@ -863,7 +863,7 @@ void DSHEllipseController::addConstraints()
             auto constraintAngle = [&]() {
                 Gui::cmdAppObjectArgs(
                     handler->sketchgui->getObject(),
-                    "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+                    "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
                     firstLine,
                     angle
                 );

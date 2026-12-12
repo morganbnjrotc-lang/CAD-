@@ -742,7 +742,7 @@ void DSHArcOfHyperbolaController::addConstraints()
     auto constraintMajorAngle = [&]() {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
             majorLine,
             handler->majorAxis().Angle() - std::numbers::pi  // the major line is reversed compared
                                                              // to how the input looks like

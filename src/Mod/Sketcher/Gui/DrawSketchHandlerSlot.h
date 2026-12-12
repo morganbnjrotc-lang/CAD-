@@ -789,7 +789,7 @@ void DSHSlotController::addConstraints()
             && lastType != Sketcher::Perpendicular && lastType != Sketcher::Parallel) {
             Gui::cmdAppObjectArgs(
                 obj,
-                "addConstraint(Sketcher.Constraint('Angle',%d,%d,%f)) ",
+                "addConstraint(Sketcher.Constraint('Angle',%d,%d,%.17g)) ",
                 Sketcher::GeoEnum::HAxis,
                 firstCurve + 2,
                 handler->angle

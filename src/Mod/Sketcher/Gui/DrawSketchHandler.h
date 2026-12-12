@@ -344,6 +344,11 @@ protected:
     bool filterRedundantAutoConstraints(
         std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
     );
+    /// Studio: drops the autoconstraints that repeat constraints already in the sketch (typed ones);
+    /// false if the sketch's own constraints are redundant.
+    bool dropAutoConstraintsRepeatingSketch(
+        std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
+    );
     void addGeneratedAutoConstraints(
         const std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
     );

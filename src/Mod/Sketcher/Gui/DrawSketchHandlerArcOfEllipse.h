@@ -766,7 +766,7 @@ void DSHArcOfEllipseController::addConstraints()
     auto constraintFirstAngle = [&]() {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
             (majorRadius == handler->firstRadius()) ? majorLine : minorLine,
             handler->firstAxis().Angle()
         );

@@ -1585,6 +1585,66 @@ bool DrawSketchHandler::generateOneAutoConstraintFromSuggestion(
     return true;
 }
 
+namespace
+{
+// How many constraints a diagnosis named redundant: those of the sketch, and all of them.
+std::pair<std::size_t, std::size_t> namedRedundant(const Sketcher::SketchObject* sketchobject)
+{
+    const int lastsketchconstraintindex = sketchobject->Constraints.getSize() - 1;
+    const auto& redundants = sketchobject->getLastRedundant();
+    const auto sketchs = std::count_if(redundants.begin(), redundants.end(), [&](int redundant) {
+        return redundant - 1 <= lastsketchconstraintindex;
+    });
+    return {static_cast<std::size_t>(sketchs), redundants.size()};
+}
+}  // namespace
+
+bool DrawSketchHandler::dropAutoConstraintsRepeatingSketch(
+    std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
+)
+{
+    auto sketchobject = getSketchObject();
+    const int lastsketchconstraintindex = sketchobject->Constraints.getSize() - 1;
+
+    auto diagnoseWithout = [&](std::size_t skipped) {
+        auto others = toPointerVector(autoConstraints);
+        if (skipped < others.size()) {
+            others.erase(std::next(others.begin(), skipped));
+        }
+        sketchobject->diagnoseAdditionalConstraints(others);
+        return namedRedundant(sketchobject);
+    };
+
+    while (true) {
+        const auto now = diagnoseWithout(autoConstraints.size());
+        if (now.second == 0) {
+            return true;
+        }
+        if (now.first == 0) {  // only autoconstraints named: drop them
+            auto redundants = sketchobject->getLastRedundant();
+            for (auto it = redundants.rbegin(); it != redundants.rend(); ++it) {
+                autoConstraints.erase(
+                    std::next(autoConstraints.begin(), *it - 1 - lastsketchconstraintindex - 1)
+                );
+            }
+            continue;
+        }
+        std::size_t best = autoConstraints.size();
+        auto bestNamed = now;
+        for (std::size_t i = autoConstraints.size(); i-- > 0;) {
+            const auto named = diagnoseWithout(i);
+            if (named < bestNamed) {
+                best = i;
+                bestNamed = named;
+            }
+        }
+        if (best == autoConstraints.size()) {
+            return false;  // no autoconstraint takes it away
+        }
+        autoConstraints.erase(std::next(autoConstraints.begin(), best));
+    }
+}
+
 bool DrawSketchHandler::filterRedundantAutoConstraints(
     std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
 )
@@ -1610,6 +1670,7 @@ bool DrawSketchHandler::filterRedundantAutoConstraints(
         auto lastsketchconstraintindex = sketchobject->Constraints.getSize() - 1;
 
         auto redundants = sketchobject->getLastRedundant();  // redundants is always sorted
+        bool sketchConstraintNamed = false;
 
         for (int index = redundants.size() - 1; index >= 0; index--) {
             int redundantconstraintindex = redundants[index] - 1;
@@ -1618,8 +1679,19 @@ bool DrawSketchHandler::filterRedundantAutoConstraints(
                 autoConstraints.erase(std::next(autoConstraints.begin(), removeindex));
             }
             else {
-                return false;
+                sketchConstraintNamed = true;
             }
+        }
+
+        // Studio (POLISH #69): the solver may name a constraint already in the sketch, one typed
+        // in the tool's boxes, rather than the autoconstraint repeating it (a polygon typed at the
+        // origin with its corner at 0 degrees and the pointer resting on the X axis: the snaps
+        // repeat the typed center and angle). FreeCAD gave up here and added none of the
+        // autoconstraints ("Please report!"). Drop the autoconstraints instead: each time the one
+        // whose removal leaves the fewest of the sketch's own constraints named (the last first),
+        // then any named autoconstraint, until nothing is redundant.
+        if (sketchConstraintNamed && !dropAutoConstraintsRepeatingSketch(autoConstraints)) {
+            return false;  // the sketch's own constraints are redundant
         }
 
         // NOTE: If we removed all redundants in the list, then at this moment there are no

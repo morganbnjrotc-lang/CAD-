@@ -187,8 +187,9 @@ used where a sketch isn't (the chamber's came out fully constrained from what wa
 Found while checking, and fixed before the user got it (POLISH #67, #70–#72): Extrude's Flipped froze the app on the busy
 cylinder (Studio's call after a release ran a boolean inside FreeCAD's); Draft with no neutral plane broke the part;
 the chamber's sketch was hidden inside the head (sketches now open sliced); Sketch in a design just opened asked
-FreeCAD's "which part"; a polygon typed at the origin printed "Please report!". Open, asked of the user (POLISH #68,
-#69): typed angles rounded in radians (the chamber's arc typed by its sweep came out a hair off level, and Part Design's
-Revolve Cut gave an invalid solid; the step draws it by clicks), and FreeCAD's filter of a snap's constraints giving up
-with "Please report!" when the solver names a typed one (seen once in step 17's typed Rectangle).
+FreeCAD's "which part"; a polygon typed at the origin printed "Please report!". Then, with the user's OK (POLISH #68,
+#69): typed angles are kept exactly (they were rounded in radians: the chamber's arc typed by its sweep came out a hair
+off level, and Part Design's Revolve Cut gave an invalid solid; the step still draws it by clicks), and FreeCAD's filter
+of a snap's constraints drops the snaps repeating a typed one instead of giving up with "Please report!" (seen once in
+step 17's typed Rectangle).
 

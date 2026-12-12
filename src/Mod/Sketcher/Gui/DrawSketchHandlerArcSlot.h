@@ -1209,7 +1209,7 @@ void DSHArcSlotController::addConstraints()
     auto constraintArcAngle = [&]() {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
             firstCurve,
             fabs(handler->arcAngle)
         );

@@ -625,7 +625,7 @@ void DSHArcOfParabolaController::addConstraints()
     auto constraintAngle = [&]() {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
             line,
             handler->axis().Angle()
         );

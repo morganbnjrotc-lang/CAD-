@@ -12,6 +12,8 @@
   to click for its Dimension ("you never have to ask if you feel like something is too hard to click").
 """
 
+import math
+
 import FreeCAD
 import Part
 import Sketcher
@@ -236,9 +238,9 @@ class Fillets(SketchInput):
 
 class Polygons(SketchInput):
     """A polygon typed at the origin (engine batch 4: the spark plug's hexagon, its center typed 0, 0 and its size): no
-    red "Redundant constraint is not an autoconstraint ... Please report!" from FreeCAD, and fully constrained. (The
-    Inscribed way still says it when the pointer rests on an axis as its angle is typed: FreeCAD's filter of a snap's
-    constraints gives up when the solver names a typed one; POLISH #69.)"""
+    red "Redundant constraint is not an autoconstraint ... Please report!" from FreeCAD, and fully constrained. The
+    Inscribed way's corner typed at angle 0 with the pointer resting on the X axis snaps onto it too: FreeCAD's filter
+    of a snap's constraints gave up when the solver named the typed one, not the snap (POLISH #69)."""
 
     def typed_at_the_origin(self, method):
         from studio.shell import sketching
@@ -246,7 +248,7 @@ class Polygons(SketchInput):
 
         def draw():
             self.tool("Sketcher_CreateHexagon")
-            if method:
+            if method is not None:
                 sketching.use_method(method)
                 settle(300)
             self.move(0.12, 0.1)
@@ -265,3 +267,37 @@ class Polygons(SketchInput):
 
     def test_circumscribed(self):
         self.typed_at_the_origin(1)
+
+    def test_inscribed_with_the_pointer_on_an_axis(self):
+        self.typed_at_the_origin(0)
+
+
+class TypedAngles(SketchInput):
+    """An angle typed is kept exactly (POLISH #68): FreeCAD wrote typed angles in radians to 6 decimals (1.570796 for
+    90), so engine batch 4's chamber, a quarter circle typed 90 with its end on the axis, came out 0.0000003 off level
+    at its start, and its section revolved into an invalid solid."""
+
+    def angle(self):
+        values = [c.Value for c in self.constraints("Angle")]
+        self.assertEqual(len(values), 1, self.kinds())
+        return values[0]
+
+    def test_an_arcs_typed_sweep(self):
+        self.tool("Sketcher_CreateArc")
+        self.move(1.1, 1.05)
+        self.type("1{Tab}1{Return}")  # its center
+        self.move(1.6, 1.05)
+        self.type("0.5{Tab}0{Return}")  # radius, start angle
+        self.move(1.05, 1.6)
+        self.type("90{Return}")  # sweep
+        self.finish()
+        self.assertAlmostEqual(self.angle(), math.pi / 2, delta=1e-12)
+
+    def test_a_lines_typed_angle(self):
+        self.tool("Sketcher_CreateLine")
+        self.move(0.6, 0.55)
+        self.type("0.5{Tab}0.5{Return}")  # where it starts
+        self.move(1.4, 1.0)
+        self.type("1{Tab}30{Return}")  # length, angle
+        self.finish()
+        self.assertAlmostEqual(self.angle(), math.radians(30), delta=1e-12)

@@ -777,7 +777,7 @@ void SketcherGui::ConstraintLineByAngle(int geoId, double angle, App::DocumentOb
     else {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%d,%.17g)) ",
             Sketcher::GeoEnum::HAxis,
             geoId,
             angle
@@ -805,7 +805,7 @@ void SketcherGui::Constraint2LinesByAngle(int geoId1, int geoId2, double angle, 
     else {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d, 2, %d, 1, %f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d, 2, %d, 1, %.17g)) ",
             geoId1,
             geoId2,
             angle

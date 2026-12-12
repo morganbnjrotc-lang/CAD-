@@ -3124,7 +3124,7 @@ void DSHRectangleController::addConstraints()
                 // At odd multiples of 90 degrees, a perpendicular constraint was already created.
                 Gui::cmdAppObjectArgs(
                     obj,
-                    "addConstraint(Sketcher.Constraint('Angle',%d,%d,%d,%d,%f)) ",
+                    "addConstraint(Sketcher.Constraint('Angle',%d,%d,%d,%d,%.17g)) ",
                     firstCurve + 1,
                     1,
                     firstCurve,
@@ -3156,7 +3156,7 @@ void DSHRectangleController::addConstraints()
                 // At odd multiples of 90 degrees, a perpendicular constraint was already created.
                 Gui::cmdAppObjectArgs(
                     obj,
-                    "addConstraint(Sketcher.Constraint('Angle',%d,%d,%d,%d,%f)) ",
+                    "addConstraint(Sketcher.Constraint('Angle',%d,%d,%d,%d,%.17g)) ",
                     firstCurve,
                     1,
                     firstCurve + 3,

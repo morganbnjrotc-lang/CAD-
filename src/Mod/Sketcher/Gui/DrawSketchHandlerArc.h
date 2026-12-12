@@ -1127,7 +1127,7 @@ void DSHArcController::addConstraints()
         if (p4set && handler->AutoConstraints.empty()) {
             Gui::cmdAppObjectArgs(
                 obj,
-                "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+                "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
                 firstCurve,
                 Base::toRadians(p4)
             );
@@ -1160,7 +1160,7 @@ void DSHArcController::addConstraints()
     auto constraintp5angle = [&]() {
         Gui::cmdAppObjectArgs(
             obj,
-            "addConstraint(Sketcher.Constraint('Angle',%d,%f)) ",
+            "addConstraint(Sketcher.Constraint('Angle',%d,%.17g)) ",
             firstCurve,
             fabs(handler->arcAngle)
         );
