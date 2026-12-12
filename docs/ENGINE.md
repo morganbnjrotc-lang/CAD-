@@ -144,3 +144,21 @@ a sketch fillet starts at a fifth of the shorter side, so on short sides it is t
 Dimension (the barrel's section has none); a Point typed exactly onto a spot that snaps (a round's center) gets the
 snap's Coincident and the typed distances, redundant (FreeCAD's Point tool doesn't check, its Line tool does):
 step 15 clicks those spots.
+
+### Batch 3's notes (2026-12-11)
+
+The user's try, read with the journal: "over all this went well". Fixed before batch 4 (POLISH #60–#66):
+
+- Line goes on from where the last line ended, until one ends on a point already there or Escape (step 11's
+  half section no longer needs each end clicked again).
+- Enter starts the tool used last again, as in AutoCAD; the status bar says which.
+- The brim was hard to pick for its sketch (a click by its edge takes the edge): Sketch with nothing picked asks for a
+  flat face or a plane and only those can be picked; Sketch with an edge picked goes on the face beside it.
+- A used sketch couldn't be picked in the view for a second Revolve: Extrude, Cut, Revolve and Revolve Cut with
+  nothing picked show the part's sketches and ask for one.
+- Constrain › Vertical (making points level) was taken for the vertical dimension: Horizontal Dimension and Vertical
+  Dimension now sit next to Dimension; the others read Make Horizontal, Make Vertical.
+- From the checks: a typed Point on a snap is held once; Fillet takes its radius typed and dimensions its rounds (the
+  first, the rest Equal to it), so no tiny arc needs clicking.
+
+The user's standing OK: whatever is hard to click is fixed without asking, and each batch is checked for such spots.

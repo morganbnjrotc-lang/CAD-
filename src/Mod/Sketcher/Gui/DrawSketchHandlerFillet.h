@@ -116,7 +116,7 @@ using DSHFilletController = DrawSketchDefaultWidgetController<
     DrawSketchHandlerFillet,
     StateMachines::TwoSeekEnd,
     /*PAutoConstraintSize =*/0,
-    /*OnViewParametersT =*/OnViewParameters<0, 0>,  // NOLINT
+    /*OnViewParametersT =*/OnViewParameters<1, 1>,  // NOLINT: the radius (size), typed (A&B CAD)
     /*WidgetParametersT =*/WidgetParameters<0, 0>,  // NOLINT
     /*WidgetCheckboxesT =*/WidgetCheckboxes<1, 1>,  // NOLINT
     /*WidgetComboboxesT =*/WidgetComboboxes<1, 1>,  // NOLINT
@@ -164,6 +164,97 @@ private:
             && obj->getGeometry(geoIds[1])->is<Part::GeomLineSegment>();
     }
 
+    /// FreeCAD's guess at a corner's radius: a fifth of the shorter side (and the corner's angle); -1 if none.
+    double guessRadius(int vertexId) const
+    {
+        SketchObject* obj = sketchgui->getSketchObject();
+        int GeoId;
+        PointPos PosId = PointPos::none;
+        obj->getGeoVertexIndex(vertexId, GeoId, PosId);
+        if (PosId != PointPos::start && PosId != PointPos::end) {
+            return -1;
+        }
+        std::vector<int> GeoIdList;
+        std::vector<Sketcher::PointPos> PosIdList;
+        obj->getDirectlyCoincidentPoints(GeoId, PosId, GeoIdList, PosIdList);
+        GeoIdList = obj->chooseFilletsEdges(GeoIdList);
+        if (GeoIdList.size() != 2 || GeoIdList[0] < 0 || GeoIdList[1] < 0) {
+            return -1;
+        }
+        const Part::Geometry* geo1 = obj->getGeometry(GeoIdList[0]);
+        const Part::Geometry* geo2 = obj->getGeometry(GeoIdList[1]);
+        if (!isLineSegment(*geo1) || !isLineSegment(*geo2)) {
+            return -1;
+        }
+        auto* line1 = static_cast<const Part::GeomLineSegment*>(geo1);
+        auto* line2 = static_cast<const Part::GeomLineSegment*>(geo2);
+        Base::Vector3d dir1 = line1->getEndPoint() - line1->getStartPoint();
+        Base::Vector3d dir2 = line2->getEndPoint() - line2->getStartPoint();
+        if (PosIdList[0] == PointPos::end) {
+            dir1 *= -1;
+        }
+        if (PosIdList[1] == PointPos::end) {
+            dir2 *= -1;
+        }
+        double l1 = dir1.Length();
+        double l2 = dir2.Length();
+        double angle = dir1.GetAngle(dir2);
+        return (l1 < l2 ? l1 : l2) * 0.2 * sin(angle / 2);
+    }
+
+    // A&B CAD (CORE_PATCHES.md), Inventor's 2D Fillet: the radius can be typed while the tool is on, and the
+    // tool dimensions the round it makes; the rounds after it in the same go are made that size and Equal to it.
+    // FreeCAD guessed each one's size (tiny on short sides) and left it to be clicked for a Dimension.
+    bool firstRoundStands(SketchObject* obj) const
+    {
+        if (firstRound < 0 || firstRound > obj->getHighestCurveIndex()) {
+            return false;
+        }
+        auto* geo = obj->getGeometry(firstRound);
+        return geo && geo->is<Part::GeomArcOfCircle>()
+            && std::abs(static_cast<const Part::GeomArcOfCircle*>(geo)->getRadius() - setRadius)
+            < Precision::Confusion();
+    }
+
+    /// The size to make: the typed one, else that of this go's first round, else FreeCAD's guess.
+    double sizeFor(double guess) const
+    {
+        if (typedRadius > Precision::Confusion()) {
+            return typedRadius;
+        }
+        if (setRadius > Precision::Confusion() && firstRoundStands(sketchgui->getSketchObject())) {
+            return setRadius;
+        }
+        return guess;
+    }
+
+    /// The round just made (a geometry after `before`): Equal to this go's first if the same size, else dimensioned.
+    void dimensionRound(SketchObject* obj, int before)
+    {
+        if (constructionMethod() != ConstructionMethod::Fillet) {
+            return;
+        }
+        int arc = GeoEnum::GeoUndef;
+        for (int i = before + 1; i <= obj->getHighestCurveIndex(); ++i) {
+            if (obj->getGeometry(i)->is<Part::GeomArcOfCircle>()) {
+                arc = i;
+                break;
+            }
+        }
+        if (arc == GeoEnum::GeoUndef) {
+            return;
+        }
+        double radius = static_cast<const Part::GeomArcOfCircle*>(obj->getGeometry(arc))->getRadius();
+        if (firstRoundStands(obj) && std::abs(radius - setRadius) < Precision::Confusion()) {
+            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('Equal',%d,%d))", firstRound, arc);
+        }
+        else {
+            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('Radius',%d,%f))", arc, radius);
+            firstRound = arc;
+            setRadius = radius;
+        }
+    }
+
     void updateDataAndDrawToPosition(Base::Vector2d onSketchPos) override
     {
         switch (state()) {
@@ -171,6 +262,15 @@ private:
                 vtId = getPreselectPoint();
                 geoId1 = getPreselectCurve();
                 firstPos = onSketchPos;
+                if (vtId != -1) {
+                    double guess = guessRadius(vtId);
+                    if (guess > 0) {
+                        shownRadius = sizeFor(guess);
+                    }
+                }
+                else if (setRadius > 0 || typedRadius > 0) {
+                    shownRadius = sizeFor(shownRadius);
+                }
             } break;
             case SelectMode::SeekSecond: {
                 geoId2 = getPreselectCurve();
@@ -195,40 +295,22 @@ private:
             if (PosId == PointPos::start || PosId == PointPos::end) {
 
                 // guess fillet radius
-                double radius = -1;
+                double radius = guessRadius(vtId);
                 std::vector<int> GeoIdList;
                 std::vector<Sketcher::PointPos> PosIdList;
                 obj->getDirectlyCoincidentPoints(GeoId, PosId, GeoIdList, PosIdList);
                 GeoIdList = obj->chooseFilletsEdges(GeoIdList);
                 if (GeoIdList.size() == 2 && GeoIdList[0] >= 0 && GeoIdList[1] >= 0) {
-                    const Part::Geometry* geo1 = obj->getGeometry(GeoIdList[0]);
-                    const Part::Geometry* geo2 = obj->getGeometry(GeoIdList[1]);
-
-                    construction = GeometryFacade::getConstruction(geo1)
-                        && GeometryFacade::getConstruction(geo2);
-
-                    if (isLineSegment(*geo1) && isLineSegment(*geo2)) {
-                        auto* line1 = static_cast<const Part::GeomLineSegment*>(geo1);
-                        auto* line2 = static_cast<const Part::GeomLineSegment*>(geo2);
-                        Base::Vector3d dir1 = line1->getEndPoint() - line1->getStartPoint();
-                        Base::Vector3d dir2 = line2->getEndPoint() - line2->getStartPoint();
-                        if (PosIdList[0] == PointPos::end) {
-                            dir1 *= -1;
-                        }
-                        if (PosIdList[1] == PointPos::end) {
-                            dir2 *= -1;
-                        }
-                        double l1 = dir1.Length();
-                        double l2 = dir2.Length();
-                        double angle = dir1.GetAngle(dir2);
-                        radius = (l1 < l2 ? l1 : l2) * 0.2 * sin(angle / 2);
-                    }
+                    construction = GeometryFacade::getConstruction(obj->getGeometry(GeoIdList[0]))
+                        && GeometryFacade::getConstruction(obj->getGeometry(GeoIdList[1]));
                 }
                 if (radius < 0) {
                     return;
                 }
+                radius = sizeFor(radius);
 
-                int filletGeoId = getHighestCurveIndex() + (isChamfer ? 2 : 1);
+                int before = getHighestCurveIndex();
+                int filletGeoId = before + (isChamfer ? 2 : 1);
                 // create fillet at point
                 try {
                     openCommand(QT_TRANSLATE_NOOP("Command", "Create fillet"));
@@ -246,6 +328,8 @@ private:
                     if (construction) {
                         Gui::cmdAppObjectArgs(obj, "toggleConstruction(%d) ", filletGeoId);
                     }
+
+                    dimensionRound(obj, before);
 
                     commitCommand();
                 }
@@ -284,8 +368,10 @@ private:
                     return;
                 }
             }
+            radius = sizeFor(radius);
 
-            int filletGeoId = getHighestCurveIndex() + (isChamfer ? 2 : 1);
+            int before = getHighestCurveIndex();
+            int filletGeoId = before + (isChamfer ? 2 : 1);
 
             // create fillet between lines
             try {
@@ -304,6 +390,7 @@ private:
                     preserveCorner ? "True" : "False",
                     isChamfer ? "True" : "False"
                 );
+                dimensionRound(obj, before);
                 commitCommand();
             }
             catch (const Base::CADKernelError& e) {
@@ -456,6 +543,10 @@ private:
     bool preserveCorner;
     int vtId, geoId1, geoId2;
     Base::Vector2d firstPos, secondPos;
+    double typedRadius = 0.0;  // typed while the tool is on (A&B CAD); 0: none
+    double setRadius = 0.0;    // this go's first round's
+    int firstRound = GeoEnum::GeoUndef;
+    double shownRadius = 0.0;  // in the size box at the pointer
 
 public:
     std::list<Gui::InputHint> getToolHints() const override
@@ -522,6 +613,59 @@ void DSHFilletController::configureToolWidget()
         );
     }
     syncCheckboxToHandler(WCheckbox::FirstBox, handler->preserveCorner);
+
+    // The size, typed (A&B CAD): always shown, it is what the tool asks for.
+    onViewParameters[OnViewParameter::First]->setLabelType(
+        handler->constructionMethod() == DrawSketchHandlerFillet::ConstructionMethod::Fillet
+            ? Gui::SoDatumLabel::RADIUS
+            : Gui::SoDatumLabel::DISTANCE,
+        Gui::EditableDatumLabel::Function::Forced
+    );
+}
+
+template<>
+auto DSHFilletControllerBase::getState(int labelindex) const
+{
+    switch (labelindex) {
+        case OnViewParameter::First:
+            return SelectMode::SeekFirst;
+            break;
+        default:
+            THROWM(Base::ValueError, "Parameter index without an associated machine state")
+    }
+}
+
+template<>
+void DSHFilletControllerBase::adaptDrawingToOnViewParameterChange(int labelindex, double value)
+{
+    if (labelindex == OnViewParameter::First) {
+        if (value > Precision::Confusion()) {
+            handler->typedRadius = value;
+            handler->shownRadius = value;
+        }
+        else if (onViewParameters[OnViewParameter::First]->hasFinishedEditing) {
+            unsetOnViewParameter(onViewParameters[OnViewParameter::First].get());  // no 0: guess again
+            handler->typedRadius = 0.0;
+        }
+    }
+}
+
+template<>
+void DSHFilletController::adaptParameters(Base::Vector2d onSketchPos)
+{
+    if (handler->state() != SelectMode::SeekFirst) {
+        return;
+    }
+    auto& radius = onViewParameters[OnViewParameter::First];
+    if (!radius->isSet && handler->shownRadius > Precision::Confusion()) {
+        setOnViewParameterValue(OnViewParameter::First, handler->shownRadius);
+    }
+    // By the pointer: a radius line ending there.
+    double size = handler->shownRadius > Precision::Confusion() ? handler->shownRadius : 1.0;
+    radius->setPoints(
+        Base::Vector3d(onSketchPos.x - size, onSketchPos.y, 0.),
+        Base::Vector3d(onSketchPos.x, onSketchPos.y, 0.)
+    );
 }
 
 template<>

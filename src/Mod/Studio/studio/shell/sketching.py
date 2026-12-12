@@ -83,6 +83,7 @@ def install_once():
         return
     _installed = True
     sketch_typing.show_position_boxes()
+    sketch_typing.chain_lines()
     global _new_sketches
     _new_sketches = _NewSketches()
     FreeCAD.addDocumentObserver(_new_sketches)

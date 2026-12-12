@@ -108,6 +108,21 @@ class Service(unittest.TestCase):
         self.assertEqual(seen, [("PartDesign_Pad", [("load", "PartDesignWorkbench")])])
         self.assertEqual(self.backend.calls[-1], ("run", "PartDesign_Pad"))
 
+    def test_a_hook_can_take_the_command_instead(self):
+        # a tool started with nothing picked asks for it in the view first (studio.shell.pick_first)
+        self.service.instead.append(lambda name: name == "PartDesign_Pad")
+        self.service.run("PartDesign_Pad")
+        self.service.run("Std_Undo")
+        self.assertEqual(self.backend.calls, [("load", "PartDesignWorkbench"), ("run", "Std_Undo")])
+
+    def test_a_failing_instead_hook_lets_the_command_run(self):
+        def broken(name):
+            raise RuntimeError("broken")
+
+        self.service.instead.append(broken)
+        self.service.run("Std_Undo")
+        self.assertEqual(self.backend.calls, [("run", "Std_Undo")])
+
     def test_a_failing_hook_doesnt_stop_the_command(self):
         def broken(name):
             raise RuntimeError("broken")

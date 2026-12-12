@@ -18,6 +18,9 @@ PLAIN_NAMES = {
     "PartDesign_AdditiveLoft": "Loft",
     "PartDesign_SubtractiveLoft": "Loft Cut",
     "Sketcher_CreateText": "Text Along a Line",  # Studio's Text is the text box (PLAN 4.1)
+    # FreeCAD's "Horizontal Constraint" read like its "Horizontal Dimension" (engine batch 3)
+    "Sketcher_ConstrainHorizontal": "Make Horizontal",
+    "Sketcher_ConstrainVertical": "Make Vertical",
 }
 
 

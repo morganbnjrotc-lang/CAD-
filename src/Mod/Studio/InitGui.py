@@ -29,8 +29,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
                                   export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
                                   grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
-                                  pipe, shaft_threads, shortcuts, sketching, snap, spline3d, tasks_panel, thread_fit,
-                                  tool_groups, units, warmup, window)
+                                  pick_first, pipe, repeat, shaft_threads, shortcuts, sketching, snap, spline3d,
+                                  tasks_panel, thread_fit, tool_groups, units, warmup, window)
         from studio.shell import journal
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
@@ -43,6 +43,10 @@ class StudioWorkbench(FreeCADGui.Workbench):
         journal.install_once()
         # Every tool in Fusion's groups on the top bar (Create, Modify…); right-click one to pin it (PLAN 3.17).
         tool_groups.install_once()
+        # Enter starts the tool used last again, as in AutoCAD (engine batch 3).
+        repeat.install_once()
+        # A tool started with nothing picked asks for it in the view: a face to sketch on, a sketch to extrude (5R).
+        pick_first.install_once()
         # Studio's look: Fusion, its light or dark palette, 3D colors; follows Windows (docs/adr/0010).
         appearance.install_once()
         # The top bar's Display menu: how the 3D view draws the model, perspective or not (PLAN 3.8).
@@ -192,6 +196,30 @@ class _MarkProblem:
 
 
 FreeCADGui.addCommand("Studio_MarkProblem", _MarkProblem())
+
+
+class _Repeat:
+    """Starts the tool used last again, as AutoCAD's Enter does (studio.shell.repeat; the user, engine batch 3)."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Repeat Last Tool",
+            "ToolTip": "Starts the tool you used last again: in a sketch the last sketch tool, else the last modeling "
+                       "tool",
+        }
+
+    def IsActive(self):
+        from studio.shell import repeat
+
+        return repeat.what() is not None
+
+    def Activated(self):
+        from studio.shell import repeat
+
+        repeat.repeat()
+
+
+FreeCADGui.addCommand("Studio_Repeat", _Repeat())
 
 
 class _PanelButton:

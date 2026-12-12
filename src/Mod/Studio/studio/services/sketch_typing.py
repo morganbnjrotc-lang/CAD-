@@ -7,6 +7,10 @@ typed x or y becomes a dimension from the sketch's axis (0: on the axis). By def
 sizes (`OnViewParameterVisibility` 1, "Only dimensional"). Studio shows both, once: after that the setting
 is the user's (FreeCAD's Sketcher preferences, "On-View-Parameters"). Letters still reach Studio's keys
 until a number is typed (FreeCAD's DrawSketchKeyboardManager), so X for construction works as before.
+
+Lines also go on from where the last one ended (the user, engine batch 3, 2026-12-11: "the line tool should continue
+point to point until a complete section of the sketch or the user hits escape"): FreeCAD's Line, changed for A&B CAD
+(CORE_PATCHES.md), does it when `LineChain` is on. Studio turns it on, once, as the boxes.
 """
 
 import FreeCAD
@@ -16,6 +20,7 @@ from studio.services.settings import Setting, Settings
 TOOLS = "User parameter:BaseApp/Preferences/Mod/Sketcher/Tools"
 POSITIONS_AND_SIZES = 2  # FreeCAD's "Positional and dimensional"
 POSITION_BOXES_SET = Setting("Sketch/PositionBoxesSet", False)
+LINE_CHAIN_SET = Setting("Sketch/LineChainSet", False)
 
 
 def show_position_boxes(tools: str = TOOLS, settings: Settings | None = None) -> bool:
@@ -28,4 +33,17 @@ def show_position_boxes(tools: str = TOOLS, settings: Settings | None = None) ->
     if group.GetInt("OnViewParameterVisibility", 1) == POSITIONS_AND_SIZES:
         return False
     group.SetInt("OnViewParameterVisibility", POSITIONS_AND_SIZES)
+    return True
+
+
+def chain_lines(tools: str = TOOLS, settings: Settings | None = None) -> bool:
+    """Has Line go on from each line's end (FreeCAD's `LineChain`, A&B CAD's); True if the setting was written."""
+    settings = settings or Settings()
+    if settings.get(LINE_CHAIN_SET):
+        return False
+    settings.set(LINE_CHAIN_SET, True)
+    group = FreeCAD.ParamGet(tools)
+    if group.GetBool("LineChain", False):
+        return False
+    group.SetBool("LineChain", True)
     return True

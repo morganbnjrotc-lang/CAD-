@@ -114,17 +114,30 @@ private:
         }
     }
 
-    void createAutoConstraints() override
+    // The snap's constraints (on a round's center: Coincident) are made before the typed x and y
+    // (generateSnapConstraints, from the controller's addConstraints), so that a typed value the snap
+    // already gives is left out: FreeCAD added both, a constraint too many (A&B CAD, CORE_PATCHES.md).
+    void generateSnapConstraints()
     {
-
-        if (!sugConstraints[0].empty()) {
-            DrawSketchHandler::createAutoConstraints(
+        if (AutoConstraints.empty() && !sugConstraints[0].empty()) {
+            generateAutoConstraintsOnElement(
                 sugConstraints[0],
                 getHighestCurveIndex(),
                 Sketcher::PointPos::start
             );
-            sugConstraints[0].clear();
         }
+    }
+
+    void generateAutoConstraints() override
+    {
+        generateSnapConstraints();
+        removeRedundantAutoConstraints();
+    }
+
+    void createAutoConstraints() override
+    {
+        createGeneratedAutoConstraints(true);
+        sugConstraints[0].clear();
     }
 
     std::string getToolName() const override
@@ -271,6 +284,24 @@ void DSHPointController::addConstraints()
     auto y0set = onViewParameters[OnViewParameter::Second]->isSet;
 
     using namespace Sketcher;
+
+    // A snap holding the point (A&B CAD): a typed x or y only where the point can still move, as the
+    // Line does with its start.
+    handler->generateSnapConstraints();
+    if (!handler->AutoConstraints.empty()) {
+        const GeoElementId point(firstCurve, PointPos::start);
+        handler->diagnoseWithAutoConstraints();
+        auto info = handler->getPointInfo(point);
+        if (x0set && info.isXDoF()) {
+            ConstraintToAttachment(point, GeoElementId::VAxis, x0, handler->sketchgui->getObject());
+            handler->diagnoseWithAutoConstraints();
+            info = handler->getPointInfo(point);
+        }
+        if (y0set && info.isYDoF()) {
+            ConstraintToAttachment(point, GeoElementId::HAxis, y0, handler->sketchgui->getObject());
+        }
+        return;
+    }
 
     if (x0set && y0set && x0 == 0. && y0 == 0.) {
         ConstraintToAttachment(

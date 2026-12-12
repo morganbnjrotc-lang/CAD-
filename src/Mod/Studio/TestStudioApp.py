@@ -38,6 +38,7 @@ from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: 
 from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  # noqa: F401
 from StudioTests.test_shaft_threads import EverySize, OnAPlacedShaft, OnAShaft, Sizes as ThreadSizes  # noqa: F401
 from StudioTests.test_tool_groups import Groups as ToolGroupsTest, Pins as ToolPins  # noqa: F401
+from StudioTests.test_repeat import Remembered as RepeatRemembered  # noqa: F401
 from StudioTests.test_field_defaults import Defaults as FieldDefaultsTest  # noqa: F401
 from StudioTests.test_field_defaults import InchStarts  # noqa: F401
 from StudioTests.test_panel_titles import Titles as PanelTitles  # noqa: F401
@@ -54,7 +55,9 @@ from StudioTests.test_palette import ShippedCatalog as PaletteShippedCatalog  # 
 from StudioTests.test_warmup import WarmUpPlan  # noqa: F401
 from StudioTests.test_fonts import InstalledFonts, ReadingAFont, WindowsFonts  # noqa: F401
 from StudioTests.test_sketch_text import KeptFonts, SketchText  # noqa: F401
-from StudioTests.test_sketch_typing import PositionBoxes  # noqa: F401
+from StudioTests.test_sketch_typing import LineChain, PositionBoxes  # noqa: F401
+from StudioTests.test_sketch_faces import FaceBeside  # noqa: F401
+from StudioTests.test_feature_pick import FeatureOfAFace  # noqa: F401
 from StudioTests.test_text_panel import Panel as TextPanelTest  # noqa: F401
 from StudioTests.test_emboss import OnACone, OnACylinder, OnAnyFace  # noqa: F401
 from StudioTests.test_spline3d import Edits as SplineEdits  # noqa: F401

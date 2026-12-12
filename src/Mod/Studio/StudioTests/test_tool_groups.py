@@ -140,8 +140,20 @@ class Groups(_WithGroups):
                     self.assertTrue(path and os.path.exists(path), path)
 
     def test_constrain_while_sketching(self):
-        self.assertEqual(self.labels(True, "Constrain")[:2], ["Dimension", "Fully Constrain"])
+        # The horizontal and vertical dimensions next to Dimension: in a side menu they went unseen, and the user
+        # took Constrain › Vertical (making points level) for the vertical dimension (engine batch 3, 2026-12-11).
+        self.assertEqual(self.labels(True, "Constrain")[:4],
+                         ["Dimension", "Horizontal Dimension", "Vertical Dimension", "Fully Constrain"])
         self.assertIn("Coincident", self.labels(True, "Constrain"))
+
+    def test_making_lines_level_or_plumb_doesnt_read_like_a_dimension(self):
+        labels = self.labels(True, "Constrain")
+        self.assertIn("Make Horizontal", labels)
+        self.assertIn("Make Vertical", labels)
+        self.assertNotIn("Horizontal", labels)
+        self.assertNotIn("Vertical", labels)
+        dimensions = next(i for i in self.items(True, "Constrain") if isinstance(i, SubMenu) and i.label == "Dimensions")
+        self.assertNotIn("Sketcher_ConstrainDistanceX", [i.command for i in dimensions.items], "listed twice")
 
     def test_a_tool_needing_sketch_geometry_says_so(self):
         move = next(i for i in self.flat(True) if i.command == "Sketcher_Move")

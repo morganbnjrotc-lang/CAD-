@@ -177,6 +177,10 @@ class StudioWindow:
         """The view-model of the tools for each selection (context_toolbar.ContextToolbar)."""
         return self._toolbar
 
+    def tool_groups(self):
+        """The top bar's tool groups (studio.viewmodels.tool_groups.ToolGroups), once there."""
+        return self._pins
+
     def show(self):
         """Studio's look: our bars in, FreeCAD's menu bar out."""
         main = self._main
@@ -315,7 +319,8 @@ class StudioWindow:
             if widget is not None:
                 self.tools.addWidget(widget)
                 self._extra_widgets.append(widget)
-        self.hint.setText(self._toolbar.hint(kind, contexts))
+        self._hint = self._toolbar.hint(kind, contexts)
+        self._show_hint()
         self.kind = kind
         for callback in self._refreshed:
             callback(kind)
@@ -388,7 +393,27 @@ class StudioWindow:
         return any(s.Object.TypeId == "Sketcher::SketchObject" and s.SubElementNames
                    for s in FreeCADGui.Selection.getSelectionEx())
 
+    def say(self, note):
+        """`note` in place of the hint until said again with "" (a tool asking for a pick, studio.shell.pick_first)."""
+        self._note = note
+        self._show_hint()
+
+    def _show_hint(self):
+        """The selection's hint, and what Enter would start again (studio.shell.repeat); or the note said."""
+        from studio.shell import repeat
+
+        text = getattr(self, "_note", "")
+        if not text:
+            try:
+                again = repeat.hint()
+            except Exception:
+                again = ""
+            text = " · ".join(t for t in (getattr(self, "_hint", ""), again) if t)
+        if self.hint.text() != text:
+            self.hint.setText(text)
+
     def _update_enabled(self):
+        self._show_hint()
         if self._task_open() != self._shown_task:  # a panel opened or closed without an edit (Measure)
             self.schedule_refresh()
         for action in self.tools.actions():
@@ -416,6 +441,9 @@ class StudioWindow:
         except Exception as exc:
             FreeCAD.Console.PrintError(f"Studio toolbar: {command} failed: {exc}\n")
             return
+        from studio.shell import repeat
+
+        repeat.record(command, method, settings, index)  # the way it draws too: Enter starts it so again
         if method or settings:
             from studio.shell import sketching
 

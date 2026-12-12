@@ -86,6 +86,15 @@ public:
             "The tuple uses the same coordinate system as Gui.ActiveDocument.ActiveView"
             ".getPointOnViewport().\n"
         );
+        // A&B CAD (CORE_PATCHES.md): whether a drawing or constraint tool is on in the sketch being edited, so
+        // that keys of its own (Enter repeating the last tool) leave the tool alone.
+        add_varargs_method(
+            "isSketchToolActive",
+            &Module::isSketchToolActive,
+            "isSketchToolActive() -> bool\n"
+            "\n"
+            "True while a tool (Line, Dimension...) is on in the sketch being edited.\n"
+        );
         initialize("This module is the SketcherGui module.");  // register with Python
     }
 
@@ -103,6 +112,13 @@ private:
         }
 
         throw Py::RuntimeError("finding the Model TreeWidget failed");
+    }
+
+    Py::Object isSketchToolActive(const Py::Tuple& /*args*/)
+    {
+        auto* editDoc = Gui::Application::Instance->editDocument();
+        auto* sketch = editDoc ? freecad_cast<SketcherGui::ViewProviderSketch*>(editDoc->getInEdit()) : nullptr;
+        return Py::Boolean(sketch && sketch->getSketchMode() == ViewProviderSketch::STATUS_SKETCH_UseHandler);
     }
 
     Py::Object getActiveSketchPreselection(const Py::Tuple& args)

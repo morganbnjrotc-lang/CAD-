@@ -1705,6 +1705,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/pipe.svg"
   },
   {
+   "name": "Studio_Repeat",
+   "workbench": null,
+   "menu_text": "Repeat Last Tool",
+   "tooltip": "Starts the tool you used last again: in a sketch the last sketch tool, else the last modeling tool",
+   "shortcut": "",
+   "icon": null
+  },
+  {
    "name": "Studio_SaveToLibrary",
    "workbench": null,
    "menu_text": "Save to Library",

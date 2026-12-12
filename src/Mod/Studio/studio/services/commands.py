@@ -73,6 +73,9 @@ class CommandService:
         # Called with a command's name just before it runs (the active part following the pick, PLAN 5.1);
         # one that fails is reported and the command runs anyway.
         self.before_run = []
+        # Called with a command's name first: one returning True takes the command instead, which doesn't run (a tool
+        # started with nothing picked asks for it in the view, studio.shell.pick_first); one that fails is reported.
+        self.instead = []
 
     def is_loaded(self, workbench: str) -> bool:
         return workbench in self._loaded
@@ -90,6 +93,14 @@ class CommandService:
         info = self.catalog.get(name)
         if info.workbench is not None:
             self.ensure_loaded(info.workbench)
+        for hook in list(self.instead):
+            try:
+                if hook(name):
+                    return
+            except Exception as e:  # noqa: BLE001 (a hook never stops the command)
+                import FreeCAD
+
+                FreeCAD.Console.PrintError(f"Studio: before running {name}: {e}\n")
         for hook in list(self.before_run):
             try:
                 hook(name)

@@ -34,6 +34,9 @@ STUDIO_DEFAULTS = {
         "S": "Studio_CommandPalette",
         "Ctrl+K": "Studio_CommandPalette",
         "F9": "Studio_MarkProblem",  # mark a problem in the journal
+        # The tool used last, again, as AutoCAD's Enter (the user, engine batch 3); left to fields, panels and a tool on
+        "Return": "Studio_Repeat",
+        "Enter": "Studio_Repeat",  # the number pad's
     },
     # Construction on and off, as in Fusion (PLAN 3.13). Also in the middle of a shape: FreeCAD passes
     # letter keys from a sketch tool's size boxes to the 3D view until a number is typed.

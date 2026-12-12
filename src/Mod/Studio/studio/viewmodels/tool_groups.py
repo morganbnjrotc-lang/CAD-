@@ -152,16 +152,18 @@ SKETCH = (
         Tool("Std_Delete", "Delete"), Tool("Sketcher_DeleteAllGeometry"),
     )),
     ("Constrain", (
-        Tool("Sketcher_Dimension"), Tool("Studio_FullyConstrain"),
+        # The horizontal and vertical dimensions next to Dimension, and "Make" for the constraints making points or
+        # lines level: Constrain › Vertical was taken for the vertical dimension (engine batch 3, 2026-12-11).
+        Tool("Sketcher_Dimension"), Tool("Sketcher_ConstrainDistanceX"), Tool("Sketcher_ConstrainDistanceY"),
+        Tool("Studio_FullyConstrain"),
         _,
-        Tool("Sketcher_ConstrainCoincidentUnified", "Coincident"), Tool("Sketcher_ConstrainHorizontal", "Horizontal"),
-        Tool("Sketcher_ConstrainVertical", "Vertical"), Tool("Sketcher_ConstrainParallel", "Parallel"),
+        Tool("Sketcher_ConstrainCoincidentUnified", "Coincident"),
+        Tool("Sketcher_ConstrainHorizontal", "Make Horizontal"), Tool("Sketcher_ConstrainVertical", "Make Vertical"),
+        Tool("Sketcher_ConstrainParallel", "Parallel"),
         Tool("Sketcher_ConstrainPerpendicular", "Perpendicular"), Tool("Sketcher_ConstrainTangent", "Tangent"),
         Tool("Sketcher_ConstrainEqual", "Equal"), Tool("Sketcher_ConstrainSymmetric", "Symmetric"),
         Tool("Sketcher_ConstrainBlock", "Fix"), Tool("Sketcher_ConstrainLock", "Lock Position"),
         Side("Dimensions", (Tool("Sketcher_ConstrainDistance", "Distance"),
-                            Tool("Sketcher_ConstrainDistanceX", "Horizontal Distance"),
-                            Tool("Sketcher_ConstrainDistanceY", "Vertical Distance"),
                             Tool("Sketcher_ConstrainRadius", "Radius"), Tool("Sketcher_ConstrainDiameter", "Diameter"),
                             Tool("Sketcher_ConstrainAngle", "Angle"))),
         _,

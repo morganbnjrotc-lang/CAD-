@@ -46,3 +46,28 @@ class PositionBoxes(unittest.TestCase):
         self.tools.SetInt("OnViewParameterVisibility", sketch_typing.POSITIONS_AND_SIZES)
         self.assertFalse(self.show(), "nothing to write")
         self.assertEqual(self.visibility(), sketch_typing.POSITIONS_AND_SIZES)
+
+
+class LineChain(unittest.TestCase):
+    """Lines go on from where the last one ended (engine batch 3): FreeCAD's `LineChain`, on once, then the user's."""
+
+    def setUp(self):
+        name = "LineChain" + uuid.uuid4().hex[:8]
+        self.addCleanup(lambda: FreeCAD.ParamGet(TEST_PARENT).RemGroup(name))
+        self.path = f"{TEST_PARENT}/{name}/Tools"
+        self.tools = FreeCAD.ParamGet(self.path)
+        self.settings = Settings(f"{TEST_PARENT}/{name}/Studio")
+
+    def chain(self):
+        return sketch_typing.chain_lines(self.path, self.settings)
+
+    def test_turned_on(self):
+        self.assertFalse(self.tools.GetBool("LineChain", False), "FreeCAD's default: off")
+        self.assertTrue(self.chain())
+        self.assertTrue(self.tools.GetBool("LineChain", False))
+
+    def test_once_then_the_users(self):
+        self.chain()
+        self.tools.SetBool("LineChain", False)
+        self.assertFalse(self.chain())
+        self.assertFalse(self.tools.GetBool("LineChain", True))

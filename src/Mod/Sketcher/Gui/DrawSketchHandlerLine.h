@@ -95,11 +95,41 @@ public:
         , capturedDirection(0.0, 0.0) {};
     ~DrawSketchHandlerLine() override = default;
 
+    void activated() override
+    {
+        DrawSketchHandlerLineBase::activated();
+        // A&B CAD (CORE_PATCHES.md): each line starts where the last one ended, as AutoCAD's, Fusion's and
+        // Inventor's do, until one ends on a point already there (the shape closes) or Escape. Off by default.
+        chainLines = App::GetApplication()
+                         .GetParameterGroupByPath("User parameter:BaseApp/Preferences/Mod/Sketcher/Tools")
+                         ->GetBool("LineChain", false);
+    }
+
 private:
+    /// Goes on from the last line's end, right after the tool was reset for the next line: true if it did.
+    bool startFromLastEnd()
+    {
+        if (!chainNext) {
+            return false;
+        }
+        chainNext = false;
+        startPoint = chainFrom;
+        centerPoint = startPoint;
+        sugConstraints[0].clear();
+        sugConstraints[0].push_back(AutoConstraint {Sketcher::Coincident, chainGeoId, Sketcher::PointPos::end});
+        chainedTo = chainGeoId;
+        moveToNextMode();  // to the end of this line, the box for its length focused
+        return true;
+    }
+
     void updateDataAndDrawToPosition(Base::Vector2d onSketchPos) override
     {
         switch (state()) {
             case SelectMode::SeekFirst: {
+                if (startFromLastEnd()) {
+                    return;
+                }
+                chainedTo = Sketcher::GeoEnum::GeoUndef;
                 seekAndRenderAutoConstraint(sugConstraints[0], onSketchPos, Base::Vector2d(0.f, 0.f));
 
                 Base::Vector2d snapPoint;
@@ -143,8 +173,17 @@ private:
             commandAddShapeGeometryAndConstraints();
 
             commitCommand();
+
+            // The next line goes on from this one's end, unless it ended on a point already there.
+            chainNext = chainLines && !isCenterPoint()
+                && std::none_of(sugConstraints[1].begin(), sugConstraints[1].end(), [](const AutoConstraint& ac) {
+                       return ac.Type == Sketcher::Coincident;
+                   });
+            chainFrom = endPoint;
+            chainGeoId = getHighestCurveIndex();
         }
         catch (const Base::Exception&) {
+            chainNext = false;
             Gui::NotifyError(
                 sketchgui,
                 QT_TRANSLATE_NOOP("Notifications", "Error"),
@@ -174,6 +213,21 @@ private:
 
         auto& ac1 = sugConstraints[0];
         auto& ac2 = sugConstraints[1];
+
+        // Started from the last line's end: joined to it only if that line is still there, ending here
+        // (Ctrl+Z may have taken it while this one was drawn).
+        if (chainedTo != Sketcher::GeoEnum::GeoUndef) {
+            auto* obj = getSketchObject();
+            bool stands = chainedTo < LineGeoId
+                && (toVector2d(obj->getPoint(chainedTo, Sketcher::PointPos::end)) - startPoint).Length()
+                    < Precision::Confusion();
+            if (!stands) {
+                std::erase_if(ac1, [this](const AutoConstraint& ac) {
+                    return ac.Type == Sketcher::Coincident && ac.GeoId == chainedTo;
+                });
+            }
+            chainedTo = Sketcher::GeoEnum::GeoUndef;
+        }
 
         if (isCenterPoint()) {  // the first click's constraints go to the middle point
             generateAutoConstraintsOnElement(ac1, LineGeoId + 1, Sketcher::PointPos::start);
@@ -280,6 +334,11 @@ private:
     }
 
 private:
+    bool chainLines = false;  // LineChain (A&B CAD)
+    bool chainNext = false;   // the line just made: the next starts at its end
+    Base::Vector2d chainFrom;
+    int chainGeoId = Sketcher::GeoEnum::GeoUndef;
+    int chainedTo = Sketcher::GeoEnum::GeoUndef;  // the line this one goes on from
     Base::Vector2d startPoint, endPoint;
     Base::Vector2d centerPoint;  // CenterPoint: the middle, kept by a construction point there
     int lineGeoId = Sketcher::GeoEnum::GeoUndef;  // the line's id once added (CenterPoint)
@@ -327,7 +386,7 @@ private:
 
         const Gui::InputHint switchModeHint {tr("%1 switch mode"), {KeyM}};
 
-        return Gui::lookupHints<State>(
+        auto hints = Gui::lookupHints<State>(
             {constructionMethod(), state()},
             {
                 // OnePointLengthAngle method
@@ -386,6 +445,10 @@ private:
                          switchModeHint,
                      }},
             });
+        if (chainedTo != Sketcher::GeoEnum::GeoUndef && state() == SelectMode::SeekSecond) {
+            hints.push_back({tr("%1 stop drawing on"), {KeyEscape}});
+        }
+        return hints;
     }
 };
 
