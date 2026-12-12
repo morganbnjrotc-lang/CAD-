@@ -19,6 +19,7 @@
 #include "ExtrudeTools.h"
 
 #include <algorithm>
+#include <climits>
 
 #include <QApplication>
 #include <QBoxLayout>
@@ -29,8 +30,11 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QIcon>
+#include <QAction>
+#include <QGroupBox>
 #include <QLabel>
 #include <QMdiArea>
+#include <QSpinBox>
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QTabWidget>
@@ -42,6 +46,7 @@
 #include <Gui/Control.h>
 #include <Gui/MainWindow.h>
 #include <Gui/QuantitySpinBox.h>
+#include <Gui/SpinBox.h>
 #include <Gui/TaskView/TaskView.h>
 
 namespace StudioGui
@@ -126,18 +131,23 @@ public:
         setObjectName(QStringLiteral("studioExtrudeTools"));
         sides = form->findChild<QComboBox*>(QStringLiteral("sidesMode"));
         reversed = form->findChild<QCheckBox*>(QStringLiteral("checkBoxReversed"));
-        length = form->findChild<Gui::QuantitySpinBox*>(spec.size);
+        length = qobject_cast<Gui::QuantitySpinBox*>(named(spec.size));
         for (const auto& [label, field] : spec.top) {
             if (field == spec.size) {
-                labelLength = form->findChild<QLabel*>(label);  // "Distance": "Distance A" with two ways
+                labelLength = qobject_cast<QLabel*>(named(label));  // "Distance": "Distance A" with two ways
             }
         }
         layout = qobject_cast<QBoxLayout*>(form->layout());
-        if (!sides || !reversed || !length || !layout) {
+        // A pattern, a draft: no Direction (FreeCAD's sides and Reversed) or Output; Multi-Transform: no size
+        if (!layout || (spec.directions && (!sides || !reversed)) || (!spec.size.isEmpty() && !length)) {
             return;
         }
         buildPanel();
         buildBar();
+        if (!spec.directions) {
+            placeSoon();
+            return;
+        }
         connect(sides, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExtrudeTools::followDirection);
         connect(reversed, &QCheckBox::toggled, this, &ExtrudeTools::followDirection);
         if (auto* operation = qobject_cast<QComboBox*>(named("comboOperation"))) {
@@ -168,6 +178,19 @@ protected:
                 placeSoon();
             }
             return false;
+        }
+        for (const auto& mirror : mirrors) {
+            if (watched == mirror.field) {
+                if ((type == QEvent::Show || type == QEvent::Hide) && mirror.field) {
+                    for (QWidget* shown : {mirror.box.data(), mirror.label.data()}) {
+                        if (shown) {
+                            shown->setVisible(!mirror.field->isHidden());  // a pattern's total length or spacing
+                        }
+                    }
+                    placeSoon();
+                }
+                return false;
+            }
         }
         if (watched == form && bar && (type == QEvent::Show || type == QEvent::Hide)) {
             bar->setVisible(type == QEvent::Show);  // closed, a panel can linger until Qt deletes it
@@ -224,7 +247,15 @@ private:
 
     QWidget* named(const QString& name) const
     {
-        return name.isEmpty() ? nullptr : form->findChild<QWidget*>(name);
+        if (name.isEmpty()) {
+            return nullptr;
+        }
+        const int slash = name.indexOf(QLatin1Char('/'));  // "part/field": a field inside one part of the panel
+        if (slash < 0) {
+            return form->findChild<QWidget*>(name);
+        }
+        QWidget* part = form->findChild<QWidget*>(name.left(slash));
+        return part ? part->findChild<QWidget*>(name.mid(slash + 1)) : nullptr;
     }
 
     QWidget* named(const char* name) const
@@ -255,8 +286,15 @@ private:
 
     void rename(const QString& name, const QString& text)
     {
-        if (auto* label = qobject_cast<QLabel*>(named(name))) {
+        QWidget* widget = named(name);
+        if (auto* label = qobject_cast<QLabel*>(widget)) {
             label->setText(text);
+        }
+        else if (auto* group = qobject_cast<QGroupBox*>(widget)) {
+            group->setTitle(text);
+        }
+        else if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
+            button->setText(text);
         }
     }
 
@@ -268,11 +306,17 @@ private:
         auto* grid = new QGridLayout(top);
         grid->setContentsMargins(0, 0, 0, 0);
         auto* directionLabel = new QLabel(QStringLiteral("Direction"), top);
-        grid->addWidget(directionLabel, 0, 0);
-        QHBoxLayout* row = choiceRow(top, panelDirections, directions, 4, QStringLiteral("studioDirection"), false);
-        row->addStretch(1);
-        grid->addLayout(row, 0, 1);
-        int at = 1;
+        int at = 0;
+        if (spec.directions) {
+            grid->addWidget(directionLabel, 0, 0);
+            QHBoxLayout* row = choiceRow(top, panelDirections, directions, 4, QStringLiteral("studioDirection"), false);
+            row->addStretch(1);
+            grid->addLayout(row, 0, 1);
+            at = 1;
+        }
+        else {
+            directionLabel->hide();
+        }
         for (const auto& [label, field] : spec.top) {
             moveTo(grid, at, 0, label);
             moveTo(grid, at, 1, field);
@@ -309,15 +353,21 @@ private:
         }
         hidden->hide();
 
+        // Buttons for actions FreeCAD keeps in a right-click menu (Multi-Transform's "Add Mirror Transformation"...),
+        // under the widget they belong to, two to a row
+        addActionButtons();
+
         // Output, under FreeCAD's rows
         auto* out = new QWidget(form);
         out->setObjectName(QStringLiteral("studioExtrudeOutput"));
         auto* outGrid = new QGridLayout(out);
         outGrid->setContentsMargins(0, 0, 0, 0);
-        outGrid->addWidget(new QLabel(QStringLiteral("Output"), out), 0, 0);
-        QHBoxLayout* outRow = choiceRow(out, panelOutputs, outputs, 3, QStringLiteral("studioOutput"), true);
-        outRow->addStretch(1);
-        outGrid->addLayout(outRow, 0, 1);
+        if (spec.outputs) {
+            outGrid->addWidget(new QLabel(QStringLiteral("Output"), out), 0, 0);
+            QHBoxLayout* outRow = choiceRow(out, panelOutputs, outputs, 3, QStringLiteral("studioOutput"), true);
+            outRow->addStretch(1);
+            outGrid->addLayout(outRow, 0, 1);
+        }
         outGrid->setColumnStretch(1, 1);
         outGrid->setColumnMinimumWidth(0, directionLabel->sizeHint().width());
         grid->setColumnMinimumWidth(0, directionLabel->sizeHint().width());
@@ -361,9 +411,78 @@ private:
         for (QWidget* shown : {top, out, static_cast<QWidget*>(moreButton)}) {
             shown->setVisible(true);
         }
+        top->setVisible(at > 0);
+        out->setVisible(spec.outputs);
+        moreButton->setVisible(!spec.more.empty());
 
-        connect(panelDirections, &QButtonGroup::idClicked, this, &ExtrudeTools::pickDirection);
-        connect(panelOutputs, &QButtonGroup::idClicked, this, &ExtrudeTools::pickOutput);
+        if (panelDirections) {
+            connect(panelDirections, &QButtonGroup::idClicked, this, &ExtrudeTools::pickDirection);
+        }
+        if (panelOutputs) {
+            connect(panelOutputs, &QButtonGroup::idClicked, this, &ExtrudeTools::pickOutput);
+        }
+    }
+
+    void addActionButtons()
+    {
+        int column = 0;
+        QGridLayout* grid = nullptr;
+        QWidget* owner = nullptr;
+        for (const auto& names : spec.actions) {
+            if (names.size() != 3) {
+                continue;
+            }
+            QWidget* target = named(names[0]);
+            if (!target) {
+                continue;
+            }
+            QAction* found = nullptr;
+            for (QAction* action : target->actions()) {
+                if (action->text() == names[1]) {
+                    found = action;
+                    break;
+                }
+            }
+            if (!found) {
+                continue;
+            }
+            if (!grid || owner != target) {
+                owner = target;
+                auto* buttons = new QWidget(target->parentWidget());
+                buttons->setObjectName(QStringLiteral("studioActions"));
+                grid = new QGridLayout(buttons);
+                grid->setContentsMargins(0, 0, 0, 0);
+                grid->setSpacing(4);
+                column = 0;
+                QLayout* holder = target->parentWidget() ? target->parentWidget()->layout() : nullptr;
+                auto* box = qobject_cast<QBoxLayout*>(holder);
+                const int index = box ? box->indexOf(target) : -1;
+                if (box && index >= 0) {
+                    box->insertWidget(index + 1, buttons);
+                }
+                else {
+                    layout->addWidget(buttons);
+                }
+                buttons->setVisible(true);
+            }
+            auto* b = new QToolButton(grid->parentWidget());
+            QString name = names[2];
+            name.remove(QLatin1Char(' '));
+            b->setObjectName(QStringLiteral("studioAction") + name);
+            b->setText(names[2]);
+            b->setToolTip(names[1]);
+            b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            QPointer<QAction> action(found);
+            connect(b, &QToolButton::clicked, this, [action] {
+                QTimer::singleShot(0, [action] {
+                    if (action) {
+                        action->trigger();
+                    }
+                });
+            });
+            grid->addWidget(b, column / 2, column % 2);
+            ++column;
+        }
     }
 
     void buildBar()
@@ -383,21 +502,37 @@ private:
         auto* second = new QHBoxLayout();
         second->setSpacing(4);
 
-        barLength = new Gui::QuantitySpinBox(bar);
-        barLength->setObjectName(QStringLiteral("studioBarDistance"));
-        barLength->setUnit(length->unit());  // a length, or Revolve's angle
-        barLength->setRange(length->minimum(), length->maximum());
-        barLength->setValue(length->value());
-        barLength->setToolTip(spec.oneWay);
-        barLength->setMinimumWidth(110);
-        barLength->setVisible(!length->isHidden());
-        first->addWidget(barLength);
-        first->addWidget(separator(bar));
-        first->addLayout(choiceRow(bar, barDirections, directions, 4, QStringLiteral("studioBarDirection"), false));
+        if (length) {
+            barLength = new Gui::QuantitySpinBox(bar);
+            barLength->setObjectName(QStringLiteral("studioBarDistance"));
+            barLength->setUnit(length->unit());  // a length, or Revolve's angle
+            barLength->setRange(length->minimum(), length->maximum());
+            barLength->setValue(length->value());
+            barLength->setToolTip(spec.oneWay);
+            barLength->setMinimumWidth(110);
+            barLength->setVisible(!length->isHidden());
+            if (!spec.directions) {  // without Direction's buttons beside it, it says what it is
+                auto* label = new QLabel(spec.oneWay, bar);
+                label->setObjectName(QStringLiteral("studioBarDistanceLabel"));
+                label->setVisible(!length->isHidden());
+                first->addWidget(label);
+                mirrors.push_back({QPointer<QWidget>(length.data()), QPointer<QWidget>(barLength.data()),
+                                   QPointer<QWidget>(label)});
+            }
+            first->addWidget(barLength);
+        }
+        addBarFields(first);
+        if (spec.directions) {
+            first->addWidget(separator(bar));
+            first->addLayout(choiceRow(bar, barDirections, directions, 4, QStringLiteral("studioBarDirection"), false));
+        }
+        addBarFlip(first);
         first->addStretch(1);
         middle = separator(bar);
-        second->addLayout(choiceRow(bar, barOutputs, outputs, 3, QStringLiteral("studioBarOutput"), false));
-        second->addWidget(separator(bar));
+        if (spec.outputs) {
+            second->addLayout(choiceRow(bar, barOutputs, outputs, 3, QStringLiteral("studioBarOutput"), false));
+            second->addWidget(separator(bar));
+        }
         const Choice ok {"finish", "Ok", "OK", "OK: keep it (Enter)"};
         const Choice cancel {"cancel", "Cancel", "Cancel", "Cancel: take it back"};
         QToolButton* okButton = button(bar, QStringLiteral("studioBarOk"), ok, false);
@@ -411,14 +546,34 @@ private:
         rows->addWidget(middle);
         rows->addLayout(second);
 
-        connect(barDirections, &QButtonGroup::idClicked, this, &ExtrudeTools::pickDirection);
-        connect(barOutputs, &QButtonGroup::idClicked, this, &ExtrudeTools::pickOutput);
+        if (barDirections) {
+            connect(barDirections, &QButtonGroup::idClicked, this, &ExtrudeTools::pickDirection);
+        }
+        if (barOutputs) {
+            connect(barOutputs, &QButtonGroup::idClicked, this, &ExtrudeTools::pickOutput);
+        }
         connect(okButton, &QToolButton::clicked, this, [] {
             QTimer::singleShot(0, [] { Gui::Control().accept(); });
         });
         connect(cancelButton, &QToolButton::clicked, this, [] {
             QTimer::singleShot(0, [] { Gui::Control().reject(); });
         });
+        if (length) {
+            mirrorLength();
+        }
+        form->installEventFilter(this);  // the bar shows only while its panel does
+        main->installEventFilter(this);
+        main->getMdiArea()->viewport()->installEventFilter(this);
+        if (auto* panel = main->findChild<QTabWidget*>(QStringLiteral("OverlayRight"))) {
+            panel->installEventFilter(this);
+        }
+        place();
+        bar->show();
+        bar->raise();
+    }
+
+    void mirrorLength()
+    {
         connect(barLength, &Gui::QuantitySpinBox::returnPressed, this, [] {
             QTimer::singleShot(0, [] { Gui::Control().accept(); });
         });
@@ -448,15 +603,134 @@ private:
         );
 
         length->installEventFilter(this);
-        form->installEventFilter(this);  // the bar shows only while its panel does
-        main->installEventFilter(this);
-        main->getMdiArea()->viewport()->installEventFilter(this);
-        if (auto* panel = main->findChild<QTabWidget*>(QStringLiteral("OverlayRight"))) {
-            panel->installEventFilter(this);
+    }
+
+    // More boxes on the toolbar, each mirroring one of the panel's (a size, or a count), both ways
+    void addBarFields(QHBoxLayout* row)
+    {
+        for (const auto& [name, tip] : spec.bar) {
+            QWidget* field = named(name);
+            QString objectName = tip;
+            objectName.remove(QLatin1Char(' '));
+            objectName = QStringLiteral("studioBar") + objectName;
+            QWidget* mirror = nullptr;
+            if (auto* size = qobject_cast<Gui::QuantitySpinBox*>(field)) {
+                auto* box = new Gui::QuantitySpinBox(bar);
+                box->setUnit(size->unit());
+                box->setRange(size->minimum(), size->maximum());
+                box->setValue(size->value());
+                box->setMinimumWidth(110);
+                QPointer<Gui::QuantitySpinBox> source(size);
+                connect(box, qOverload<const Base::Quantity&>(&Gui::QuantitySpinBox::valueChanged), this,
+                        [source](const Base::Quantity& value) {
+                            if (source && source->value().getValue() != value.getValue()) {
+                                source->setValue(value);
+                            }
+                        });
+                connect(size, qOverload<const Base::Quantity&>(&Gui::QuantitySpinBox::valueChanged), box,
+                        [box](const Base::Quantity& value) {
+                            if (box->value().getValue() != value.getValue()) {
+                                const QSignalBlocker quiet(box);
+                                box->setValue(value);
+                            }
+                        });
+                connect(box, &Gui::QuantitySpinBox::returnPressed, this, [] {
+                    QTimer::singleShot(0, [] { Gui::Control().accept(); });
+                });
+                mirror = box;
+            }
+            else if (auto* count = qobject_cast<Gui::UIntSpinBox*>(field)) {
+                // FreeCAD's count (a pattern's): unsigned, kept shifted inside Qt's box, so read and set as its own
+                auto* box = new QSpinBox(bar);
+                box->setRange(static_cast<int>(std::min<uint>(count->minimum(), INT_MAX)),
+                              static_cast<int>(std::min<uint>(count->maximum(), INT_MAX)));
+                box->setValue(static_cast<int>(count->value()));
+                box->setMinimumWidth(70);
+                QPointer<Gui::UIntSpinBox> source(count);
+                connect(box, qOverload<int>(&QSpinBox::valueChanged), this, [source](int value) {
+                    if (source && value >= 0 && source->value() != static_cast<uint>(value)) {
+                        source->setValue(static_cast<uint>(value));
+                    }
+                });
+                connect(count, &Gui::UIntSpinBox::unsignedChanged, box, [box](uint value) {
+                    if (box->value() != static_cast<int>(value)) {
+                        const QSignalBlocker quiet(box);
+                        box->setValue(static_cast<int>(value));
+                    }
+                });
+                mirror = box;
+            }
+            else if (auto* count = qobject_cast<QSpinBox*>(field)) {
+                auto* box = new QSpinBox(bar);
+                box->setRange(count->minimum(), count->maximum());
+                box->setValue(count->value());
+                box->setMinimumWidth(70);
+                QPointer<QSpinBox> source(count);
+                connect(box, qOverload<int>(&QSpinBox::valueChanged), this, [source](int value) {
+                    if (source && source->value() != value) {
+                        source->setValue(value);
+                    }
+                });
+                connect(count, qOverload<int>(&QSpinBox::valueChanged), box, [box](int value) {
+                    if (box->value() != value) {
+                        const QSignalBlocker quiet(box);
+                        box->setValue(value);
+                    }
+                });
+                mirror = box;
+            }
+            if (!mirror) {
+                continue;
+            }
+            mirror->setObjectName(objectName);
+            mirror->setToolTip(tip);
+            auto* label = new QLabel(tip, bar);
+            label->setObjectName(objectName + QStringLiteral("Label"));
+            for (QWidget* shown : {mirror, static_cast<QWidget*>(label)}) {
+                shown->setVisible(!field->isHidden());
+            }
+            row->addWidget(label);
+            row->addWidget(mirror);
+            field->installEventFilter(this);
+            mirrors.push_back({QPointer<QWidget>(field), QPointer<QWidget>(mirror), QPointer<QWidget>(label)});
         }
-        place();
-        bar->show();
-        bar->raise();
+    }
+
+    // Flip on the toolbar: the panel's check box (both ways), or its button pressed each time
+    void addBarFlip(QHBoxLayout* row)
+    {
+        QWidget* control = named(spec.flip);
+        if (!control) {
+            return;
+        }
+        const Choice flip {"flipped", "Flip", "Flip", "Flip: the other way"};
+        QToolButton* b = button(bar, QStringLiteral("studioBarFlip"), flip, false);
+        row->addWidget(separator(bar));
+        row->addWidget(b);
+        if (auto* check = qobject_cast<QCheckBox*>(control)) {
+            b->setChecked(check->isChecked());
+            QPointer<QCheckBox> source(check);
+            connect(b, &QToolButton::toggled, this, [source](bool on) {
+                if (source && source->isChecked() != on) {
+                    source->setChecked(on);
+                }
+            });
+            connect(check, &QCheckBox::toggled, b, [b](bool on) {
+                if (b->isChecked() != on) {
+                    const QSignalBlocker quiet(b);
+                    b->setChecked(on);
+                }
+            });
+        }
+        else if (auto* press = qobject_cast<QAbstractButton*>(control)) {
+            b->setCheckable(false);
+            QPointer<QAbstractButton> source(press);
+            connect(b, &QToolButton::clicked, this, [source] {
+                if (source) {
+                    source->click();
+                }
+            });
+        }
     }
 
     void placeSoon()
@@ -529,6 +803,9 @@ private:
 
     void followDirection()
     {
+        if (!sides || !reversed) {
+            return;
+        }
         const int index = sides->currentIndex();
         const int id = index == sidesSymmetric ? Symmetric
             : index == sidesTwo                ? TwoWays
@@ -615,6 +892,13 @@ private:
     QBoxLayout* rows = nullptr;  // the bar's two halves
     QFrame* middle = nullptr;  // the line between them, side by side
     QPointer<Gui::QuantitySpinBox> barLength;
+    struct Mirror
+    {
+        QPointer<QWidget> field;  // the panel's
+        QPointer<QWidget> box;  // the bar's
+        QPointer<QWidget> label;  // the bar's, before it
+    };
+    std::vector<Mirror> mirrors;
     bool placing = false;
 };
 }  // namespace

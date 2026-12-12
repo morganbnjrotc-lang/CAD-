@@ -1,6 +1,6 @@
 # 0039 — Every tool's panel Inventor's way
 
-- **Status:** accepted (the user's picks, 2026-12-10); in progress: Revolve done, the rest tool by tool
+- **Status:** accepted (the user's picks, 2026-12-10); in progress: Revolve done; Rectangular Pattern, Draft and Multi-Transform 2026-12-12; then Hole, Fillet, Chamfer, Shell, Mirror
 - **Date:** 2026-12-10
 
 ## Context
@@ -30,3 +30,13 @@ each tool that way would repeat it a dozen times and let them drift apart.
 
 - A tool's panel is changed in one place, as data, and the tools stay alike.
 - FreeCAD renaming a widget in a merge breaks that row silently: each layout has tests in the app that its rows show.
+
+## Update, 2026-12-12: Rectangular Pattern, Draft, Multi-Transform
+
+The engine grew what they need, as planned: rows without Direction or Output (and a panel without a main size);
+a field inside one part of the panel named `part/field` (a pattern's two directions are FreeCAD's same widget twice);
+labels renamed on buttons and group boxes too; more boxes on the toolbar mirroring the panel's, each with its label,
+shown as its field is (a pattern's count and total length); Flip on the toolbar for a check box (both ways) or a button
+pressed each time; buttons for actions FreeCAD keeps in a right-click menu (Multi-Transform's "Add Mirror
+Transformation"...). Their panels are restyled by `studio.shell.feature_panels`; Extrude's and Revolve's, which switch
+features, stay `studio.shell.extrude_direction`'s.

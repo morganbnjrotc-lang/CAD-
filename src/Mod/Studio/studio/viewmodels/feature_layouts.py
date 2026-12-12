@@ -29,13 +29,17 @@ class Layout:
     directions: bool = False  # Direction: one way, flipped, symmetric, two ways (FreeCAD's sides and Reversed)
     outputs: bool = False  # Output: Join, Cut, Intersect (a Join feature, a Cut one and its Common)
     two_ways: tuple = ("", "")  # the size's label with two ways (A), the other way's (B)
+    bar: tuple = ()  # (field, tooltip): more boxes on the toolbar in the view, after the size (a pattern's count)
+    flip: str = ""  # a FreeCAD control the toolbar's Flip stands for (a check box, or a button pressed each time)
+    actions: tuple = ()  # (widget, FreeCAD's action text, button text): buttons for actions hidden in a right-click menu
 
     def as_dict(self) -> dict:
         """For StudioGui.restyle_panel."""
         return {"marker": self.marker, "size": self.size, "top": [list(r) for r in self.top], "labels": dict(self.labels),
                 "lists": {k: dict(v) for k, v in self.lists.items()}, "replaced": list(self.replaced),
                 "more": [list(r) for r in self.more], "more_text": self.more_text, "directions": self.directions,
-                "outputs": self.outputs, "two_ways": list(self.two_ways)}
+                "outputs": self.outputs, "two_ways": list(self.two_ways), "bar": [list(b) for b in self.bar],
+                "flip": self.flip, "actions": [list(a) for a in self.actions]}
 
 
 # Inventor's names for FreeCAD's extents
@@ -78,7 +82,73 @@ REVOLVE = Layout(
     two_ways=("Angle A", "Angle"),
 )
 
-LAYOUTS = (EXTRUDE, REVOLVE)
+#   A field inside one of the panel's parts is named "part/field": a pattern's two directions are FreeCAD's same widget
+#   twice (parametersWidgetPlaceholder and ...2).
+_ONE, _TWO = "parametersWidgetPlaceholder", "parametersWidgetPlaceholder2"
+_SPACE_BY = {"Extent": "Total length", "Spacing": "Spacing"}
+
+# Inventor's Rectangular Pattern: Count and Spacing (or the total length) each way, a flip; Pattern the features or the
+# whole part under More. The toolbar: the spacing, the count, Flip, OK, Cancel.
+RECTANGULAR_PATTERN = Layout(
+    feature_types=("PartDesign::LinearPattern",),
+    marker="featureUI",  # the pattern's own fields are inside it: the panel's form holds it and the features
+    size=f"{_ONE}/spinSpacing",
+    top=(),
+    labels={f"{_ONE}/groupBox": "Direction 1", **{f"{where}/{name}": text for where in (_ONE, _TWO)
+                                                for name, text in (("labelOccurrences", "Count"), ("labelMode", "Space by"),
+                                                                   ("labelLength", "Total length"))},
+            "radioTransformToolShapes": "Pattern the features", "radioTransformBody": "Pattern the whole part"},
+    lists={f"{_ONE}/comboMode": _SPACE_BY, f"{_TWO}/comboMode": _SPACE_BY},
+    more=(("radioTransformToolShapes",), ("radioTransformBody",), ("checkBoxUpdateView",)),
+    more_text="More: the features or the whole part",
+    two_ways=("", "Spacing"),
+    bar=((f"{_ONE}/spinExtent", "Total length"), (f"{_ONE}/spinOccurrences", "Count")),
+    flip=f"{_ONE}/PushButtonReverse",
+)
+
+# Inventor's Face Draft: the pull direction, the faces, the angle; Flip turns the pull direction around.
+DRAFT = Layout(
+    feature_types=("PartDesign::Draft",),
+    marker="draftAngle",
+    size="draftAngle",
+    top=(("buttonLine", "lineLine"), ("buttonPlane", "linePlane"), ("buttonRefSel", "listWidgetReferences"),
+         ("label", "draftAngle")),
+    labels={"buttonLine": "Pull direction", "buttonPlane": "Neutral plane", "buttonRefSel": "Faces", "label": "Angle",
+            "checkReverse": "Flip the pull direction"},
+    two_ways=("", "Angle"),
+    flip="checkReverse",
+)
+
+# Multi-Transform: FreeCAD adds each transformation from a right-click menu on its list ("Right-click to add a
+# transformation"), hard to find: buttons for them under the list.
+_ADD = "listTransformFeatures"
+MULTI_TRANSFORM = Layout(
+    feature_types=("PartDesign::MultiTransform",),
+    marker=_ADD,
+    size="",
+    top=(),
+    labels={"label": "Transformations, each one done to what the one before made"},
+    actions=((_ADD, "Add Mirror Transformation", "Mirror"), (_ADD, "Add Linear Pattern", "Rectangular Pattern"),
+             (_ADD, "Add Polar Pattern", "Circular Pattern"), (_ADD, "Add Scale Transformation", "Scale")),
+)
+
+# Inventor's Offset from Plane: what it is on, and the offset; FreeCAD's attachment editor (four references, a list of
+# modes, six offsets) under More. Found by engine batch 4's steps: nothing a newcomer reads (polish #42's panel).
+PLANE = Layout(
+    feature_types=("PartDesign::Plane",),
+    marker="listOfModes",  # the attachment editor's own: the panel's form holds it, the references and the offsets
+    size="attachmentOffsetZ",
+    top=(("buttonRef1", "lineRef1"), ("labelOffsetZ", "attachmentOffsetZ")),
+    labels={"buttonRef1": "On", "labelOffsetZ": "Offset", "checkBoxFlip": "Flip the other way",
+            "groupBox_AttachmentOffset": "Moved and turned"},
+    more=(("buttonRef2", "lineRef2"), ("buttonRef3", "lineRef3"), ("buttonRef4", "lineRef4"), ("label",),
+          ("listOfModes",), ("groupBox_AttachmentOffset",)),
+    more_text="More: what it is attached to, and how",
+    two_ways=("", "Offset"),
+    flip="checkBoxFlip",
+)
+
+LAYOUTS = (EXTRUDE, REVOLVE, RECTANGULAR_PATTERN, DRAFT, MULTI_TRANSFORM, PLANE)
 
 
 def for_type(feature_type: str):

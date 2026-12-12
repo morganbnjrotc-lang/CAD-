@@ -18,6 +18,7 @@
 #include <QBuffer>
 #include <QColor>
 #include <QComboBox>
+#include <QSpinBox>
 #include <QCursor>
 #include <QIcon>
 #include <QKeyEvent>
@@ -101,6 +102,7 @@
 #include <Gui/Selection/SoFCUnifiedSelection.h>  // SoHighlightElementAction
 #include <Gui/Utilities.h>  // Base::Color as Coin's SbColor
 #include <Gui/QuantitySpinBox.h>
+#include <Gui/SpinBox.h>
 #include <Gui/StyleParameters/ParameterManager.h>
 #include <Gui/TaskView/TaskView.h>
 #include <Gui/View3DInventor.h>
@@ -3458,6 +3460,24 @@ private:
         Py::List twoWays(dict["two_ways"]);
         layout.twoWaysA = text(twoWays[0]);
         layout.oneWay = text(twoWays[1]);
+        if (dict.hasKey("bar")) {
+            for (const auto& row : Py::List(dict["bar"])) {
+                Py::List pair(row);
+                layout.bar.emplace_back(text(pair[0]), text(pair[1]));
+            }
+        }
+        if (dict.hasKey("flip")) {
+            layout.flip = text(dict["flip"]);
+        }
+        if (dict.hasKey("actions")) {
+            for (const auto& row : Py::List(dict["actions"])) {
+                std::vector<QString> names;
+                for (const auto& name : Py::List(row)) {
+                    names.push_back(text(name));
+                }
+                layout.actions.push_back(names);
+            }
+        }
         return layout;
     }
 
@@ -3707,6 +3727,18 @@ private:
                 continue;
             }
             box->setValue(value);  // in the box's unit's base (mm for a length); the panel follows it
+            return Py::True();
+        }
+        for (auto* box : main->findChildren<QSpinBox*>(QString::fromUtf8(name))) {  // a count
+            if (!inUse(box)) {
+                continue;
+            }
+            if (auto* unsignedBox = qobject_cast<Gui::UIntSpinBox*>(box)) {  // kept shifted inside Qt's box
+                unsignedBox->setValue(static_cast<uint>(std::max(0L, std::lround(value))));
+            }
+            else {
+                box->setValue(static_cast<int>(std::lround(value)));
+            }
             return Py::True();
         }
         return Py::False();

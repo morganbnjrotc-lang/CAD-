@@ -8,6 +8,9 @@ FreeCAD still stops picking when a size is typed, to show the result: "Select" p
 
 A feature's panel is titled with the tool's name ("Extrude", not FreeCAD's "Pad Parameters": POLISH #44,
 studio.services.panel_titles).
+
+Rectangular Pattern, Draft and Multi-Transform are laid out Inventor's way, with a toolbar in the view
+(studio.viewmodels.feature_layouts; ADR 0039): Extrude, Cut and the Revolves are studio.shell.extrude_direction's.
 """
 
 import FreeCADGui
@@ -27,12 +30,27 @@ class _EditObserver:
             QtCore.QTimer.singleShot(0, _start_picking)
         if type_id.startswith("PartDesign::"):
             QtCore.QTimer.singleShot(0, lambda: _retitle(type_id))
+        from studio.viewmodels import feature_layouts
+
+        layout = feature_layouts.for_type(type_id)
+        if layout is not None and not layout.outputs:  # with Output: extrude_direction's
+            QtCore.QTimer.singleShot(0, lambda: _restyle(layout))
 
 
 def _start_picking():
     import StudioGui  # Studio's C++ helpers: Python wrappers of FreeCAD's panels abort at exit
 
     StudioGui.start_picking()
+
+
+def _restyle(layout):
+    import StudioGui
+
+    from studio.services import icons
+    from studio.shell.extrude_direction import ICONS
+
+    files = {name: icons.icon_path(drawing) for name, drawing in ICONS.items()}
+    StudioGui.restyle_extrude("", False, files, layout.as_dict())
 
 
 def _retitle(kind):

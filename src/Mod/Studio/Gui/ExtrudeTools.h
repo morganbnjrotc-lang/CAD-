@@ -35,6 +35,9 @@ struct PanelLayout
     bool outputs = true;
     QString twoWaysA;  // the size's label with two ways ("Distance A")
     QString oneWay;  // and otherwise ("Distance")
+    std::vector<std::pair<QString, QString>> bar;  // (field, tooltip): more boxes on the toolbar (a pattern's count)
+    QString flip;  // a control the toolbar's Flip stands for: a check box, or a button pressed each time
+    std::vector<std::vector<QString>> actions;  // (widget, its action's text, a button's text): buttons for them
 };
 
 /// Reorganizes the open panel `layout` describes as Inventor's and shows its toolbar in the 3D view (Extrude, Cut,
