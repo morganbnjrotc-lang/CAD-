@@ -102,7 +102,14 @@ class GuiSuiteProfile(unittest.TestCase):
         # Warm-up would load workbenches while GUI tests run; tests that check their workbench
         # isn't loaded yet would then fail depending on timing.
         self.assertIs(run_gui_suites.make_profile, benchlib.make_profile)
-        self.assertEqual(run_gui_suites.SETTINGS, WARMUP_OFF)
+        for name, value in WARMUP_OFF.items():
+            self.assertIs(run_gui_suites.SETTINGS.get(name), value)
+
+    def test_gui_suites_run_without_notification_popups(self):
+        # FreeCAD's popup takes a click for itself when the real pointer rests on it: a test's click then did
+        # nothing, depending on where the pointer was (docs/BASELINE.md, 2026-12-11)
+        self.assertIs(run_gui_suites.SETTINGS.get("BaseApp/Preferences/NotificationArea/NonIntrusiveNotificationsEnabled"),
+                      False)
 
 
 if __name__ == "__main__":

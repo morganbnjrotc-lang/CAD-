@@ -6,6 +6,7 @@ Above 100 %, the widgets' pixels and the 3D view's (the screen's own) differ: a 
 box selection only there. In a FreeCAD session of its own, as TestStudioModelingGui: these load Part Design.
 """
 
+import StudioTests.gui.stacks  # noqa: F401  (where a hung test is stuck: STUDIO_STACKS_FILE)
 from StudioTests.gui.test_drag import Clamped as ClampedDrag  # noqa: F401
 from StudioTests.gui.test_drag import PartDrag  # noqa: F401
 from StudioTests.gui.test_hover import HoverCue  # noqa: F401

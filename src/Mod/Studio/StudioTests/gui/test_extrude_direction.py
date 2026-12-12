@@ -168,6 +168,15 @@ class Typing(OnABlock):
         self.doc.undo()  # one step
         self.assertEqual(self.kinds(), ["Pad"])
 
+    def test_a_length_typed_into_the_part_cuts_with_a_full_undo_history(self):
+        from StudioTests.gui.test_extrude_tools import fill_history
+
+        fill_history(self.doc, self.doc.Objects[-1])  # past FreeCAD's 20 undo steps, as in the user's engine
+        self.start("PartDesign_Pad")
+        self.type("-0.25{Return}")
+        self.assertFalse(FreeCADGui.Control.activeDialog(), "Return should finish")
+        self.assertEqual(self.kinds(), ["Pad", "Pocket"])
+
     def test_a_cut_typed_out_of_the_part_extrudes(self):
         self.start("PartDesign_Pocket")
         self.type("-0.25{Return}")

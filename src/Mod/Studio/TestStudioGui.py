@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """GUI Studio test suite. Run: FreeCAD -t TestStudioGui"""
 
+import StudioTests.gui.stacks  # noqa: F401  (where a hung test is stuck: STUDIO_STACKS_FILE)
 from StudioTests.gui.test_appearance import AppearanceTest, FreeCADPanels, SessionAppearance, StudioWidgets  # noqa: F401
 from StudioTests.gui.test_construction import Construction  # noqa: F401
 from StudioTests.gui.test_icons import FreeCADPlaces, Toolbar  # noqa: F401

@@ -13,12 +13,25 @@ the part only pads backwards into material that is already there: nothing shows.
 Only the body's last feature switches (a later feature could refer to its faces), with a plain length on
 one side, no taper, no direction of its own and starting at its sketch: what dragging the arrow changes.
 
+An extrude or cut whose output the user picked (Join, Cut, Intersect: `mark_picked`, a hidden property saved with
+it) never switches: the user's deck plate, a Join flipped down into the open crankcase, had become a cut of the rim.
+
 `switch(feature)` puts the other one in its place, with the same tool: the same sketch, length and refine
 setting, pointing the same way. Inside the caller's transaction, so one undo step takes back both.
 """
 
 PAD, POCKET = "PartDesign::Pad", "PartDesign::Pocket"
 OTHER = {PAD: POCKET, POCKET: PAD}
+PICKED = "StudioOutput"  # the output the user picked, on the feature
+
+
+def mark_picked(feature, output):
+    """Remembers on the feature the output the user picked ("join", "cut", "intersect"), so it is never switched by
+    the way it points, also when edited later. Inside the caller's transaction."""
+    if PICKED not in feature.PropertiesList:
+        feature.addProperty("App::PropertyString", PICKED, "Studio",
+                            "The output the user picked: never switched by the way it points", 0, False, True)
+    setattr(feature, PICKED, output)
 
 
 def _body(feature):
@@ -58,7 +71,7 @@ def _reaches_material(feature) -> bool:
 def becomes(feature):
     """The feature type a Pad or Pocket should be for the way it points, or None if it is right."""
     kind = getattr(feature, "TypeId", "")
-    if kind not in OTHER:
+    if kind not in OTHER or getattr(feature, PICKED, ""):
         return None
     body = _body(feature)
     if body is None or body.Tip != feature or not _plain(feature) or not _turned(feature):

@@ -2005,12 +2005,12 @@ public:
         add_varargs_method(
             "restyle_extrude",
             &Module::restyleExtrudeMethod,
-            "restyle_extrude(output, can_switch, icons) -> bool\n\n"
-            "Reorganizes the open Extrude or Cut panel as Inventor's (Direction, Extents, Distance; Output;\n"
-            "More) and shows its toolbar in the 3D view (engine batch 1). `output`: 'join', 'cut' or\n"
-            "'intersect', what the feature does now; `can_switch` False turns the outputs off (an existing\n"
-            "feature edited); `icons`: {name: SVG file}. FreeCAD's panel keeps doing the work. False if no\n"
-            "Extrude or Cut panel is open."
+            "restyle_extrude(output, can_switch, icons, layout) -> bool\n\n"
+            "Reorganizes the open panel `layout` describes (studio.viewmodels.feature_layouts: Extrude, Cut,\n"
+            "Revolve, Revolve Cut) as Inventor's (Direction, its rows, Output, More) and shows its toolbar in\n"
+            "the 3D view. `output`: 'join', 'cut' or 'intersect', what the feature does now; `can_switch` False\n"
+            "turns off the outputs that would replace it (an existing feature edited); `icons`: {name: SVG\n"
+            "file}. FreeCAD's panel keeps doing the work. False if no such panel is open."
         );
         add_varargs_method(
             "on_extrude_output",
@@ -2030,8 +2030,9 @@ public:
             "widget_state",
             &Module::widgetState,
             "widget_state(object_name) -> dict or None\n\n"
-            "For tests: {'visible', 'enabled', 'checked', 'text', 'rect': (x, y, width, height) in the main\n"
-            "window} of the main window's widget with that object name (a visible one first); None if none."
+            "{'visible', 'enabled', 'checked', 'text', 'index' (a list's item, else -1), 'rect': (x, y, width,\n"
+            "height) in the main window} of the main window's widget with that object name (a visible one\n"
+            "first); None if none."
         );
         add_varargs_method(
             "set_choice",
@@ -3415,12 +3416,67 @@ private:
         return Py::None();
     }
 
+    static QString text(const Py::Object& value)
+    {
+        return QString::fromStdString(Py::String(value).as_std_string());
+    }
+
+    // studio.viewmodels.feature_layouts.Layout.as_dict()
+    static PanelLayout layoutFrom(PyObject* given)
+    {
+        Py::Dict dict(given);
+        PanelLayout layout;
+        layout.marker = text(dict["marker"]);
+        layout.size = text(dict["size"]);
+        for (const auto& row : Py::List(dict["top"])) {
+            Py::List pair(row);
+            layout.top.emplace_back(text(pair[0]), text(pair[1]));
+        }
+        for (const auto& item : Py::Dict(dict["labels"])) {
+            layout.labels.emplace_back(text(item.first), text(item.second));
+        }
+        for (const auto& item : Py::Dict(dict["lists"])) {
+            std::vector<std::pair<QString, QString>> names;
+            for (const auto& name : Py::Dict(item.second)) {
+                names.emplace_back(text(name.first), text(name.second));
+            }
+            layout.lists.emplace_back(text(item.first), names);
+        }
+        for (const auto& name : Py::List(dict["replaced"])) {
+            layout.replaced.push_back(text(name));
+        }
+        for (const auto& row : Py::List(dict["more"])) {
+            std::vector<QString> names;
+            for (const auto& name : Py::List(row)) {
+                names.push_back(text(name));
+            }
+            layout.more.push_back(names);
+        }
+        layout.moreText = text(dict["more_text"]);
+        layout.directions = Py::Boolean(dict["directions"]);
+        layout.outputs = Py::Boolean(dict["outputs"]);
+        Py::List twoWays(dict["two_ways"]);
+        layout.twoWaysA = text(twoWays[0]);
+        layout.oneWay = text(twoWays[1]);
+        return layout;
+    }
+
     Py::Object restyleExtrudeMethod(const Py::Tuple& args)
     {
         char* output = nullptr;
         PyObject* canSwitch = nullptr;
         PyObject* icons = nullptr;
-        if (!PyArg_ParseTuple(args.ptr(), "sOO!", &output, &canSwitch, &PyDict_Type, &icons)) {
+        PyObject* given = nullptr;
+        if (!PyArg_ParseTuple(
+                args.ptr(),
+                "sOO!O!",
+                &output,
+                &canSwitch,
+                &PyDict_Type,
+                &icons,
+                &PyDict_Type,
+                &given
+            )) {
             throw Py::Exception();
         }
         std::map<std::string, QString> files;
@@ -3430,7 +3486,7 @@ private:
             );
         }
         return Py::Boolean(
-            restyleExtrude(QString::fromUtf8(output), PyObject_IsTrue(canSwitch) == 1, files)
+            restyleExtrude(QString::fromUtf8(output), PyObject_IsTrue(canSwitch) == 1, files, layoutFrom(given))
         );
     }
 
@@ -3469,6 +3525,13 @@ private:
         if (widget == nullptr) {
             return Py::False();
         }
+        // FreeCAD's notification popup takes a press for itself when the real pointer rests on it
+        // (NotificationLabel::eventFilter): a real click would close it first, and so does this one
+        for (QWidget* top : QApplication::topLevelWidgets()) {
+            if (top->isVisible() && top->objectName() == QStringLiteral("NotificationBox_label")) {
+                top->hide();
+            }
+        }
         const QPointF at(widget->width() / 2.0, widget->height() / 2.0);
         const QPointF global = widget->mapToGlobal(at);
         QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
@@ -3491,6 +3554,7 @@ private:
         Gui::MainWindow* main = Gui::getMainWindow();
         QString text;
         bool checked = false;
+        int index = -1;  // a list's item
         if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
             text = button->text();
             checked = button->isChecked();
@@ -3503,12 +3567,14 @@ private:
         }
         else if (auto* combo = qobject_cast<QComboBox*>(widget)) {
             text = combo->currentText();
+            index = combo->currentIndex();
         }
         const QPoint corner = widget->mapTo(main, QPoint(0, 0));
         Py::Dict state;
         state["visible"] = Py::Boolean(widget->isVisible());
         state["enabled"] = Py::Boolean(widget->isEnabled());
         state["checked"] = Py::Boolean(checked);
+        state["index"] = Py::Long(index);
         state["text"] = Py::String(text.toStdString());
         state["rect"] = Py::TupleN(
             Py::Long(corner.x()),

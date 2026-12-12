@@ -62,3 +62,12 @@ class SketchOnAFace(Extruding):
         sketch = FreeCADGui.ActiveDocument.getInEdit().Object
         self.assertEqual(self.projected(sketch), 0)
         self.leave()
+
+    def test_making_an_assembly_says_nothing(self):
+        # The new-sketch watcher also heard of view providers being made (FreeCADGui's observer): an assembly's has
+        # no document, and each one printed an AttributeError (CI's log, 2026-12-10), into the user's journal too
+        from StudioTests.console import said_during
+        from studio.services import assembly
+
+        said = said_during(lambda: (assembly.new_part(self.doc), settle(200)))
+        self.assertNotIn("AttributeError", said)

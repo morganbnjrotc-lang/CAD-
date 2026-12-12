@@ -128,6 +128,20 @@ class WhenToSwitch(Body):
         self.doc.recompute()
         self.assertIsNone(extrude.becomes(pad))
 
+    def test_an_output_the_user_picked_stays(self):
+        # Join picked for the deck plate, flipped down into the case: it stays a plate, also when edited later
+        pad = self.on_top("PartDesign::Pad", 4, reversed_=True)
+        extrude.mark_picked(pad, "join")
+        self.assertEqual(pad.StudioOutput, "join")
+        self.assertIsNone(extrude.becomes(pad))
+
+    def test_marking_it_again_keeps_one_property(self):
+        pad = self.on_top("PartDesign::Pad", 4, reversed_=True)
+        extrude.mark_picked(pad, "join")
+        extrude.mark_picked(pad, "join")
+        self.assertEqual([p for p in pad.PropertiesList if p == "StudioOutput"], ["StudioOutput"])
+        self.assertIn("Hidden", pad.getTypeOfProperty("StudioOutput"))  # hidden as it is added: in its type
+
     def test_other_features_never_switch(self):
         self.assertIsNone(extrude.becomes(self.block().Profile[0]))  # a sketch
 

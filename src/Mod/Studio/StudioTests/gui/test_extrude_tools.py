@@ -98,6 +98,29 @@ class ViewToolbar(_Tools):
         self.assertGreater(width, 200)
         self.assertGreater(y, 400)  # at the bottom of the view, not on the toolbar
 
+    def test_in_a_narrow_window_it_keeps_clear_of_the_tasks_panel(self):
+        # CI's window (2026-12-10): one row ran on under the Tasks panel (its right end at 701 px, the panel at 604)
+        main = FreeCADGui.getMainWindow()
+        was_maximized, size = main.isMaximized(), main.size()
+
+        def put_back():
+            main.showMaximized() if was_maximized else (main.showNormal(), main.resize(size))
+            settle(300)
+
+        self.addCleanup(put_back)
+        main.showNormal()
+        main.resize(1000, 720)
+        settle(500)
+        self.open_extrude()
+        settle(800)
+        bar = self.state("studioExtrudeBar")
+        panel = StudioGui.widget_state("OverlayRight")
+        self.assertTrue(panel is not None and panel["visible"])
+        x, _y, width, height = bar["rect"]
+        self.assertLessEqual(x + width, panel["rect"][0])
+        for name in ("studioBarDistance", "studioBarOk", "studioBarCancel", "studioBarOutputCut"):
+            self.assertTrue(self.state(name)["visible"], name)
+
     def test_it_goes_with_the_panel(self):
         self.open_extrude()
         FreeCADGui.Control.activeTaskDialog().reject()
@@ -152,6 +175,14 @@ class ViewToolbar(_Tools):
         self.assertFalse(self.state("studioBarDistance")["visible"])
 
 
+def fill_history(doc, obj, steps=22):
+    """More undo steps than FreeCAD keeps (20): a document worked on for a while, as the user's engine was."""
+    for n in range(steps):
+        doc.openTransaction(f"Rename {n}")
+        obj.Label = f"{obj.Name} {n}"
+        doc.commitTransaction()
+
+
 class Output(_Tools):
     """A block under the sketch's plane and a 1 in circle sketched on its top: an extrude flipped goes into it."""
 
@@ -186,6 +217,20 @@ class Output(_Tools):
         made = self.made()
         self.assertEqual([(o.TypeId, o.Reversed) for o in made], [(PAD, True)])
 
+    def test_a_join_picked_stays_a_join_when_edited_later(self):
+        self.open_extrude(self.top)
+        self.click("studioDirectionFlipped", 1500)  # becomes a cut, Fusion's way
+        self.click("studioOutputJoin", 1500)  # the user's pick
+        self.click("studioBarOk", 800)
+        pad = self.made()[0]
+        pad.ViewObject.doubleClicked()  # as the user opens it again: FreeCAD makes an undo step for the edit
+        settle(800)
+        StudioGui.focus_field("lengthEdit")
+        StudioGui.type_keys("0.5{Return}")
+        settle(1200)
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        self.assertEqual([(o.TypeId, round(o.Length.Value / INCH, 6)) for o in self.made()], [(PAD, 0.5)])
+
     def test_cut_puts_a_cut_in_its_place_with_its_distance(self):
         self.open_extrude(self.top)
         StudioGui.set_field("lengthEdit", 0.5 * INCH)
@@ -204,6 +249,15 @@ class Output(_Tools):
         self.assertEqual(cut.TypeId, POCKET)
         self.assertEqual(cut.Operation, "Common")
         self.assertTrue(self.state("studioOutputIntersect")["checked"])
+
+    def test_cut_with_a_full_undo_history(self):
+        # Engine batch 2 (the user's journal): Cut finished the extrude at 1 in and stopped there. Studio told the
+        # extrude's step was the last one by counting undo steps, and FreeCAD keeps 20: past that the count stays.
+        fill_history(self.doc, self.top)
+        self.open_extrude(self.top)
+        self.click("studioOutputCut", 1500)
+        self.assertEqual(getattr(self.in_edit(), "TypeId", None), POCKET)
+        self.assertEqual([o.TypeId for o in self.made()], [POCKET])
 
     def test_cut_then_intersect_is_the_same_cut(self):
         self.open_extrude(self.top)

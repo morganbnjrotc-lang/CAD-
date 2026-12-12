@@ -31,7 +31,13 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "bench"))
 from benchlib import make_profile  # noqa: E402  (shared throwaway profile)
 
-SETTINGS = {"BaseApp/Preferences/Mod/Studio/Commands/WarmUp": False}
+SETTINGS = {
+    "BaseApp/Preferences/Mod/Studio/Commands/WarmUp": False,
+    # FreeCAD's notification popup takes a mouse press for itself when the real pointer happens to rest on it
+    # (NotificationLabel::eventFilter: underMouse()): a test's click right after a message (FreeCAD's "Could not
+    # find reference to 3D View camera" as a document closes) then did nothing, depending on where the pointer was.
+    "BaseApp/Preferences/NotificationArea/NonIntrusiveNotificationsEnabled": False,
+}
 # What FreeCAD (Base/SystemHandler.cpp) and Python print when the process crashes.
 CRASH_MESSAGES = ("Abnormal program termination", "Illegal storage access", "Fatal Python error")
 
@@ -65,6 +71,11 @@ def main() -> int:
         env.update(make_profile(Path(tmp), SETTINGS))
         if args.scale:
             env["QT_SCALE_FACTOR"] = str(args.scale)
+        # Every thread's stack every 4 minutes, so a hang says where it is (StudioTests/gui/stacks.py)
+        stacks_path = log_path.with_suffix(".stacks.txt")
+        stacks_path.unlink(missing_ok=True)
+        env["STUDIO_STACKS_FILE"] = str(stacks_path)
+        env["STUDIO_STACKS_EVERY"] = "240"
         try:
             proc = subprocess.run(
                 [str(exe), "-t", suites],

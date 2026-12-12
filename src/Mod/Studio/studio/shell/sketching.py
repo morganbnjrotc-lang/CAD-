@@ -32,25 +32,33 @@ _installed = False
 
 
 class _NewSketches:
-    """FreeCAD document observer (sketches made) and FreeCADGui document observer (a sketch opening)."""
+    """FreeCAD document observer: the sketch made last, until it opens. (Not a FreeCADGui observer too: those are
+    told of view providers made, and an assembly's has no document: each printed an error.)"""
 
     def __init__(self):
-        self.made = None  # (document, name) of the sketch made last, until it opens
+        self.made = None  # (document, name)
 
     def slotCreatedObject(self, obj):
         doc = obj.Document
         if obj.TypeId == face_edges.SKETCH and not doc.Restoring and not doc.Transacting:
             self.made = (doc.Name, obj.Name)
 
+
+class _SketchOpens:
+    """FreeCADGui document observer: a sketch opening; the one just made gets its face's edges projected."""
+
+    def __init__(self, made):
+        self._made = made
+
     def slotInEdit(self, view_provider):
         sketch = getattr(view_provider, "Object", None)
-        made, self.made = self.made, None
+        made, self._made.made = self._made.made, None
         if sketch is None or made != (sketch.Document.Name, sketch.Name):
             return
         try:
             _project(sketch)
         except Exception as exc:  # never in the way of sketching
-            FreeCAD.Console.PrintWarning(f"Studio: the face's edges weren't projected: {exc}\n")
+            FreeCAD.Console.PrintWarning(f"Studio: the face's edges weren't projected: {exc}" + chr(10))
 
 
 def _project(sketch):
@@ -78,7 +86,7 @@ def install_once():
     global _new_sketches
     _new_sketches = _NewSketches()
     FreeCAD.addDocumentObserver(_new_sketches)
-    FreeCADGui.addDocumentObserver(_new_sketches)
+    FreeCADGui.addDocumentObserver(_SketchOpens(_new_sketches))
     try:
         import StudioGui
     except ImportError as exc:

@@ -110,3 +110,8 @@ Each step done in the app with these clicks and keys first (14 checks; a script 
 10. **Rounded corners**: the foot plate's four upright corners, Fillet 1/16 typed and the wheel up 4 to 1/8 (the
     case's own upright corners can't be rounded: they run into its round bottom and OpenCASCADE refuses); the
     deck's hole, Chamfer .03 (shows 30 thou), the wheel up one: 31 thou.
+
+**The user's notes (2026-12-10)** ([POLISH](POLISH.md) #55–#59): "I loved it over all." Output: Cut at step 9
+finished the extrude at 1 in instead of switching (the journal showed it: past FreeCAD's 20 undo steps Studio's
+count-based check failed; fixed). "Let's make all of the toolbars more Inventor inspired": every tool's panel like
+Extrude's, batch 3's tools first ([ADR 0039](adr/0039-every-panel-inventors-way.md)).

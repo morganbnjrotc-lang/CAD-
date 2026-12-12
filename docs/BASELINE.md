@@ -127,6 +127,16 @@ Seen again 2026-12-06 (the Tasks panel sized to its task, engine batch 1), scree
 `test_extrude_direction` alone killed after 600 s before its first test printed. The joint tests then passed alone and
 the whole suite passed in its next three runs (224 OK each). Still not explained; the same advice stands.
 
+Found 2026-12-11: a likely cause. FreeCAD's notification popup (`NotificationLabel::eventFilter`) takes a mouse press
+for itself when the real pointer happens to rest on it. Closing a test's document prints FreeCAD's "Could not find
+reference to 3D View camera", a popup shows, and the next test's click (StudioGui.click_widget) never reached its
+button: the first test of a class passed, the next failed, depending on where the pointer was (a spy on the button
+saw only the release). A test that clicks OK and waits for the panel to close would wait forever. Now the GUI test
+profile turns those popups off (`NotificationArea/NonIntrusiveNotificationsEnabled`), click_widget closes any popup
+still showing first, and the GUI runner writes every thread's stack every 4 minutes
+(`build/test-logs/<suite>.stacks.txt`, StudioTests/gui/stacks.py) and prints the last ones if it has to kill FreeCAD.
+TestStudioModelingGui hung twice on 2026-12-10/11 before this (screen unlocked).
+
 ### Known upstream issue: "Use software OpenGL" has no effect on Windows
 
 `StartupProcess::setupApplication` always sets `Qt::AA_UseDesktopOpenGL`, and sets

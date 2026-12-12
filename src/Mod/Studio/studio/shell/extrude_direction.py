@@ -31,9 +31,14 @@ from PySide import QtCore  # FreeCAD's PySide shim
 
 from studio.services import extrude
 
-COMMAND = {extrude.PAD: "PartDesign_Pad", extrude.POCKET: "PartDesign_Pocket"}
+REVOLUTION, GROOVE = "PartDesign::Revolution", "PartDesign::Groove"
+COMMAND = {extrude.PAD: "PartDesign_Pad", extrude.POCKET: "PartDesign_Pocket", REVOLUTION: "PartDesign_Revolution",
+           GROOVE: "PartDesign_Groove"}
+KINDS = set(COMMAND)  # the features with Inventor's panel and Output (Join, Cut, Intersect)
+FAMILIES = ({"join": extrude.PAD, "cut": extrude.POCKET}, {"join": REVOLUTION, "cut": GROOVE})
 STEP_NAME = {extrude.PAD: "Extrude", extrude.POCKET: "Cut"}
-OUTPUTS = {"join": (extrude.PAD, None), "cut": (extrude.POCKET, 0), "intersect": (extrude.POCKET, 1)}
+OUTPUTS = ("join", "cut", "intersect")
+OPERATION = {"join": None, "cut": 0, "intersect": 1}  # a cut's: Subtraction, Common
 SIDES = {"One side": 0, "Two sides": 1, "Symmetric": 2}  # FreeCAD's panel's list
 ICONS = {"one way": "extrude-one-way", "flipped": "extrude-flipped", "symmetric": "extrude-symmetric",
          "two ways": "extrude-two-ways", "join": "extrude", "cut": "cut", "intersect": "extrude-intersect",
@@ -47,14 +52,22 @@ class _Panel:
     doc: str
     name: str  # the feature's
     new: bool  # made by this panel's tool, not an existing feature edited
-    # The document's undo steps once the panel's OK commits its step. A new feature's step is counted
-    # from its making, before the panel opens; an edit's only once something changes.
-    undo_count_after: int
+    # The document's finished undo steps when the panel opened (newest first), and the transaction FreeCAD had
+    # booked then: a new feature's step is already open (FreeCAD lists it first among the undo steps), an edit's
+    # opens once something changes.
+    steps_before: tuple
+    booked: int
     chosen: bool = False  # the user picked Join, Cut or Intersect: never switched by the way it points
 
     def step_is_last(self, doc) -> bool:
-        """Whether the document's last undo step is the panel's, just committed."""
-        return not doc.HasPendingTransaction and doc.UndoCount == self.undo_count_after
+        """Whether the document's last undo step is the panel's, just committed: a step was committed since the
+        panel opened (another transaction is booked) and the steps before are the ones under it. Not by counting:
+        FreeCAD keeps 20 undo steps, and past that the count stays (engine batch 2, the user's journal: Cut
+        finished the extrude at 1 in and stopped there)."""
+        if doc.HasPendingTransaction or doc.getBookedTransactionID() == self.booked:
+            return False
+        after = tuple(doc.UndoNames)
+        return bool(after) and after[1:] == self.steps_before[: len(after) - 1] and len(after) >= len(self.steps_before)
 
 
 def _kind(view_provider):
@@ -68,7 +81,7 @@ class _Created:
         self.last = None
 
     def slotCreatedObject(self, obj):
-        if obj.TypeId in extrude.OTHER:
+        if obj.TypeId in KINDS:
             self.last = (obj.Document.Name, obj.Name)
 
 
@@ -84,17 +97,18 @@ class Watcher:
 
     # -- the panel opens and closes ----------------------------------------------------------
     def slotInEdit(self, view_provider):
-        if _kind(view_provider) not in extrude.OTHER:
+        if _kind(view_provider) not in KINDS:
             return
         obj = view_provider.Object
         doc = obj.Document
-        after = doc.UndoCount + (0 if doc.HasPendingTransaction else 1)
+        steps = tuple(doc.UndoNames)
+        steps_before = steps[1:] if doc.HasPendingTransaction else steps  # without the panel's own, if open
         new = self._created.last == (doc.Name, obj.Name)
         self._created.last = None  # new only for the panel its tool opened, not when edited later
         profile = obj.Profile[0].Name if obj.Profile else None
-        chosen = new and self._chosen_for == (doc.Name, profile)
+        chosen = (new and self._chosen_for == (doc.Name, profile)) or bool(getattr(obj, extrude.PICKED, ""))
         self._chosen_for = None
-        self._panel = _Panel(doc.Name, obj.Name, new, after, chosen)
+        self._panel = _Panel(doc.Name, obj.Name, new, steps_before, doc.getBookedTransactionID(), chosen)
         if self._watch is None:
             import StudioGui
 
@@ -103,7 +117,7 @@ class Watcher:
         QtCore.QTimer.singleShot(0, lambda: _restyle(panel))
 
     def slotResetEdit(self, view_provider):
-        if _kind(view_provider) not in extrude.OTHER:
+        if _kind(view_provider) not in KINDS:
             return
         panel, self._panel = self._panel, None
         self._stop_watching()
@@ -130,11 +144,12 @@ class Watcher:
         feature = _feature(panel)
         if feature is None or choice not in OUTPUTS or self._busy or not panel.new:
             return
-        target, operation = OUTPUTS[choice]
+        target, operation = _target(feature.TypeId, choice), OPERATION[choice]
         if feature.TypeId == target:  # Cut and Intersect: the same feature, its operation (StudioGui sets it)
+            extrude.mark_picked(feature, choice)
             self._panel = replace(panel, chosen=True)
             return
-        settings = _carried(feature, target, operation)
+        settings = dict(_carried(feature, target, operation), picked=choice)
         self._chosen_for = (panel.doc, feature.Profile[0].Name)
         self._busy = True
         profile = feature.Profile
@@ -225,8 +240,15 @@ def _show_result(feature):
         feature.BaseFeature.Visibility = False
 
 
+def _target(kind, choice):
+    """The feature type an output is in a feature's family: Extrude's (Pad, Pocket) or Revolve's (Revolution,
+    Groove); Cut and Intersect are one type."""
+    family = next(f for f in FAMILIES if kind in f.values())
+    return family["join" if choice == "join" else "cut"]
+
+
 def _output(feature):
-    if feature.TypeId == extrude.PAD:
+    if feature.TypeId in (extrude.PAD, REVOLUTION):
         return "join"
     return "intersect" if getattr(feature, "Operation", "Subtraction") == "Common" else "cut"
 
@@ -238,8 +260,11 @@ def _points_along_its_sketch(feature) -> bool:
 
 
 def _carried(feature, target, operation) -> dict:
-    """What the other feature takes over when the user picks it: its distances, its sides, the way it points
-    (a Pad and a Pocket point opposite ways when not reversed), a Cut's or Intersect's operation."""
+    """What the other feature takes over when the user picks it: its distances (angles), its sides, the way it
+    points (a Pad and a Pocket point opposite ways when not reversed; a revolve turns the same way either), its
+    axis, a Cut's or Intersect's operation."""
+    if feature.TypeId in (REVOLUTION, GROOVE):
+        return _carried_revolve(feature, operation)
     along = _points_along_its_sketch(feature)
     settings = {"sides": SIDES.get(feature.SideType, 0),
                 "reversed": (not along) if target == extrude.PAD else along}
@@ -252,6 +277,22 @@ def _carried(feature, target, operation) -> dict:
     return settings
 
 
+def _carried_revolve(feature, operation) -> dict:
+    import StudioGui
+
+    settings = {"sides": SIDES.get(getattr(feature, "SideType", "One side"), 0), "reversed": bool(feature.Reversed)}
+    axis = StudioGui.widget_state("axis")  # the panel's list of the sketch's axes: the same in the other's panel
+    if axis is not None and axis.get("index", -1) >= 0:
+        settings["axis"] = axis["index"]
+    if getattr(feature, "Type", "Angle") == "Angle":
+        settings["angle"] = feature.Angle.Value
+    if getattr(feature, "SideType", "") == "Two sides":
+        settings["angle2"] = feature.Angle2.Value
+    if operation is not None:
+        settings["operation"] = operation
+    return settings
+
+
 def _restyle(panel):
     feature = _feature(panel)
     if feature is None:
@@ -259,15 +300,21 @@ def _restyle(panel):
     import StudioGui
 
     from studio.services import icons
+    from studio.viewmodels import feature_layouts
 
+    layout = feature_layouts.for_type(feature.TypeId)
+    if layout is None:
+        return
     files = {name: icons.icon_path(drawing) for name, drawing in ICONS.items()}
-    StudioGui.restyle_extrude(_output(feature), panel.new, files)
+    StudioGui.restyle_extrude(_output(feature), panel.new, files, layout.as_dict())
 
 
 def _take(settings):
     """Puts what was carried over into the panel just opened (sizes in mm), the length selected for typing over."""
     import StudioGui
 
+    if "axis" in settings:
+        StudioGui.set_choice("axis", settings["axis"])
     if "sides" in settings:
         StudioGui.set_choice("sidesMode", settings["sides"])
     if "reversed" in settings:
@@ -276,8 +323,17 @@ def _take(settings):
         StudioGui.set_field("lengthEdit2", settings["length2"])
     if "operation" in settings:
         StudioGui.set_choice("comboOperation", settings["operation"])
+    if "angle2" in settings:
+        StudioGui.set_field("revolveAngle2", settings["angle2"])
     if "length" in settings and StudioGui.set_field("lengthEdit", settings["length"]):
         StudioGui.focus_field("lengthEdit")
+    if "angle" in settings and StudioGui.set_field("revolveAngle", settings["angle"]):
+        StudioGui.focus_field("revolveAngle")
+    if "picked" in settings:  # in the new panel's step: Cancel takes it with the feature
+        view_provider = FreeCADGui.ActiveDocument.getInEdit() if FreeCADGui.ActiveDocument else None
+        feature = getattr(view_provider, "Object", None)
+        if getattr(feature, "TypeId", "") in KINDS:
+            extrude.mark_picked(feature, settings["picked"])
 
 
 def _choose(choice):
