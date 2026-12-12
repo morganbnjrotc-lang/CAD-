@@ -124,11 +124,12 @@ jobs:
         run: pixi run python tools/test/run_gui_suites.py TestStudioGui --build-dir build/slim-release
 
       # GUI tests that load Part Design (extrude, ...), in a FreeCAD session of their own: TestStudioGui
-      # checks that workbenches load without switching, which needs them not loaded yet.
+      # checks that workbenches load without switching, which needs them not loaded yet. It takes over 9 minutes
+      # here: 18 for the session (the runner's default 10 cut it off, 2026-12-11 and -12).
       - name: Studio modeling GUI tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
-        run: pixi run python tools/test/run_gui_suites.py TestStudioModelingGui --build-dir build/slim-release
+        run: pixi run python tools/test/run_gui_suites.py TestStudioModelingGui --build-dir build/slim-release --timeout 1080
 
       # Studio's main screens in light and dark against the reviewed pictures in
       # tests/visual/baselines/studio (PLAN 2.10). On a mismatch the actual and diff pictures are
