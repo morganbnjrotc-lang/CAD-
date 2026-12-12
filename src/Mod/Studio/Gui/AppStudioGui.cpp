@@ -50,6 +50,7 @@
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
 #include <Base/PyObjectBase.h>  // PyMOD_INIT_FUNC
+#include <Base/Sequencer.h>
 #include <Base/ServiceProvider.h>
 #include <Base/Type.h>
 #include <Inventor/SbPlane.h>
@@ -382,8 +383,30 @@ public:
     }
 
 private:
+    /// FreeCAD at work: a progress bar (it handles events in the middle of the work) or a recompute.
+    static bool busy()
+    {
+        if (Base::SequencerBase::Instance().isRunning()) {
+            return true;
+        }
+        for (App::Document* doc : App::GetApplication().getDocuments()) {
+            if (doc->testStatus(App::Document::Recomputing)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void tell()
     {
+        // Not in the middle of FreeCAD's work: the click on Extrude's Flipped recomputed the extrude, long enough on
+        // the engine's cylinder for the progress bar, and the callback works out shapes too (the extrude's tool
+        // against the part): a second OpenCASCADE boolean inside the first waited for the first one's threads,
+        // which waited for it, and the app froze (engine batch 4). Once FreeCAD is done.
+        if (busy()) {
+            QTimer::singleShot(100, this, [this] { tell(); });
+            return;
+        }
         pending = false;
         Base::PyGILStateLocker lock;
         if (callback.isNone()) {
