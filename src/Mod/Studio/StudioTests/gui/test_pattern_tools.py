@@ -143,8 +143,14 @@ class DraftPanel(_Part):
 
     def test_it_hinges_where_the_faces_meet_the_part(self):
         # Engine batch 4: with no neutral plane picked FreeCAD hinged it on the global XY plane, and the solid came out
-        # invalid. The face drafted here is the block's front side (y = -1 in): it stands on the block's bottom.
-        draft = self.open()
+        # invalid. The face drafted here is the block's front side (y = -1 in): it stands on the block's bottom. Set
+        # before FreeCAD's first recompute of it, which otherwise printed "Draft: " in red.
+        from StudioTests.console import said_during
+
+        opened = []
+        said = said_during(lambda: opened.append(self.open()))
+        draft = opened[0]
+        self.assertNotIn("Draft:", said)
         settle(400)
         self.assertIsNotNone(draft.NeutralPlane, "no neutral plane set")
         self.assertEqual(draft.NeutralPlane[0], self.boss)

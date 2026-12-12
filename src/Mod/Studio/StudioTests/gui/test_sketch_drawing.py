@@ -99,6 +99,33 @@ class Lines(SketchInput):
         self.assertEqual(len(self.lines()), 4, "the chain stopped on a center or the origin")
         self.assertTrue(self.joined(1, 2) and self.joined(2, 3))
 
+    def test_no_size_boxes_left_behind(self):
+        # Engine batch 4's pictures: typed lines, Escape, then Arc, and the Line's boxes stayed in the view. They go
+        # once Qt deletes what it was asked to later, which is when the app's own event loop next runs: a test (or a
+        # step script) waiting in loops of its own never gets there, so it is done here as the app would.
+        import StudioGui
+        from PySide import QtCore, QtWidgets
+
+        self.tool("Sketcher_CreateLine")
+        self.move(2, 2)
+        self.type("0.5{Tab}0.5{Return}")
+        self.move(2, 0.6)
+        self.type("1.5{Tab}0{Return}")
+        self.move(2.1, 1.5)
+        self.type("1{Tab}90{Return}")
+        self.type("{Escape}")
+        self.tool("Sketcher_CreateArc")
+        self.move(1, 1)  # as a user's pointer does: the Arc's boxes show and take the keys (finish() needs them)
+        self.finish()
+        self.finish()
+        settle(300)
+        QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        settle(100)
+        import SketcherGui
+
+        self.assertFalse(SketcherGui.isSketchToolActive(), "Escape left a tool on")
+        self.assertEqual(StudioGui.view_boxes(), [], "size boxes left in the view")
+
     def test_escape_ends_the_chain_and_the_tool_stays(self):
         self.tool("Sketcher_CreateLine")
         self.click(0.5, 0.5)

@@ -52,7 +52,7 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 1 | 1–5 | Crankcase: profile, extrude, shell, deck plate, bearing bosses | **New Part, Sketch, Line, Arc, Circle, Rectangle, Construction, typed positions and sizes, Coincident, Tangent, Vertical, Horizontal, Symmetric, Dimension (radius, distance, diameter), Show Unconstrained, Project, Extrude (symmetric, reversed), Shell, Mirror (pattern)** |
 | 2 | 6–10 | Crankcase: bearing seats, a foot plate and its holes, inspection opening, rounded corners | **Hole (counterbored, through; a bolt's clearance hole), Point, Mirror of a hole, Ellipse, Extrude's Output (Cut), the view's toolbar, Fillet, Chamfer, Look at Sketch; inches as fractions and thou, the wheel** |
 | 3 | 11–15 | Cylinder: barrel and bore, square flange, fins, held down | **Revolve, sketch Fillet, Equal, Vertical and Horizontal Distance, Rectangular Pattern, Library (screws through several parts)** |
-| 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Carbon Copy (the head's base from the flange's sketch), Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Point Pattern, Multi-Transform, Draft, Fully Constrain** |
+| 4 | 16–20 | Cylinder head: the cylinder's top flange, body, chamber, spark plug boss, fins, screws | **Carbon Copy (the top flange from the bottom one's sketch), Plane, sketch Fillet typed, Polygon (circumscribed), Slot, Revolve Cut, Hole (threaded, metric), Chamfer Hole, Multi-Transform, Draft; Line going on, Enter, picking in the view** |
 | 5 | 21–25 | Crankshaft | **Trim, Extend, Split, Join, Perpendicular, Parallel, Angle, Revolve about an axis, Thread, Fix, Lock Position** |
 | 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
@@ -162,3 +162,33 @@ The user's try, read with the journal: "over all this went well". Fixed before b
   first, the rest Equal to it), so no tiny arc needs clicking.
 
 The user's standing OK: whatever is hard to click is fixed without asking, and each batch is checked for such spots.
+
+## Batch 4: the cylinder head (steps 16–20)
+
+Each step done in the app with these clicks and keys first (22 checks), on batch 3's engine. Moved: Shape Binder, Offset,
+Point Pattern and the sketch Pattern to later batches (they didn't fit the head without forcing it); Fully Constrain is
+used where a sketch isn't (the chamber's came out fully constrained from what was typed and snapped).
+
+16. **The cylinder's top flange**: Work on This Part (Cylinder); Sketch with nothing picked asks for a flat face: a click
+    on the barrel's thin top ring takes it. Carbon Copy of the bottom flange's sketch (picked in the tree): its square,
+    rounds and circle, fully constrained, its sizes following the original's. Extrude: Join first, then Flipped (a Join
+    picked stays a Join), 1/4.
+17. **The head**: New Part, Head; Plane on its XY plane, Offset 4 1/4 (the Plane's panel Inventor's way); a sketch on it:
+    Rectangle typed, Fillet with 1/4 typed and the four corners clicked (one Radius, three Equal); Extrude 1.
+18. **The chamber**: a sketch on the head's XZ plane, opening sliced there; Line typed from the bore's edge to the middle
+    and up it (going on from each end); Arc clicked on their ends; Revolve Cut, 360°: a 3/4 in dome.
+19. **The spark plug's boss**: Polygon, Circumscribed, center 0, 0 and 13/32 to a side's middle typed (13/16 across the
+    flats), Extrude 3/8; a Point in its middle and a Hole, threaded, ISO metric fine M14x1.25, through into the dome;
+    Chamfer Hole; Draft 3° on the six sides (hinging where they meet the head).
+20. **Fins and screws**: a Slot typed (1.4 in, 1/8 wide), Cut 3/16; Multi-Transform: Rectangular Pattern (3, 1/4 apart),
+    then Mirror (Horizontal sketch axis): three fins each side. Four Points on the head's corner rounds' centers;
+    Library: #8 socket head, 1 1/4 in, threaded into the cylinder's top flange (through the head and into the flange).
+
+Found while checking, and fixed before the user got it (POLISH #67, #70–#72): Extrude's Flipped froze the app on the busy
+cylinder (Studio's call after a release ran a boolean inside FreeCAD's); Draft with no neutral plane broke the part;
+the chamber's sketch was hidden inside the head (sketches now open sliced); Sketch in a design just opened asked
+FreeCAD's "which part"; a polygon typed at the origin printed "Please report!". Open, asked of the user (POLISH #68,
+#69): typed angles rounded in radians (the chamber's arc typed by its sweep came out a hair off level, and Part Design's
+Revolve Cut gave an invalid solid; the step draws it by clicks), and FreeCAD's filter of a snap's constraints giving up
+with "Please report!" when the solver names a typed one (seen once in step 17's typed Rectangle).
+

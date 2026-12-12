@@ -2115,6 +2115,12 @@ public:
             "takes it. False if no such box shows."
         );
         add_varargs_method(
+            "view_boxes",
+            &Module::viewBoxes,
+            "view_boxes() -> [text, ...]\n\n"
+            "For tests: the size boxes showing in the 3D view (a sketch tool's), by their text."
+        );
+        add_varargs_method(
             "focus_widget",
             &Module::focusWidget,
             "focus_widget() -> (class name, is a size box in the 3D view, its text) or None\n\n"
@@ -3765,6 +3771,25 @@ private:
             return Py::True();
         }
         return Py::False();
+    }
+
+    Py::Object viewBoxes(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        Py::List shown;
+        Gui::Document* doc = Gui::Application::Instance->activeDocument();
+        auto* view = doc ? dynamic_cast<Gui::View3DInventor*>(doc->getActiveView()) : nullptr;
+        if (!view) {
+            return shown;
+        }
+        for (auto* box : view->findChildren<QAbstractSpinBox*>()) {
+            if (box->isVisible()) {
+                shown.append(Py::String(box->text().toStdString()));
+            }
+        }
+        return shown;
     }
 
     Py::Object focusWidget(const Py::Tuple& args)
