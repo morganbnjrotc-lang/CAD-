@@ -141,6 +141,20 @@ class DraftPanel(_Part):
         for name in ("studioExtrudeBar", "studioBarDistance", "studioBarFlip"):
             self.assertTrue(self.state(name)["visible"], name)
 
+    def test_it_hinges_where_the_faces_meet_the_part(self):
+        # Engine batch 4: with no neutral plane picked FreeCAD hinged it on the global XY plane, and the solid came out
+        # invalid. The face drafted here is the block's front side (y = -1 in): it stands on the block's bottom.
+        draft = self.open()
+        settle(400)
+        self.assertIsNotNone(draft.NeutralPlane, "no neutral plane set")
+        self.assertEqual(draft.NeutralPlane[0], self.boss)
+        face = self.boss.Shape.getElement(draft.NeutralPlane[1][0])
+        self.assertAlmostEqual(face.BoundBox.ZMax, 0, places=6)
+        self.assertAlmostEqual(face.BoundBox.ZMin, 0, places=6)
+        self.assertTrue(StudioGui.set_field("studioBarDistance", 3))
+        settle(800)
+        self.assertTrue(draft.isValid() and draft.Shape.isValid(), draft.getStatusString())
+
     def test_the_toolbars_angle_and_flip_drive_it(self):
         draft = self.open()
         self.assertTrue(StudioGui.set_field("studioBarDistance", 3))

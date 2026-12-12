@@ -71,3 +71,30 @@ class LineChain(unittest.TestCase):
         self.tools.SetBool("LineChain", False)
         self.assertFalse(self.chain())
         self.assertFalse(self.tools.GetBool("LineChain", True))
+
+
+class SectionView(unittest.TestCase):
+    """A sketch opens sliced at its plane, as Inventor's Slice Graphics (engine batch 4: the chamber's section, on the
+    XZ plane through the head, was hidden by the head's front half): FreeCAD's "Open sketch in section view mode", on
+    once, then the user's."""
+
+    def setUp(self):
+        name = "SectionView" + uuid.uuid4().hex[:8]
+        self.addCleanup(lambda: FreeCAD.ParamGet(TEST_PARENT).RemGroup(name))
+        self.path = f"{TEST_PARENT}/{name}/General"
+        self.general = FreeCAD.ParamGet(self.path)
+        self.settings = Settings(f"{TEST_PARENT}/{name}/Studio")
+
+    def slice(self):
+        return sketch_typing.open_sliced(self.path, self.settings)
+
+    def test_turned_on(self):
+        self.assertFalse(self.general.GetBool("SectionView", False), "FreeCAD's default: off")
+        self.assertTrue(self.slice())
+        self.assertTrue(self.general.GetBool("SectionView", False))
+
+    def test_once_then_the_users(self):
+        self.slice()
+        self.general.SetBool("SectionView", False)
+        self.assertFalse(self.slice())
+        self.assertFalse(self.general.GetBool("SectionView", True))

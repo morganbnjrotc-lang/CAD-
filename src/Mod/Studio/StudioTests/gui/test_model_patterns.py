@@ -2,8 +2,9 @@
 """Patterns in the model (the user, 2026-11-19: "patterns, both in sketches and regular modeling").
 
 The toolbar's Pattern button lists Rectangular Pattern, Circular Pattern and Mirror (Part Design's Linear
-Pattern, Polar Pattern and Mirrored). With nothing selected it patterns the whole part; with a feature
-picked in the model tree, that feature.
+Pattern, Polar Pattern and Mirrored). With a feature picked, that feature. With nothing picked they ask for the
+feature to pattern, Inventor's way (studio.shell.pick_first, ADR 0040; the user's batch 3 notes, 2026-12-11: picking a
+feature in the view was hard): FreeCAD patterned the whole part, still there under More ("Pattern the whole part").
 """
 
 import FreeCADGui
@@ -33,11 +34,16 @@ class ModelPatterns(Extruding):
     def made(self, type_id):
         return [o for o in self.doc.Objects if o.TypeId == type_id]
 
-    def test_with_nothing_selected_the_whole_part_is_patterned(self):
+    def test_with_nothing_selected_it_asks_for_the_feature(self):
         self.pick("Rectangular Pattern")
+        self.assertEqual(self.made("PartDesign::LinearPattern"), [], "patterned before anything was picked")
+        settle(450)
+        self.assertIn("Pick the feature to pattern", window.current().hint.text())
+        FreeCADGui.Selection.addSelection(self.pad)  # picked: in the tree, as in the view
+        settle(1200)
         patterns = self.made("PartDesign::LinearPattern")
         self.assertEqual(len(patterns), 1)
-        self.assertEqual(patterns[0].TransformMode, "Whole shape")
+        self.assertEqual(patterns[0].Originals, [self.pad])
 
     def test_a_feature_picked_in_the_tree_is_patterned(self):
         FreeCADGui.Selection.addSelection(self.pad)
@@ -49,4 +55,6 @@ class ModelPatterns(Extruding):
 
     def test_mirror(self):
         self.pick("Mirror")
+        FreeCADGui.Selection.addSelection(self.pad)  # the feature it asks for
+        settle(1200)
         self.assertEqual(len(self.made("PartDesign::Mirrored")), 1)

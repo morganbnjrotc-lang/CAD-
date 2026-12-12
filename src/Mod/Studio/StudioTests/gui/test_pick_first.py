@@ -169,3 +169,15 @@ class PickFirst(unittest.TestCase):
         pattern = self.in_edit()
         self.assertIsNotNone(pattern, "the click didn't start the pattern")
         self.assertEqual([o.Name for o in pattern.Originals], ["Boss"])
+
+    # -- No part active (a design just opened) --------------------------------------------------------------
+    def test_with_no_part_active_sketch_still_asks_and_the_picks_part_becomes_active(self):
+        FreeCADGui.ActiveDocument.ActiveView.setActiveObject("pdbody", None)
+        settle(200)
+        self.use("PartDesign_NewSketch")
+        self.assertIn("Pick a flat face or a plane", self.hint(), "FreeCAD's own question opened")
+        self.click(25, 5, TOP + 0.0)  # the block's top, clear of the boss
+        sketch = self.in_edit()
+        self.assertIsNotNone(sketch, "no sketch started")
+        self.assertEqual(sketch.getParentGeoFeatureGroup(), self.body)
+        self.assertAlmostEqual(sketch.getGlobalPlacement().Base.z, TOP, places=6)

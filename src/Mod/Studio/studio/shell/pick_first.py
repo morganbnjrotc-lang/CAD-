@@ -77,8 +77,8 @@ class _Sketches:
 class _FeaturesOf:
     """Selection gate: a part's features (in the view: their faces and edges)."""
 
-    def __init__(self, body):
-        self._names = {(o.Document.Name, o.Name) for o in body.Group if o.isDerivedFrom("PartDesign::Feature")}
+    def __init__(self, bodies):
+        self._names = {(o.Document.Name, o.Name) for b in bodies for o in b.Group if o.isDerivedFrom("PartDesign::Feature")}
 
     def allow(self, doc, obj, sub):
         target = _target(obj, sub)
@@ -273,26 +273,31 @@ def take(name) -> bool:
             _features_for_faces()
         return False
     body = _active_body()
-    if body is None:
+    # No part active (a design just opened): any part's faces, sketches or features; the pick's part becomes the active
+    # one as the tool starts (studio.shell.assembly), where FreeCAD asked which part, or opened its Attachment panel.
+    bodies = [body] if body is not None else [o for o in FreeCAD.ActiveDocument.Objects
+                                              if o.TypeId == "PartDesign::Body"]
+    if not bodies:
         return False  # FreeCAD makes a part first, as before
     if name in SKETCH_TOOLS:
-        origin = body.Origin
-        planes = [o for o in origin.OriginFeatures if o.TypeId in PLANES]
-        shown = _show([origin.ViewObject] + [p.ViewObject for p in planes])
+        shown = []
+        if body is not None:  # the active part's planes; with none active, faces only
+            origin = body.Origin
+            planes = [o for o in origin.OriginFeatures if o.TypeId in PLANES]
+            shown = _show([origin.ViewObject] + [p.ViewObject for p in planes])
         _start(name, _FlatFacesAndPlanes(), SKETCH_NOTE, shown)
         return True
     if name in PATTERN_TOOLS:
-        if not any(o.isDerivedFrom("PartDesign::Feature") for o in body.Group):
+        if not any(o.isDerivedFrom("PartDesign::Feature") for b in bodies for o in b.Group):
             return False
-        _start(name, _FeaturesOf(body), FEATURE_NOTE.format(tool=PATTERN_TOOLS[name]), [])
+        _start(name, _FeaturesOf(bodies), FEATURE_NOTE.format(tool=PATTERN_TOOLS[name]), [])
         return True
-    sketches = [o for o in body.Group if o.TypeId == SKETCH]
-    if not sketches or sum(1 for s in sketches if not _used(s)) == 1:
+    sketches = [o for b in bodies for o in b.Group if o.TypeId == SKETCH]
+    if not sketches or (body is not None and sum(1 for s in sketches if not _used(s)) == 1):
         return False  # FreeCAD says to make one, or takes the one not used yet
     _start(name, _Sketches(sketches), PROFILE_NOTE.format(tool=PROFILE_TOOLS[name]),
            _show([s.ViewObject for s in sketches]))
     return True
-
 
 _installed = False
 

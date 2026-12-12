@@ -28,6 +28,9 @@ class _EditObserver:
         type_id = getattr(getattr(view_provider, "Object", None), "TypeId", "")
         if type_id in PICKING:
             QtCore.QTimer.singleShot(0, _start_picking)
+        if type_id == "PartDesign::Draft":
+            draft = view_provider.Object
+            QtCore.QTimer.singleShot(0, lambda: _hinge(draft))
         if type_id.startswith("PartDesign::"):
             QtCore.QTimer.singleShot(0, lambda: _retitle(type_id))
         from studio.viewmodels import feature_layouts
@@ -41,6 +44,26 @@ def _start_picking():
     import StudioGui  # Studio's C++ helpers: Python wrappers of FreeCAD's panels abort at exit
 
     StudioGui.start_picking()
+
+
+def _hinge(draft):
+    """A Draft with no neutral plane hinges on the flat face its faces stand on (studio.services.draft_plane): FreeCAD
+    hinged it on the global XY plane, far from the part, and the solid came out invalid (engine batch 4)."""
+    from studio.services import draft_plane
+
+    try:
+        if draft.NeutralPlane is not None or not draft.Base:
+            return
+        base, faces = draft.Base[0], [f for f in draft.Base[1] if f.startswith("Face")]
+        face = draft_plane.neutral_face(base.Shape, faces)
+        if face is None:
+            return
+        draft.NeutralPlane = (base, [face])
+        draft.recompute()
+    except Exception as exc:  # the panel stays FreeCAD's
+        import FreeCAD
+
+        FreeCAD.Console.PrintWarning(f"Studio: the draft's neutral plane wasn't set: {exc}\n")
 
 
 def _restyle(layout):

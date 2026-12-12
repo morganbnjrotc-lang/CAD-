@@ -47,3 +47,22 @@ def chain_lines(tools: str = TOOLS, settings: Settings | None = None) -> bool:
         return False
     group.SetBool("LineChain", True)
     return True
+
+
+GENERAL = "User parameter:BaseApp/Preferences/Mod/Sketcher/General"
+SECTION_VIEW_SET = Setting("Sketch/SectionViewSet", False)
+
+
+def open_sliced(general: str = GENERAL, settings: Settings | None = None) -> bool:
+    """Has new sketches open sliced at their plane, what is in front of it hidden, as Inventor's Slice Graphics (engine
+    batch 4: a section on the XZ plane through the head was hidden by the head's front half). FreeCAD's "Open sketch
+    in section view mode"; on once, then the user's. True if the setting was written."""
+    settings = settings or Settings()
+    if settings.get(SECTION_VIEW_SET):
+        return False
+    settings.set(SECTION_VIEW_SET, True)
+    group = FreeCAD.ParamGet(general)
+    if group.GetBool("SectionView", False):
+        return False
+    group.SetBool("SectionView", True)
+    return True

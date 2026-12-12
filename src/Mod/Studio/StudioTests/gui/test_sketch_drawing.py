@@ -205,3 +205,36 @@ class Fillets(SketchInput):
         rounds = self.rounds()
         self.assertEqual(len(rounds), 2)
         self.check_two_equal_rounds(rounds[0].Radius / INCH)
+
+
+class Polygons(SketchInput):
+    """A polygon typed at the origin (engine batch 4: the spark plug's hexagon, its center typed 0, 0 and its size): no
+    red "Redundant constraint is not an autoconstraint ... Please report!" from FreeCAD, and fully constrained. (The
+    Inscribed way still says it when the pointer rests on an axis as its angle is typed: FreeCAD's filter of a snap's
+    constraints gives up when the solver names a typed one; POLISH #69.)"""
+
+    def typed_at_the_origin(self, method):
+        from studio.shell import sketching
+        from StudioTests.console import said_during
+
+        def draw():
+            self.tool("Sketcher_CreateHexagon")
+            if method:
+                sketching.use_method(method)
+                settle(300)
+            self.move(0.12, 0.1)
+            self.type("0{Tab}0{Return}")
+            self.move(0.42, 0.06)
+            self.type("13/32{Tab}0{Return}")
+            self.finish()
+
+        said = said_during(draw)
+        self.assertNotIn("Redundant constraint", said)
+        self.assertNotIn("Please report", said)
+        self.assertEqual(len([g for g in self.sketch.Geometry if g.TypeId == "Part::GeomLineSegment"]), 6)
+        self.assertEqual(self.sketch.solve(), 0)
+        self.assertEqual(self.sketch.DoF, 0, self.kinds())
+        self.assertFalse(self.sketch.RedundantConstraints, self.kinds())
+
+    def test_circumscribed(self):
+        self.typed_at_the_origin(1)

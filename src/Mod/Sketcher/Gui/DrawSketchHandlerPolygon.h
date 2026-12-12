@@ -695,10 +695,16 @@ void DSHPolygonController::addConstraints()
         };
 
         if (handler->AutoConstraints.empty()) {
-            if (x0set) {
+            if (x0set && y0set && x0 == 0. && y0 == 0.) {
+                // On the origin: one Coincident, as the Line does, which a snap to the origin repeats
+                // harmlessly; two axis constraints made it say "Redundant constraint is not an
+                // autoconstraint ... Please report!" (A&B CAD, engine batch 4)
+                ConstraintToAttachment(position, GeoElementId::RtPnt, x0, obj);
+            }
+            else if (x0set) {
                 ConstraintToAttachment(position, GeoElementId::VAxis, x0, obj);
             }
-            if (y0set) {
+            if (y0set && !(x0set && x0 == 0. && y0 == 0.)) {
                 ConstraintToAttachment(position, GeoElementId::HAxis, y0, obj);
             }
             if (radiusSet) {
@@ -810,12 +816,18 @@ void DSHPolygonController::addConstraints()
     // NOTE: if AutoConstraints is empty, we can add constraints directly without any diagnose. No
     // diagnose was run.
     if (handler->AutoConstraints.empty()) {
-        if (x0set) {
-            constraintx0();
+        if (x0set && y0set && x0 == 0. && y0 == 0.) {
+            // On the origin: one Coincident (A&B CAD, as for the Circumscribed and Edge ways above)
+            ConstraintToAttachment(GeoElementId(lastCurve, PointPos::mid), GeoElementId::RtPnt, x0, obj);
         }
+        else {
+            if (x0set) {
+                constraintx0();
+            }
 
-        if (y0set) {
-            constrainty0();
+            if (y0set) {
+                constrainty0();
+            }
         }
 
         if (radiusSet) {
