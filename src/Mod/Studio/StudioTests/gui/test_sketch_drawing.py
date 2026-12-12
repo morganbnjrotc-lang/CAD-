@@ -83,6 +83,22 @@ class Lines(SketchInput):
         self.assertNear(self.ends(3)[0], (3.0, 0.5), "the line after a closed shape went on from it")
         self.assertFalse(self.joined(2, 3))
 
+    def test_a_line_ending_on_a_centre_goes_on(self):
+        # A circle's center, or the origin, is no shape's end: nothing closes there (batch 4's chamber goes from
+        # its arc's start to its center and on up the axis).
+        self.sketch.addGeometry(Part.Circle(FreeCAD.Vector(2 * INCH, INCH, 0), FreeCAD.Vector(0, 0, 1), 0.5 * INCH))
+        self.doc.recompute()
+        settle(100)
+        self.tool("Sketcher_CreateLine")
+        self.click(0.5, 0.5)
+        self.click(2, 1)  # the circle's center: it snaps
+        self.click(2.2, 2.4)
+        self.click(0, 0)  # the origin
+        self.click(-0.5, 1.5)
+        self.finish()
+        self.assertEqual(len(self.lines()), 4, "the chain stopped on a center or the origin")
+        self.assertTrue(self.joined(1, 2) and self.joined(2, 3))
+
     def test_escape_ends_the_chain_and_the_tool_stays(self):
         self.tool("Sketcher_CreateLine")
         self.click(0.5, 0.5)

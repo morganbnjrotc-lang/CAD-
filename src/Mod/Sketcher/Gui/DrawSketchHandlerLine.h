@@ -174,10 +174,14 @@ private:
 
             commitCommand();
 
-            // The next line goes on from this one's end, unless it ended on a point already there.
+            // The next line goes on from this one's end, unless it ended on the end of a line or an arc (its own
+            // chain's start, a shape already there, an edge projected): the shape closes there. A center or the
+            // origin closes nothing.
             chainNext = chainLines && !isCenterPoint()
                 && std::none_of(sugConstraints[1].begin(), sugConstraints[1].end(), [](const AutoConstraint& ac) {
-                       return ac.Type == Sketcher::Coincident;
+                       return ac.Type == Sketcher::Coincident
+                           && (ac.PosId == Sketcher::PointPos::start || ac.PosId == Sketcher::PointPos::end)
+                           && (ac.GeoId >= 0 || ac.GeoId <= Sketcher::GeoEnum::RefExt);
                    });
             chainFrom = endPoint;
             chainGeoId = getHighestCurveIndex();
