@@ -51,9 +51,9 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 |---|---|---|---|
 | 1 | 1–5 | Crankcase: profile, extrude, shell, deck plate, bearing bosses | **New Part, Sketch, Line, Arc, Circle, Rectangle, Construction, typed positions and sizes, Coincident, Tangent, Vertical, Horizontal, Symmetric, Dimension (radius, distance, diameter), Show Unconstrained, Project, Extrude (symmetric, reversed), Shell, Mirror (pattern)** |
 | 2 | 6–10 | Crankcase: bearing seats, a foot plate and its holes, inspection opening, rounded corners | **Hole (counterbored, through; a bolt's clearance hole), Point, Mirror of a hole, Ellipse, Extrude's Output (Cut), the view's toolbar, Fillet, Chamfer, Look at Sketch; inches as fractions and thou, the wheel** |
-| 3 | 11–15 | Cylinder: flange, barrel and bore, fins, held down | **Sketch fillet, Carbon Copy, Revolve, Rectangular Pattern, Multi-Transform, Draft, Library (screws through several parts), Lock Position, Equal, Vertical Distance** |
-| 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Point Pattern, Fully Constrain** |
-| 5 | 21–25 | Crankshaft | **Trim, Extend, Split, Join, Perpendicular, Parallel, Angle, Revolve about an axis, Thread, Fix** |
+| 3 | 11–15 | Cylinder: barrel and bore, square flange, fins, held down | **Revolve, sketch Fillet, Equal, Vertical and Horizontal Distance, Rectangular Pattern, Library (screws through several parts)** |
+| 4 | 16–20 | Cylinder head: body, chamber, spark plug boss, fins, screws | **Carbon Copy (the head's base from the flange's sketch), Polygon, Slot, Offset, Revolve Cut, Hole (threaded), Chamfer Hole, Shape Binder, Plane, sketch Pattern (move/array), Point Pattern, Multi-Transform, Draft, Fully Constrain** |
+| 5 | 21–25 | Crankshaft | **Trim, Extend, Split, Join, Perpendicular, Parallel, Angle, Revolve about an axis, Thread, Fix, Lock Position** |
 | 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
 | 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread** |
@@ -115,3 +115,32 @@ Each step done in the app with these clicks and keys first (14 checks; a script 
 finished the extrude at 1 in instead of switching (the journal showed it: past FreeCAD's 20 undo steps Studio's
 count-based check failed; fixed). "Let's make all of the toolbars more Inventor inspired": every tool's panel like
 Extrude's, batch 3's tools first ([ADR 0039](adr/0039-every-panel-inventors-way.md)).
+
+## Batch 3: the cylinder (steps 11–15)
+
+Each step done in the app with these clicks and keys first (13 checks), on batch 2's engine.
+
+11. **The Cylinder part and its barrel**: New Part, named Cylinder (the active part). A sketch on its XZ plane, the
+    barrel's half section typed with Line: its start typed (3/4, 1 1/4: at the bore, on the deck's top), then from
+    each end its length and angle: 1/2 at 0°, 1/4 at 90°, 5/16 at 180°, 2 3/4 at 90°, 3/16 at 180°, and a click
+    on the start. Fully constrained, nothing redundant. Revolve (Inventor's panel): Axis, the vertical sketch axis
+    (Z); 360°: a 1.5 in bore, 3/16 in walls, 3 in tall, on a round flange 2.5 in across sitting on the deck.
+12. **The square flange**: a sketch on the round flange's top (its edges come projected); a Rectangle typed (corner
+    -1.25, -1.25; 2.5 by 2.5); sketch Fillet, a click on each corner; Equal on the four rounds and a Dimension of
+    1/4 on one (typed as a fraction in FreeCAD's dialog); a Circle on the origin 1 7/8 across (the barrel's
+    outside). Extrude: Flipped (Studio makes it a Cut: it points into the part), then Join, 1/4: the flange, its
+    corners past the round one.
+13. **The first fin**: a sketch on XZ, a Rectangle's corner clicked about where it goes, its size typed (5/16 by
+    1/16), put in place with Vertical Distance from the origin (1 3/4) and Horizontal Distance (15/16). Revolve
+    (Join).
+14. **The fins**: Rectangular Pattern of the fin (FreeCAD's panel): the vertical sketch axis, Spacing 1/4, 10.
+15. **Held down**: a sketch on the flange's top, a Point clicked on each corner round's center (it snaps); Library:
+    Socket head screw #8, 1/2 in, Make its hole: Threaded, Head flush off. Four screws, each with a clearance hole
+    through the flange and a threaded hole in the deck (through several parts).
+
+Moved: Carbon Copy, Draft and Multi-Transform to batch 4 (the head's base copies the flange's sketch; Draft and
+Multi-Transform come with Inventor-style panels there), Lock Position to batch 5 (with Fix). Found while checking:
+a sketch fillet starts at a fifth of the shorter side, so on short sides it is tiny and hard to click for its
+Dimension (the barrel's section has none); a Point typed exactly onto a spot that snaps (a round's center) gets the
+snap's Coincident and the typed distances, redundant (FreeCAD's Point tool doesn't check, its Line tool does):
+step 15 clicks those spots.
