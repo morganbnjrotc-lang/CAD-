@@ -1599,7 +1599,7 @@ std::pair<std::size_t, std::size_t> namedRedundant(const Sketcher::SketchObject*
 }
 }  // namespace
 
-bool DrawSketchHandler::dropAutoConstraintsRepeatingSketch(
+bool DrawSketchHandler::dropRedundantAutoConstraints(
     std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
 )
 {
@@ -1667,35 +1667,17 @@ bool DrawSketchHandler::filterRedundantAutoConstraints(
             QT_TRANSLATE_NOOP("Notifications", "Autoconstraints cause redundancy. Removing them") "\n"
         );
 
-        auto lastsketchconstraintindex = sketchobject->Constraints.getSize() - 1;
-
-        auto redundants = sketchobject->getLastRedundant();  // redundants is always sorted
-        bool sketchConstraintNamed = false;
-
-        for (int index = redundants.size() - 1; index >= 0; index--) {
-            int redundantconstraintindex = redundants[index] - 1;
-            if (redundantconstraintindex > lastsketchconstraintindex) {
-                int removeindex = redundantconstraintindex - lastsketchconstraintindex - 1;
-                autoConstraints.erase(std::next(autoConstraints.begin(), removeindex));
-            }
-            else {
-                sketchConstraintNamed = true;
-            }
-        }
-
-        // Studio (POLISH #69): the solver may name a constraint already in the sketch, one typed
-        // in the tool's boxes, rather than the autoconstraint repeating it (a polygon typed at the
-        // origin with its corner at 0 degrees and the pointer resting on the X axis: the snaps
-        // repeat the typed center and angle). FreeCAD gave up here and added none of the
-        // autoconstraints ("Please report!"). Drop the autoconstraints instead: each time the one
-        // whose removal leaves the fewest of the sketch's own constraints named (the last first),
-        // then any named autoconstraint, until nothing is redundant.
-        if (sketchConstraintNamed && !dropAutoConstraintsRepeatingSketch(autoConstraints)) {
+        // Studio (POLISH #69): FreeCAD dropped the autoconstraints the solver named and took the
+        // rest to be fine, or gave up ("Please report!") when it named a constraint already in the
+        // sketch. But the solver names one constraint for a redundancy, not each constraint
+        // repeating another: a polygon typed at the origin with its corner at 0 degrees and the
+        // pointer resting on the X axis snaps to both, repeating the typed center and angle, and
+        // the solver named either the typed Coincident (FreeCAD gave up and added no snap) or only
+        // the corner's snap (the center's duplicate Coincident went in, redundant). Drop
+        // autoconstraints and look again, until nothing is redundant.
+        if (!dropRedundantAutoConstraints(autoConstraints)) {
             return false;  // the sketch's own constraints are redundant
         }
-
-        // NOTE: If we removed all redundants in the list, then at this moment there are no
-        // redundants anymore
     }
 
     // This can happen if OVP generated constraints and autoconstraints are conflicting

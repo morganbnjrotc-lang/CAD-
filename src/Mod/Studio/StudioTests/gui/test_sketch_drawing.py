@@ -271,6 +271,36 @@ class Polygons(SketchInput):
     def test_inscribed_with_the_pointer_on_an_axis(self):
         self.typed_at_the_origin(0)
 
+    def test_inscribed_wherever_the_pointer_rests(self):
+        # CI's smaller view, and some of these spots here (which, varies from run to run): the two snaps repeat what
+        # was typed (the center's Coincident with the origin, the corner's level with it) and the solver named one
+        # constraint for both; FreeCAD dropped that one and took the rest to be fine, and the sketch came out with
+        # the typed Coincident twice (redundant)
+        from studio.shell import sketching
+        from StudioTests.console import said_during
+
+        for center in ((0.12, 0.1), (0.0, 0.0), (0.25, 0.2)):
+            for corner in ((0.42, 0.06), (0.42, 0.02), (0.41, 0.0), (0.45, -0.04)):
+                with self.subTest(center=center, corner=corner):
+                    self.sketch.deleteAllGeometry()
+                    self.doc.recompute()
+                    settle(100)
+
+                    def draw():
+                        self.tool("Sketcher_CreateHexagon")
+                        sketching.use_method(0)
+                        settle(300)
+                        self.move(*center)
+                        self.type("0{Tab}0{Return}")
+                        self.move(*corner)
+                        self.type("13/32{Tab}0{Return}")
+                        self.finish()
+
+                    said = said_during(draw)
+                    self.assertNotIn("Please report", said)
+                    self.assertEqual(self.sketch.solve(), 0, [(c.Type, c.First, c.Second) for c in self.sketch.Constraints[17:]])
+                    self.assertEqual(self.sketch.DoF, 0)
+
 
 class TypedAngles(SketchInput):
     """An angle typed is kept exactly (POLISH #68): FreeCAD wrote typed angles in radians to 6 decimals (1.570796 for
