@@ -10,7 +10,7 @@ The feature is Part Design's scripted cutting feature with `ThreadFeature` as it
 - **cosmetic** (the start): the solid stays as it is; the app shows the face as threaded;
 - **Modeled**: the thread's groove (ISO 68-1 / Unified basic profile, 60°: a P/8 crest, a P/4 root, 5H/8
   deep) swept along a helix and cut from the solid, kept within the face's own length (so it never cuts into
-  a shoulder past it), full length or a Length from its end (Reversed: from the other end), LeftHanded on
+  a shoulder past it), full length or a Length from the shaft's free end (Reversed: from the other end), LeftHanded on
   request; a Fit (mm, as the Fit box's) turns the shaft that much smaller across, looser for 3D printing.
   The thread is its size's: a face thicker than that is turned down to it along the thread (a 0.56 in stem
   threaded 1/2-13 gets a 1/2 in thread, to fit a 1/2-13 hole). A cut that takes nothing is an error, never
@@ -126,10 +126,42 @@ def make(body, feature, face, units):
 
 def span(thread, face):
     """Where along the face's axis the thread runs (from, to), in the face's own parameter: full length, or
-    `Length` from its end (`Reversed`: from the other end)."""
+    `Length` from the shaft's free end (`Reversed`: from the other end). Which end the face's parameter starts at
+    is down to how the face was made: a seat on a crankshaft's journal was threaded at the journal."""
     v0, v1 = face.ParameterRange[2:]
     length = v1 - v0 if thread.FullLength else min(thread.Length.Value, v1 - v0)
-    return (v0, v0 + length) if thread.Reversed else (v1 - length, v1)
+    from_v0 = _starts_at_v0(thread.Face[0].Shape, face) != bool(thread.Reversed)
+    return (v0, v0 + length) if from_v0 else (v1 - length, v1)
+
+
+def _starts_at_v0(solid, face):
+    """Whether a thread on round `face` starts at the end where its parameter starts: when that end is free and
+    the other meets a shoulder; else at the other end (a plain pin: the end the face lists last)."""
+    surface = face.Surface
+    v0, v1 = face.ParameterRange[2:]
+    shoulder = {0: False, 1: False}
+    for edge in face.Edges:
+        if edge.Curve.__class__.__name__ != "Circle":
+            continue  # the seam
+        v = (edge.Curve.Center - surface.Center).dot(surface.Axis)
+        end = 0 if abs(v - v0) < abs(v - v1) else 1
+        shoulder[end] = shoulder[end] or _meets_a_shoulder(solid, face, edge)
+    return shoulder[1] and not shoulder[0]
+
+
+def _meets_a_shoulder(solid, face, edge):
+    """Whether the face of `solid` on round `face`'s other side of its end `edge` reaches farther from the axis
+    than `face` does: a step up to something bigger (a seat's journal), not a shaft's own end or chamfer."""
+    surface = face.Surface
+    for other in solid.ancestorsOfType(edge, Part.Face):
+        if other.isSame(face):
+            continue
+        for other_edge in other.Edges:
+            for p in other_edge.discretize(24):
+                d = p - surface.Center
+                if (d - surface.Axis * d.dot(surface.Axis)).Length > surface.Radius + 1e-6:
+                    return True
+    return False
 
 
 def groove(radius, major, pitch, start, end, left_handed=False, fit=0.0):

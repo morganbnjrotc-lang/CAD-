@@ -36,7 +36,8 @@ from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # n
 from StudioTests.test_extrude_direction import Switching, WhenToSwitch  # noqa: F401
 from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: F401
 from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  # noqa: F401
-from StudioTests.test_shaft_threads import EverySize, OnAPlacedShaft, OnAShaft, Sizes as ThreadSizes  # noqa: F401
+from StudioTests.test_shaft_threads import (  # noqa: F401
+    EverySize, FromTheFreeEnd, OnAPlacedShaft, OnAShaft, Sizes as ThreadSizes)
 from StudioTests.test_tool_groups import Groups as ToolGroupsTest, Pins as ToolPins  # noqa: F401
 from StudioTests.test_repeat import Remembered as RepeatRemembered  # noqa: F401
 from StudioTests.test_field_defaults import Defaults as FieldDefaultsTest  # noqa: F401

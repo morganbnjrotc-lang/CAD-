@@ -259,6 +259,52 @@ class OnAPlacedShaft(unittest.TestCase):
         self.assertLess(self.body.Shape.Volume, self.shaft.Shape.Volume, "its groove cut")
 
 
+class FromTheFreeEnd(unittest.TestCase):
+    """A thread shorter than its face starts at the shaft's free end, not at a shoulder. On the engine's crankshaft
+    (engine batch 5, 2026-12-13) the flywheel's seat was threaded at the journal: the thread started at whichever end
+    FreeCAD's face listed last, so whether it was at the tip came down to how the face had been made. "From the
+    other end" is then the shoulder's end."""
+
+    def thread(self, up, reversed_=False):
+        """A thread LENGTH / 4 long on a 1/4 in shaft LENGTH long on a 1 in disc 5 mm thick, the shaft standing up
+        from the disc's top (`up`) or hanging down from its bottom: where it runs, (lowest z, highest z)."""
+        doc = FreeCAD.newDocument("FreeEnd" + uuid.uuid4().hex[:8])
+        self.addCleanup(FreeCAD.closeDocument, doc.Name)
+        body = doc.addObject("PartDesign::Body", "Body")
+        xy = body.Origin.OriginFeatures[3]
+        disc = body.newObject("PartDesign::AdditiveCylinder", "Disc")
+        disc.Radius, disc.Height = INCH / 2, 5.0
+        shaft = body.newObject("PartDesign::AdditiveCylinder", "Shaft")
+        shaft.Radius, shaft.Height = QUARTER / 2, LENGTH
+        for feature in (disc, shaft):
+            feature.AttachmentSupport = [(xy, "")]
+            feature.MapMode = "FlatFace"
+        shaft.AttachmentOffset = FreeCAD.Placement(V(0, 0, 5.0 if up else -LENGTH), FreeCAD.Rotation())
+        doc.recompute()
+        face = next(f"Face{n}" for n, f in enumerate(shaft.Shape.Faces, 1)
+                    if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - QUARTER / 2) < 1e-6)
+        thread = shaft_threads.make(body, shaft, face, "inches")
+        thread.FullLength, thread.Length, thread.Reversed = False, LENGTH / 4, reversed_
+        doc.recompute()
+        self.assertTrue(thread.isValid(), thread.getStatusString())
+        round_ = shaft_threads.round_face(shaft, face)
+        return tuple(sorted(round_.Surface.value(0, v).z for v in shaft_threads.span(thread, round_)))
+
+    def test_on_a_shaft_standing_on_a_shoulder(self):
+        low, high = self.thread(up=True)
+        self.assertAlmostEqual(high, 5.0 + LENGTH, places=6)  # the shaft's top: its free end
+        self.assertAlmostEqual(low, 5.0 + LENGTH * 3 / 4, places=6)
+
+    def test_on_a_shaft_hanging_from_a_shoulder(self):
+        low, high = self.thread(up=False)
+        self.assertAlmostEqual(low, -LENGTH, places=6)  # the shaft's bottom: its free end
+        self.assertAlmostEqual(high, -LENGTH * 3 / 4, places=6)
+
+    def test_from_the_other_end_is_the_shoulders(self):
+        self.assertAlmostEqual(self.thread(up=True, reversed_=True)[0], 5.0, places=6)
+        self.assertAlmostEqual(self.thread(up=False, reversed_=True)[1], 0.0, places=6)
+
+
 class _BreaksWhenModeled:
     def __init__(self, obj, smooth_volume):
         obj.Proxy = self
