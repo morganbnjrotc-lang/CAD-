@@ -328,13 +328,15 @@ public:
             return false;
         }
         auto* widget = static_cast<QWidget*>(watched);
-        // A key a text field passes on is still typed in it: a line edit lets Return go on to its
-        // parent, and the Model tree's name box's Enter started the last tool again (POLISH #80).
-        if (isTextInput(widget) || isTextInput(QApplication::focusWidget())
+        auto* keyEvent = static_cast<QKeyEvent*>(event);
+        // A text field's Return is its "done", also when the field lets it go on to its parent, as a
+        // line edit does: the Model tree's name box's Enter started the last tool again (POLISH #80).
+        // Other keys a field passes on are meant for the keys: a sketch's size boxes pass letters on (X).
+        const bool done = keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter;
+        if (isTextInput(widget) || (done && isTextInput(QApplication::focusWidget()))
             || QApplication::activeModalWidget() || widget->window() != Gui::getMainWindow()) {
             return false;
         }
-        auto* keyEvent = static_cast<QKeyEvent*>(event);
         Base::PyGILStateLocker lock;
         try {
             Py::Tuple args(3);
