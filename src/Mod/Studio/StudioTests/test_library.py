@@ -20,6 +20,7 @@ import FreeCAD
 import Part
 
 from StudioTests import console
+from StudioTests.support import dome_cut
 from studio.services import assembly, blocks, fasten, holes_for, joints, library
 
 V = FreeCAD.Vector
@@ -236,6 +237,14 @@ class Holes(_Design, unittest.TestCase):
         self.assertAlmostEqual(screw.Shape.BoundBox.ZMin, -8, places=4, msg="its thread 12 mm down from the head")
         self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Fixed"], "fastened")
 
+    def test_beside_a_dome(self):
+        # the user's engine head (2026-12-12): Library made nothing, "undefined curve type", from its dome's point
+        dome_cut(self.plate, V(10, 20, 10), 4)
+        screw, hole = self.screw_on_top()
+        self.assertTrue(hole.Threaded)
+        self.assertAlmostEqual(screw.Shape.BoundBox.ZMax, 10, places=4, msg="its head flush with the top")
+        self.assertEqual([j.JointType for j in self.joined(screw, self.plate)], ["Fixed"], "fastened")
+
     def test_a_clearance_hole(self):
         screw, hole = self.screw_on_top(how="clearance", flush=False)
         self.assertFalse(hole.Threaded)
@@ -426,6 +435,15 @@ class Through(_Design, unittest.TestCase):
         self.assertEqual(self.types(screw, self.top), ["Fixed"])
         self.assertEqual(self.types(screw, self.plate), ["Fixed"])
 
+    def test_through_a_plate_with_a_dome(self):
+        """Where the screw goes into a plate it passes through is its hole's round edge there, looked for among all
+        the plate's edges; the user's dome (2026-12-12) has an edge with no curve."""
+        dome_cut(self.plate, V(3 * self.IN, 1.25 * self.IN, 0.25 * self.IN), 3)
+        screw = library.make(self.doc, "Socket head screw", "1/4", length=0.75 * self.IN)
+        holes_for.make(self.top, screw, self.at, DOWN, how="clearance")
+        self.doc.recompute()
+        self.assertEqual(self.types(screw, self.plate), ["Revolute"], "it turns in the base too")
+
     def test_a_threaded_screw_fastens_into_the_last_and_clamps_the_rest(self):
         """Threaded: it threads into the last part it reaches, through a clearance hole in the others, which its head
         then clamps (as a screw holding a plate down)."""
@@ -559,6 +577,17 @@ class Fastening(_Design, unittest.TestCase):
         fasten.onto(screw, "Hex nut")
         self.assertEqual(self.types(screw, self.plate), ["Fixed"], "clamped: the screw no longer turns in its hole")
         self.assertTrue(screw.Placement.isSame(before, 1e-6), "nothing moved")
+
+    def test_a_countersunk_screw_clamps_a_plate_with_a_dome(self):
+        """A countersunk hole's way in is its round edge on the screw's axis, looked for among all the plate's edges
+        (its cone opens it, no building block mouth); the user's dome (2026-12-12) has an edge with no curve."""
+        self.inch_plate()
+        dome_cut(self.plate, V(76.2, 38.1, 12.7), 6)
+        screw = library.make(self.doc, "Countersunk screw", "1/4", length=1.0 * self.IN)
+        holes_for.make(self.plate, screw, self.AT, DOWN, how="clearance")
+        self.doc.recompute()
+        fasten.onto(screw, "Hex nut")
+        self.assertEqual(self.types(screw, self.plate), ["Fixed"], "clamped: the screw no longer turns in its hole")
 
     def test_two_plates_clamped_together(self):
         """The user's play-test wish (#20): two plates held together with a screw. A second plate, loose under the

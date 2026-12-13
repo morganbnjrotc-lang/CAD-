@@ -7,8 +7,9 @@ it opens (out of a hole's mouth; from a pin's root toward its tip), how deep or 
 Holes, pins, slots and threads are found on their own from the part's shape; any kind is placed by hand on a
 feature's face, edge or corner or a sketch's point, and keeps its place when the part changes.
 
-The plate (60 x 40 x 10 mm): a through hole, a blind hole, an M6 threaded hole, a through slot and a round boss.
-A loose pin and a threaded rod are parts of their own.
+The plate (60 x 40 x 10 mm): a through hole, a blind hole, an M6 threaded hole, a through slot, a round boss and a
+dome cut in its top (the point at the dome's bottom is an edge with no curve). A loose pin and a threaded rod are
+parts of their own.
 """
 
 import os
@@ -19,6 +20,7 @@ import uuid
 import FreeCAD
 import Part
 
+from StudioTests.support import dome_cut
 from studio.services import assembly, blocks, shaft_threads
 
 V = FreeCAD.Vector
@@ -55,6 +57,7 @@ class _Parts:
                                     Type="ThroughAll")
         self.boss_sketch = self.sketch(self.plate, 10, circle(10, 34, 2))
         self.boss = self.feature(self.plate, "Pad", self.boss_sketch, Length=8)
+        dome_cut(self.plate, V(53, 7, 10), 3)
         self.pad = pad
         self.pin = assembly.new_part(self.doc)
         rod = self.pin.newObject("PartDesign::AdditiveCylinder", "Rod")

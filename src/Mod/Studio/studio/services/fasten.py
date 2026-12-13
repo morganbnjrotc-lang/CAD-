@@ -183,8 +183,8 @@ def _entry(part, thread):
 
     best = None
     for n, edge in enumerate(Part.getShape(part).Edges, 1):
-        curve = edge.Curve
-        if curve.TypeId != "Part::GeomCircle" or (curve.Center - thread.origin).cross(thread.direction).Length > 1e-3:
+        curve = blocks.circle_of(edge)
+        if curve is None or (curve.Center - thread.origin).cross(thread.direction).Length > 1e-3:
             continue
         along = (curve.Center - thread.origin).dot(thread.direction)
         if best is None or along < best[0]:

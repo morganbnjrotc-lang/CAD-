@@ -135,6 +135,21 @@ def _curves_inward(face, surface):
     return normal.dot(radial) < 0
 
 
+def curve_of(edge):
+    """`edge`'s curve, or None for an edge without one Python can take: the point at a dome's top or a cone's
+    tip is an edge with no curve (the user's engine head, 2026-12-12: Library failed, "undefined curve type")."""
+    try:
+        return edge.Curve
+    except TypeError:
+        return None
+
+
+def circle_of(edge):
+    """`edge`'s circle, or None."""
+    curve = curve_of(edge)
+    return curve if curve is not None and curve.TypeId == "Part::GeomCircle" else None
+
+
 def _inside(shape, point):
     return any(solid.isInside(point, TOLERANCE, False) for solid in shape.Solids)
 
@@ -148,9 +163,8 @@ def _open(shape, at, out, radius, inward=False):
 
     edge = None
     for candidate in shape.Edges:
-        curve = candidate.Curve
-        if (curve.TypeId == "Part::GeomCircle" and abs(curve.Radius - radius) < TOLERANCE
-                and (curve.Center - at).Length < TOLERANCE):
+        curve = circle_of(candidate)
+        if curve is not None and abs(curve.Radius - radius) < TOLERANCE and (curve.Center - at).Length < TOLERANCE:
             edge = candidate
             break
     if edge is not None:
@@ -205,9 +219,8 @@ def _round_points(part, shape, surface, faces, low, high, threads):
 def _spot(part, shape, center, radius):
     """(part, [element]): the round edge centered at `center`, as a joint takes it."""
     for n, edge in enumerate(shape.Edges, 1):
-        curve = edge.Curve
-        if (curve.TypeId == "Part::GeomCircle" and abs(curve.Radius - radius) < TOLERANCE
-                and (curve.Center - center).Length < TOLERANCE):
+        curve = circle_of(edge)
+        if curve is not None and abs(curve.Radius - radius) < TOLERANCE and (curve.Center - center).Length < TOLERANCE:
             return part, [_sub(part, f"Edge{n}")]
     return None
 
@@ -413,7 +426,8 @@ def _placed_point(part, feature, element, where, kind, size, index):
 
 def _same_edge(shape, edge):
     for candidate in shape.Edges:
-        if candidate.isSame(edge) or (candidate.Curve.TypeId == edge.Curve.TypeId
+        curve = curve_of(candidate)
+        if candidate.isSame(edge) or (curve is not None and curve.TypeId == edge.Curve.TypeId
                                       and (candidate.CenterOfMass - edge.CenterOfMass).Length < TOLERANCE
                                       and abs(candidate.Length - edge.Length) < TOLERANCE):
             return candidate

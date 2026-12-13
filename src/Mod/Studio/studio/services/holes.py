@@ -9,6 +9,8 @@ its counterbore's or countersink's. Where a through hole comes out isn't on that
 import FreeCAD
 import Part
 
+from studio.services import blocks
+
 TOLERANCE = 1e-6  # mm
 
 
@@ -33,8 +35,8 @@ def opening_edges(hole):
     shape = Part.getShape(hole)  # where it shows: the body's placement applied, as the sketch's
     names = []
     for index, edge in enumerate(shape.Edges):
-        curve = edge.Curve
-        if curve.TypeId != "Part::GeomCircle":
+        curve = blocks.circle_of(edge)
+        if curve is None:
             continue
         if abs((curve.Center - origin).dot(normal)) > TOLERANCE:
             continue  # not on the face the hole starts from

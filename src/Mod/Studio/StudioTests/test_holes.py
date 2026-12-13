@@ -8,6 +8,7 @@ import uuid
 import FreeCAD
 import Part
 
+from StudioTests.support import dome_cut
 from studio.services import holes
 
 V = FreeCAD.Vector
@@ -57,6 +58,10 @@ class Holes(unittest.TestCase):
         edge = hole.Shape.getElement(edges[0])
         self.assertAlmostEqual(edge.Curve.Radius, 2.0, places=6)
         self.assertAlmostEqual(edge.Curve.Center.z, 10.0, places=6)
+
+    def test_beside_a_dome(self):
+        dome_cut(self.body, V(5, 5, 10), 3)  # its bottom point an edge with no curve
+        self.assertEqual(len(holes.opening_edges(self.hole((-5, -5)))), 1)
 
     def test_every_hole_of_the_feature(self):
         self.assertEqual(len(holes.opening_edges(self.hole((-5, -5), (5, 5), (5, -5)))), 3)

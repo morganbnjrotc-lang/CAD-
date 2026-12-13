@@ -225,16 +225,16 @@ def _hold(part, body):
 
 def _edge_at(body, shape, center):
     """(body, [a round edge centered at `center`]), the smallest: the hole's own edge where the part goes in."""
+    from studio.services import blocks
+
     best = None
     for n, edge in enumerate(shape.Edges, 1):
-        curve = edge.Curve
-        if curve.TypeId == "Part::GeomCircle" and (curve.Center - center).Length < 1e-4:
+        curve = blocks.circle_of(edge)
+        if curve is not None and (curve.Center - center).Length < 1e-4:
             if best is None or curve.Radius < best[0]:
                 best = (curve.Radius, n)
     if best is None:
         return None
-    from studio.services import blocks
-
     return body, [blocks._sub(body, f"Edge{best[1]}")]
 
 
