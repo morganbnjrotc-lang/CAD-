@@ -104,6 +104,12 @@ public:
         const std::vector<App::DocumentObject*> originals
     );
 
+    /** Studio: where the transformation features after `feature` in its body copy it to
+     * (Mirror, the patterns, Multi-Transform, one copying the whole shape), each in the frame
+     * of the body's shapes; not where it is itself. A copy copied again is there too.
+     */
+    static std::vector<gp_Trsf> copiesOf(const App::DocumentObject* feature);
+
     /** @name methods override feature */
     //@{
     /** Recalculate the feature

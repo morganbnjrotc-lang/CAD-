@@ -2275,6 +2275,15 @@ TopoShape Hole::findHoles(
         holes.push_back(hole);
     };
 
+    for (const auto& [element, location] : holeSpots(profileshape)) {
+        addHole(element, location);
+    }
+    return TopoShape().makeElementCompound(holes);
+}
+
+std::vector<std::pair<TopoShape, gp_Pnt>> Hole::holeSpots(const TopoShape& profileshape) const
+{
+    std::vector<std::pair<TopoShape, gp_Pnt>> spots;
     int baseProfileType = BaseProfileType.getValue();
 
     // Iterate over edges and filter out non-circle/non-arc types
@@ -2299,7 +2308,7 @@ TopoShape Hole::findHoles(
             }
 
             gp_Circ circle = adaptor.Circle();
-            addHole(profileEdge, circle.Axis().Location());
+            spots.emplace_back(profileEdge, circle.Axis().Location());
         }
     }
 
@@ -2310,14 +2319,34 @@ TopoShape Hole::findHoles(
         for (const auto& profileVertex : profileshape.getSubTopoShapes(TopAbs_VERTEX, TopAbs_EDGE)) {
             TopoDS_Vertex vertex = TopoDS::Vertex(profileVertex.getShape());
 
-            addHole(profileVertex, BRep_Tool::Pnt(vertex));
+            spots.emplace_back(profileVertex, BRep_Tool::Pnt(vertex));
         }
     }
-    return TopoShape().makeElementCompound(holes);
+    return spots;
 }
 
 std::vector<gp_Pnt> Hole::getHoleLocations() const
 {
+    // Studio: none before the hole was recomputed, so a file just opened drew no threads;
+    // found from the profile as execute() finds them, in the hole's own frame
+    if (_holeLocations.empty() && Profile.getValue()) {
+        try {
+            TopoShape profileshape = getProfileShape(
+                Part::ShapeOption::NeedSubElement | Part::ShapeOption::ResolveLink
+                | Part::ShapeOption::Transform | Part::ShapeOption::DontSimplifyCompound
+            );
+            profileshape.move(getLocation().Inverted());
+            for (const auto& spot : holeSpots(profileshape)) {
+                _holeLocations.push_back(spot.second);
+            }
+        }
+        catch (const Base::Exception&) {
+            _holeLocations.clear();
+        }
+        catch (const Standard_Failure&) {
+            _holeLocations.clear();
+        }
+    }
     return _holeLocations;
 }
 

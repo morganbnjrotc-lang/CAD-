@@ -53,6 +53,7 @@
 #include <Mod/PartDesign/App/Body.h>
 #include <Mod/PartDesign/App/Feature.h>
 #include <Mod/PartDesign/App/FeatureHole.h>
+#include <Mod/PartDesign/App/FeatureTransformed.h>
 #include <Mod/PartDesign/Gui/ViewProviderHole.h>
 
 #include <Base/Placement.h>
@@ -358,6 +359,37 @@ std::vector<gp_Pnt> ViewProviderHole::getHoleLocations(const PartDesign::Hole* p
     return pcHole->getHoleLocations();
 }
 
+std::vector<gp_Ax1> ViewProviderHole::getHolePlaces(const PartDesign::Hole* pcHole) const
+{
+    std::vector<gp_Ax1> places;
+    auto holeNormalOpt = getHoleNormal(pcHole);
+    if (!holeNormalOpt.has_value()) {
+        return places;
+    }
+    // the hole's locations are in its own frame, without its placement (Hole::execute); its
+    // shape has it, so in a part placed off its origin no wall was found and no thread drawn
+    const gp_Trsf location = pcHole->getLocation().Transformation();
+    for (const auto& loc : getHoleLocations(pcHole)) {
+        places.emplace_back(loc.Transformed(location), *holeNormalOpt);
+    }
+    // its copies: the same walls, where Mirror and the patterns put them
+    const std::vector<gp_Ax1> own = places;
+    for (const gp_Trsf& copy : PartDesign::Transformed::copiesOf(pcHole)) {
+        for (const auto& place : own) {
+            places.push_back(place.Transformed(copy));
+        }
+    }
+    return places;
+}
+
+void ViewProviderHole::finishRestoring()
+{
+    PartDesignGui::ViewProvider::finishRestoring();
+    // a file just opened: drawn only after a recompute before (updateData came while the hole
+    // had no parents)
+    updateOverlay();
+}
+
 std::vector<TopoDS_Face> ViewProviderHole::collectBoreFaces(const PartDesign::Hole* pcHole) const
 {
     std::vector<TopoDS_Face> boreFaces;
@@ -370,14 +402,9 @@ std::vector<TopoDS_Face> ViewProviderHole::collectBoreFaces(const PartDesign::Ho
         return boreFaces;
     }
 
-    auto holeNormalOpt = getHoleNormal(pcHole);
-    if (!holeNormalOpt.has_value()) {
-        return boreFaces;
-    }
-    gp_Dir holeAxis = *holeNormalOpt;
-
-    std::vector<gp_Pnt> validLocations = getHoleLocations(pcHole);
-    if (validLocations.empty()) {
+    // Studio: each hole's axis where the part has it, its copies' too
+    const std::vector<gp_Ax1> places = getHolePlaces(pcHole);
+    if (places.empty()) {
         return boreFaces;
     }
 
@@ -425,18 +452,15 @@ std::vector<TopoDS_Face> ViewProviderHole::collectBoreFaces(const PartDesign::Ho
             axis = con->Axis();
         }
 
-        for (const auto& loc : validLocations) {
-            if (gp_Lin(axis).Distance(loc) < distTolerance) {
+        for (const auto& place : places) {
+            if (gp_Lin(axis).Distance(place.Location()) < distTolerance
+                && axis.Direction().IsParallel(place.Direction(), Precision::Angular())) {
                 isMatch = true;
                 break;
             }
         }
 
         if (!isMatch) {
-            continue;
-        }
-
-        if (!axis.Direction().IsParallel(holeAxis, Precision::Angular())) {
             continue;
         }
 

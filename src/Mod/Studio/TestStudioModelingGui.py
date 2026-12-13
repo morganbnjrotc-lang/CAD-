@@ -38,6 +38,7 @@ from StudioTests.gui.test_joints import JointViews  # noqa: F401
 from StudioTests.gui.test_explode import ExplodeTool  # noqa: F401
 from StudioTests.gui.test_construction_solid import ConstructionSolid  # noqa: F401
 from StudioTests.gui.test_blocks import BlockPoints  # noqa: F401
+from StudioTests.gui.test_thread_drawing import ThreadDrawn  # noqa: F401
 from StudioTests.gui.test_snap import SnapInTheApp  # noqa: F401
 from StudioTests.gui.test_interactions import InTheApp as InteractionsInTheApp  # noqa: F401
 from StudioTests.gui.test_library import LibraryPanel  # noqa: F401

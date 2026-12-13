@@ -23,10 +23,15 @@
  ***************************************************************************/
 
 
+#include <App/DocumentObjectPy.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/MatrixPy.h>
 #include <Base/VectorPy.h>
 #include <Base/Tools.h>
+#include <Mod/Part/App/TopoShape.h>
+
+#include "FeatureTransformed.h"
 
 
 namespace PartDesign
@@ -38,6 +43,14 @@ public:
         : Py::ExtensionModule<Module>("_PartDesign")
     {
         add_varargs_method("makeFilletArc", &Module::makeFilletArc, "makeFilletArc(...) -- Fillet arc.");
+        // Studio: a threaded hole's copies are threaded holes too (studio.services.blocks)
+        add_varargs_method(
+            "copiesOf",
+            &Module::copiesOf,
+            "copiesOf(feature) -- where the transformation features after it in its body "
+            "(Mirror, the patterns, Multi-Transform) copy it to: a Matrix each, in the frame "
+            "of the body's shapes."
+        );
         initialize("This module is the PartDesign module.");  // register with Python
     }
 
@@ -117,6 +130,20 @@ private:
         tuple.setItem(2, Py::Vector(M2));
 
         return tuple;
+    }
+
+    Py::Object copiesOf(const Py::Tuple& args)
+    {
+        PyObject* object;
+        if (!PyArg_ParseTuple(args.ptr(), "O!", &(App::DocumentObjectPy::Type), &object)) {
+            throw Py::Exception();
+        }
+        auto* feature = static_cast<App::DocumentObjectPy*>(object)->getDocumentObjectPtr();
+        Py::List copies;
+        for (const gp_Trsf& copy : Transformed::copiesOf(feature)) {
+            copies.append(Py::asObject(new Base::MatrixPy(Part::TopoShape::convert(copy))));
+        }
+        return copies;
     }
 };
 

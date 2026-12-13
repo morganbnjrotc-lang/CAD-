@@ -51,6 +51,7 @@ class Hole;
 // Forward declarations for OpenCascade classes
 class TopoDS_Face;
 class TopoDS_Shape;
+class gp_Ax1;
 class gp_Dir;
 class gp_Pnt;
 
@@ -79,6 +80,7 @@ public:
     SoSeparator* createThreadTextureSeparator();
     bool isHoleThreadVisible() const;
     void updateOverlay() override;
+    void finishRestoring() override;  // Studio: the thread drawn as a file opens
 
 protected:
     TaskDlgFeatureParameters* getEditDialog() override;
@@ -89,6 +91,9 @@ private:
     std::optional<gp_Dir> getHoleNormal(const PartDesign::Hole* pcHole) const;
     std::optional<gp_Pnt> getHoleOrigin(const PartDesign::Hole* pcHole) const;
     std::vector<gp_Pnt> getHoleLocations(const PartDesign::Hole* pcHole) const;
+    // Studio: each hole's axis where the part's shape has it, its copies' too (Mirror, the
+    // patterns)
+    std::vector<gp_Ax1> getHolePlaces(const PartDesign::Hole* pcHole) const;
     App::Material getGlobalMaterial();
     TopoDS_Shape getCurrentlyVisibleShape(const PartDesign::Hole* pcHole) const;
     void updateThreadClipper(const PartDesign::Hole* pcHole);

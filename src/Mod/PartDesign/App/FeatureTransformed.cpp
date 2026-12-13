@@ -324,6 +324,65 @@ const std::list<gp_Trsf> Transformed::getFilteredTransformations(
     return filtered;
 }
 
+std::vector<gp_Trsf> Transformed::copiesOf(const App::DocumentObject* feature)
+{
+    std::vector<gp_Trsf> copies;
+    auto* body = feature ? Body::findBodyOf(feature) : nullptr;
+    if (!body) {
+        return copies;
+    }
+    const auto& features = body->Group.getValues();
+    auto it = std::ranges::find(features, feature);
+    if (it == features.end()) {
+        return copies;
+    }
+    for (++it; it != features.end(); ++it) {
+        auto* transformed = freecad_cast<Transformed*>(*it);
+        if (!transformed || transformed->isMultiTransformChild()
+            || transformed->Suppressed.getValue()) {
+            continue;  // a Multi-Transform's steps copy through it
+        }
+        const bool wholeShape = static_cast<Mode>(transformed->TransformMode.getValue())
+            == Mode::WholeShape;
+        const std::vector<App::DocumentObject*> originals = transformed->getOriginals();
+        if (!wholeShape && std::ranges::find(originals, feature) == originals.end()) {
+            continue;
+        }
+        std::list<gp_Trsf> transformations;
+        try {
+            transformations = transformed->getTransformations(originals);
+        }
+        catch (const Base::Exception&) {
+            continue;
+        }
+        catch (const Standard_Failure&) {
+            continue;
+        }
+        // its transformations act on its support's shape without the support's placement
+        // (execute())
+        const gp_Trsf location = transformed->getLocation().Transformation();
+        // the whole shape's copy takes the earlier copies along
+        const std::vector<gp_Trsf> before = copies;
+        int index = -1;
+        for (const gp_Trsf& transformation : transformations) {
+            ++index;
+            if ((index == 0 && transformed->hasOriginalTransformation())
+                || transformed->isTransformationSuppressed(index)) {
+                continue;
+            }
+            const gp_Trsf there
+                = location.Multiplied(transformation).Multiplied(location.Inverted());
+            copies.push_back(there);
+            if (wholeShape) {
+                for (const gp_Trsf& copy : before) {
+                    copies.push_back(there.Multiplied(copy));
+                }
+            }
+        }
+    }
+    return copies;
+}
+
 App::DocumentObjectExecReturn* Transformed::recomputePreview()
 {
     const auto mode = static_cast<Mode>(TransformMode.getValue());

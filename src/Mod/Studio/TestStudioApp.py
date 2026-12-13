@@ -96,6 +96,7 @@ from StudioTests.test_snap import Fits as SnapFits  # noqa: F401
 from StudioTests.test_motion import HowItMoves as MotionHowItMoves  # noqa: F401
 from StudioTests.test_snap import Snapping as SnapSnapping  # noqa: F401
 from StudioTests.test_blocks import Placed as BlocksPlaced  # noqa: F401
+from StudioTests.test_blocks import ThreadedCopies as BlocksThreadedCopies  # noqa: F401
 from StudioTests.test_construction import LeftOut as ConstructionLeftOut  # noqa: F401
 from StudioTests.test_construction import Marking as ConstructionMarking  # noqa: F401
 from StudioTests.test_construction import NeverCombined as ConstructionNeverCombined  # noqa: F401

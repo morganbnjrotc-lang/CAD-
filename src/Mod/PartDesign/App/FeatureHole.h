@@ -142,6 +142,7 @@ public:
         const TopoShape& profileshape,
         const TopoDS_Shape& protohole
     ) const;
+    // Studio: before the hole is recomputed (its file just opened), found from its profile
     std::vector<gp_Pnt> getHoleLocations() const;
 
 protected:
@@ -204,6 +205,9 @@ private:
     // Populated during findHoles() and consumed by
     // ViewProviderHole for cosmetic thread matching.
     mutable std::vector<gp_Pnt> _holeLocations;
+    // Studio: the profile's elements a hole goes at, each with its place (findHoles,
+    // getHoleLocations)
+    std::vector<std::pair<TopoShape, gp_Pnt>> holeSpots(const TopoShape& profileshape) const;
 
     /* Counter-xxx */
     // public:

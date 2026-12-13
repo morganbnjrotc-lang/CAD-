@@ -7,7 +7,8 @@ from a pin's root toward its tip), how deep or long, and the spot a joint takes 
 
 **Found** on their own from the part's shape (`found`):
 - a round face going all the way round, curving inward, is a hole, with a point at each mouth (a through hole has
-  two); threaded when a Part Design hole there is threaded (its thread's size);
+  two); threaded when a Part Design hole there is threaded, or a Mirror's or pattern's copy of one (its thread's
+  size);
 - one curving outward is a pin, its point at its root (where it stands on the part), pointing to its tip; a loose
   pin, free at both ends, has a point at each end; a screw when a Thread is on it;
 - two half-round faces of one size facing each other are a slot (inward) or a tongue (outward), the point at the
@@ -233,23 +234,23 @@ def _sub(part, element):
 def _threads(part):
     """The part's threads: Part Design's threaded holes and Studio's Threads on round faces, each as
     {kind, at (a point on its axis), axis, size (major diameter), name}."""
-    from studio.services import shaft_threads, threads
+    from studio.services import holes, shaft_threads, threads
 
     found_threads = []
     place = part.getGlobalPlacement() if hasattr(part, "getGlobalPlacement") else part.Placement
     for obj in getattr(part, "Group", []):
         if obj.TypeId == "PartDesign::Hole" and obj.Threaded and obj.Profile:
-            sketch = obj.Profile[0]
-            sketch_place = sketch.getGlobalPlacement()
-            normal = sketch_place.Rotation.multVec(V(0, 0, 1))
+            centers, _start, normal = holes._centers_and_plane(obj)  # its sketch's circles and points
             try:
                 size = shaft_threads.size(obj.ThreadType, obj.ThreadSize).diameter
             except Exception:  # noqa: BLE001 (a size not in the tables: the hole's own)
                 size = obj.Diameter.Value
-            for geometry in sketch.Geometry:
-                if geometry.TypeId == "Part::GeomCircle":
-                    found_threads.append({"kind": "threaded hole", "at": sketch_place.multVec(geometry.Center),
-                                          "axis": normal, "size": size, "name": obj.ThreadSize})
+            for move in [FreeCAD.Matrix()] + _copies(place, obj):
+                for center in centers:
+                    at = move.multVec(center)
+                    axis = (move.multVec(center + normal) - at).normalize()
+                    found_threads.append({"kind": "threaded hole", "at": at, "axis": axis, "size": size,
+                                          "name": obj.ThreadSize})
         elif threads.is_shaft_thread(obj) and obj.Face:
             feature, (face_name,) = obj.Face[0], obj.Face[1][:1]
             try:
@@ -261,6 +262,15 @@ def _threads(part):
             found_threads.append({"kind": "screw", "at": at, "axis": axis, "size": obj.ThreadDiameter.Value,
                                   "name": obj.ThreadSize})
     return found_threads
+
+
+def _copies(place, feature):
+    """Where Mirror and the patterns after `feature` in its part (at `place`) copy it to: a matrix each, in the
+    design's frame."""
+    import _PartDesign  # Part Design's own: its features' copies are in its C++ only (docs/CORE_PATCHES.md)
+
+    frame = place.toMatrix()
+    return [frame * copy * frame.inverse() for copy in _PartDesign.copiesOf(feature)]
 
 
 def _slots(part, shape, halves):

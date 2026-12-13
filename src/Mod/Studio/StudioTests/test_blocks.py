@@ -167,6 +167,98 @@ class Found(_Parts, unittest.TestCase):
             self.assertIs(UtilsAssembly.getMovingPart([part, [sub]]) or part, part)
 
 
+class _Plate:
+    """A part: a plate 60 x 40 x 10 mm, centered, for threaded holes and their copies. Its box is moved to center
+    it, so every feature after it is placed off the part's origin, as a part's whose first sketch is off it."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument(f"Copies_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(lambda: FreeCAD.closeDocument(self.doc.Name)
+                        if self.doc.Name in FreeCAD.listDocuments() else None)
+        self.body = assembly.new_part(self.doc)
+        box = self.body.newObject("PartDesign::AdditiveBox", "Box")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        box.Placement.Base = V(-30, -20, 0)
+        self.doc.recompute()
+
+    def hole(self, *geometry):
+        """An M6 threaded hole 8 mm deep from the plate's top at each of `geometry`."""
+        sketch = self.body.newObject("Sketcher::SketchObject", "Sketch")
+        sketch.AttachmentSupport = [(self.body.Origin.OriginFeatures[3], "")]
+        sketch.MapMode = "FlatFace"
+        sketch.AttachmentOffset = FreeCAD.Placement(V(0, 0, 10), FreeCAD.Rotation())
+        for shape in geometry:
+            sketch.addGeometry(shape)
+        hole = self.body.newObject("PartDesign::Hole", "Hole")
+        hole.Profile = sketch
+        hole.BaseProfileType = 7  # on points, circles and arcs, as the Hole panel sets it
+        hole.ThreadType, hole.ThreadSize, hole.Depth = "ISOMetricProfile", "M6x1.0", 8
+        hole.Threaded, hole.CosmeticThread = True, True  # as the Hole panel's Threaded makes it
+        self.doc.recompute()
+        self.assertTrue(hole.isValid(), hole.getStatusString())
+        return hole
+
+    def transform(self, kind, hole, **values):
+        made = self.body.newObject(f"PartDesign::{kind}", kind)
+        if hole is not None:
+            made.Originals = [hole]
+        for name, value in values.items():
+            setattr(made, name, value)
+        self.body.Tip = made  # the part's last step, as the commands make it
+        self.doc.recompute()
+        self.assertTrue(made.isValid(), made.getStatusString())
+        return made
+
+
+class ThreadedCopies(_Plate, unittest.TestCase):
+    """A threaded hole's copies, made by Mirror and the patterns, are threaded holes too (the user, 2026-12-13: "when
+    I updated the base threaded holes to actually be threaded only one side changed"), and so is a threaded hole
+    made from a sketch's points, as the user's are."""
+
+    def threaded(self, x, y):
+        """The threaded holes' points found at (x, y) seen from above."""
+        return [p.thread for p in blocks.found(self.body)
+                if p.kind == "threaded hole" and abs(p.origin.x - x) < 1e-6 and abs(p.origin.y - y) < 1e-6]
+
+    def test_a_hole_made_from_a_sketch_point(self):
+        self.hole(Part.Point(V(-15, 5, 0)))
+        self.assertEqual(self.threaded(-15, 5), ["M6x1.0"])
+
+    def test_a_mirrors_copy(self):
+        hole = self.hole(Part.Point(V(-15, 5, 0)))
+        self.transform("Mirrored", hole, MirrorPlane=(hole.Profile[0], ["V_Axis"]))
+        self.assertEqual(self.threaded(15, 5), ["M6x1.0"], "the copy")
+        self.assertEqual(self.threaded(-15, 5), ["M6x1.0"], "the hole itself")
+
+    def test_a_patterns_copies(self):
+        hole = self.hole(Part.Circle(V(-15, 5, 0), UP, 2.5))
+        self.transform("LinearPattern", hole, Direction=(hole.Profile[0], ["H_Axis"]), Length=20, Occurrences=3)
+        for x in (-15, -5, 5):
+            self.assertEqual(self.threaded(x, 5), ["M6x1.0"], f"at x {x}")
+
+    def test_a_multi_transforms_copies(self):
+        hole = self.hole(Part.Point(V(-15, 5, 0)))
+        pattern = self.body.newObject("PartDesign::LinearPattern", "Pattern")
+        pattern.Direction, pattern.Length, pattern.Occurrences = (hole.Profile[0], ["H_Axis"]), 10, 2
+        mirror = self.body.newObject("PartDesign::Mirrored", "Mirror")
+        mirror.MirrorPlane = (hole.Profile[0], ["V_Axis"])
+        self.transform("MultiTransform", hole, Transformations=[pattern, mirror])
+        for x in (-15, -5, 5, 15):
+            self.assertEqual(self.threaded(x, 5), ["M6x1.0"], f"at x {x}")
+
+    def test_the_whole_part_patterned(self):
+        hole = self.hole(Part.Point(V(-15, 5, 0)))
+        self.transform("LinearPattern", None, TransformMode="Whole shape", Direction=(hole.Profile[0], ["H_Axis"]),
+                       Length=60, Occurrences=2)  # a second plate beside the first
+        self.assertEqual(self.threaded(45, 5), ["M6x1.0"], "the second plate's")
+
+    def test_a_plain_holes_copy_is_plain(self):
+        hole = self.hole(Part.Point(V(-15, 5, 0)))
+        hole.Threaded = False
+        self.transform("Mirrored", hole, MirrorPlane=(hole.Profile[0], ["V_Axis"]))
+        self.assertEqual(self.threaded(15, 5), [])
+
+
 class Placed(_Parts, unittest.TestCase):
     def test_placed_on_a_sketch_point_follows_it(self):
         sketch = self.boss_sketch
