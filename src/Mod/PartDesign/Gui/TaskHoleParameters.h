@@ -154,6 +154,7 @@ private:
     void onSelectionChanged(const Gui::SelectionChanges& msg) override;
     void updateHoleCutLimits(PartDesign::Hole* hole);
     void updateHoleTypeCombo();
+    void updateThreadTypeRows();  // Studio
     void updateStartUI();
     void updateStartReferenceName();
     void selectedStartReference(const Gui::SelectionChanges& msg);

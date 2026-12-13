@@ -10,6 +10,7 @@ import uuid
 import FreeCAD
 import FreeCADGui
 import Part
+import StudioGui
 
 from StudioTests.gui.sketch_input import settle
 from studio.services import units as unit_service
@@ -97,3 +98,31 @@ class NewFeatures(unittest.TestCase):
     def test_a_new_hole_starts_in_iso_metric_in_millimeters(self):
         hole = self.hole("millimeters")
         self.assertEqual((hole.ThreadType, hole.ThreadSize, hole.Threaded), ("ISOMetricProfile", "M6x1.0", False))
+
+    def test_its_panel_shows_what_the_standard_brings(self):
+        # FreeCAD's panel hides Size, Hole type and Clearance for a hole without a standard; the start set
+        # as it opens brings them (the user didn't find Hole type, 2026-12-12: a plain hole, no thread)
+        self.hole("inches")
+        for name in ("labelSize", "ThreadSize", "labelHoleType", "HoleType", "labelThreadClearance", "ThreadFit"):
+            with self.subTest(name):
+                self.assertTrue(StudioGui.widget_state(name)["visible"], f"{name} hidden")
+        self.assertEqual(StudioGui.widget_state("ThreadFit")["text"], "Normal")  # a US standard's words
+
+    def test_hole_type_comes_right_after_size(self):
+        # FreeCAD has it below the depth diagram, out of sight in a short panel
+        self.hole("inches")
+        top = {name: StudioGui.widget_state(name)["rect"][1] for name in ("ThreadSize", "HoleType", "HoleCutType")}
+        self.assertLess(top["ThreadSize"], top["HoleType"])
+        self.assertLess(top["HoleType"], top["HoleCutType"], "Hole type below Head type")
+
+    def test_a_threaded_hole_picked_in_its_panel(self):
+        hole = self.hole("inches")
+        self.assertTrue(StudioGui.set_choice("HoleType", 2))  # Threaded
+        self.assertTrue(StudioGui.set_choice("ThreadType", 2))  # ISO metric fine
+        sizes = hole.getEnumerationsOfProperty("ThreadSize")
+        self.assertTrue(StudioGui.set_choice("ThreadSize", sizes.index("M14x1.25")))
+        self.assertTrue(StudioGui.set_choice("DepthType", 1))  # Through all
+        settle(300)
+        self.finish()
+        self.assertEqual((hole.Threaded, hole.CosmeticThread, hole.ThreadSize), (True, True, "M14x1.25"))
+        self.assertAlmostEqual(hole.Diameter.Value, 12.75)  # drilled for the thread, not a clearance hole

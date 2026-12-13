@@ -169,6 +169,7 @@ two hide checks failed in the full TestStudioModelingGui run (122 of 124 OK), al
 commit's Studio files copied back into the build: not that day's change (5.4 Joint). FreeCAD hides the empty
 panel once the 3D view takes the focus, which a test window can't take while another app the user is working in
 holds it. CI (no one at the keyboard) is the check.
+Seen once 2026-12-12 with the user's app open: `test_snap.SnapInTheApp.test_a_pin_let_go_near_a_hole_snaps_in` failed (the pin let go, not snapped) in the full TestStudioModelingGui run (291 of 292 OK), on a branch that changed only the Hole panel (POLISH #74; the test makes no Hole); test_snap alone passed three runs in a row.
 
 ### Known upstream issue: a geometry's text extension is saved unescaped
 

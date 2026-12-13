@@ -87,15 +87,9 @@ TaskHoleParameters::TaskHoleParameters(ViewProviderHole* HoleView, QWidget* pare
 
     // read values from the hole properties
     auto pcHole = getObject<PartDesign::Hole>();
-    bool isNone = std::string(pcHole->ThreadType.getValueAsString()) == "None";
     bool isThreaded = pcHole->Threaded.getValue();
 
-    ui->labelHoleType->setHidden(isNone);
-    ui->HoleType->setHidden(isNone);
-    ui->ThreadSize->setHidden(isNone);
-    ui->labelSize->setHidden(isNone);
-    ui->ThreadFit->setHidden(isNone || isThreaded);
-    ui->labelThreadClearance->setHidden(isNone || isThreaded);
+    updateThreadTypeRows();  // Studio: Clearance's words too
 
     updateHoleTypeCombo();
     ui->ThreadType->setCurrentIndex(pcHole->ThreadType.getValue());
@@ -747,9 +741,6 @@ void TaskHoleParameters::threadTypeChanged(int index)
     // the same size in the other profile if it exists there.
     // Besides the size also the thread class" and hole cut type are affected.
 
-    // at first check what type class is used
-    QByteArray TypeClass = ui->ThreadType->itemData(index).toByteArray();
-
     // store the current size
     QString ThreadSizeString = ui->ThreadSize->currentText();
     // store the current class
@@ -760,56 +751,8 @@ void TaskHoleParameters::threadTypeChanged(int index)
     // now set the new type, this will reset the comboboxes to item 0
     hole->ThreadType.setValue(index);
 
-    // Threaded checkbox is meaningless if no thread profile is selected.
-    bool isNone = std::string(hole->ThreadType.getValueAsString()) == "None";
-    bool isThreaded = hole->Threaded.getValue();
-    ui->ThreadGroupBox->setHidden(isNone || !isThreaded);
-    ui->ThreadSize->setHidden(isNone);
-    ui->labelSize->setHidden(isNone);
-    ui->labelHoleType->setHidden(isNone);
-    ui->HoleType->setHidden(isNone);
-    ui->ThreadFit->setHidden(isNone || isThreaded);
-    ui->labelThreadClearance->setHidden(isNone || isThreaded);
-
-    if (TypeClass == QByteArray("None")) {
-        QString noneText = QStringLiteral("-");
-        ui->ThreadFit->setItemText(0, noneText);
-        ui->ThreadFit->setItemText(1, noneText);
-        ui->ThreadFit->setItemText(2, noneText);
-    }
-    else if (TypeClass == QByteArray("ISO")) {
-        ui->ThreadFit->setItemText(
-            0,
-            tr("Medium", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
-        );
-        ui->ThreadFit->setItemText(
-            1,
-            tr("Fine", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
-        );
-        ui->ThreadFit->setItemText(
-            2,
-            tr("Coarse", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
-        );
-    }
-    else if (TypeClass == QByteArray("UTS")) {
-        ui->ThreadFit->setItemText(
-            0,
-            tr("Normal", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
-        );
-        ui->ThreadFit->setItemText(
-            1,
-            tr("Close", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
-        );
-        ui->ThreadFit->setItemText(
-            2,
-            tr("Loose", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
-        );
-    }
-    else {
-        ui->ThreadFit->setItemText(0, tr("Normal", "Distance between thread crest and hole wall"));
-        ui->ThreadFit->setItemText(1, tr("Close", "Distance between thread crest and hole wall"));
-        ui->ThreadFit->setItemText(2, tr("Wide", "Distance between thread crest and hole wall"));
-    }
+    // Studio: the rows a standard brings, in a helper the property's change calls too
+    updateThreadTypeRows();
 
     // Class and cut type
     // the class and cut types are the same for both TypeClass so we don't need to distinguish
@@ -944,6 +887,7 @@ void TaskHoleParameters::changedObject(const App::Document&, const App::Property
     else if (&Prop == &hole->ThreadType) {
         ui->ThreadType->setEnabled(true);
         updateComboBox(ui->ThreadType, hole->ThreadType.getValue());
+        updateThreadTypeRows();  // Studio
 
         // Thread type also updates related properties
         auto updateComboBoxItems = [&](QComboBox* widget, const auto& values, int selected) {
@@ -1077,6 +1021,69 @@ void TaskHoleParameters::changedObject(const App::Document&, const App::Property
     }
     else if (&Prop == &hole->StartReference) {
         updateStartReferenceName();
+    }
+}
+
+// Studio: the rows a thread standard brings (Size, Hole type, Clearance and its words), also
+// when the standard changes outside the panel: Studio's start for a new hole, set as it opens
+void TaskHoleParameters::updateThreadTypeRows()
+{
+    auto hole = getObject<PartDesign::Hole>();
+    if (!hole) {
+        return;
+    }
+    const QByteArray TypeClass =
+        ui->ThreadType->itemData(hole->ThreadType.getValue()).toByteArray();
+
+    // Threaded checkbox is meaningless if no thread profile is selected.
+    bool isNone = std::string(hole->ThreadType.getValueAsString()) == "None";
+    bool isThreaded = hole->Threaded.getValue();
+    ui->ThreadGroupBox->setHidden(isNone || !isThreaded);
+    ui->ThreadSize->setHidden(isNone);
+    ui->labelSize->setHidden(isNone);
+    ui->labelHoleType->setHidden(isNone);
+    ui->HoleType->setHidden(isNone);
+    ui->ThreadFit->setHidden(isNone || isThreaded);
+    ui->labelThreadClearance->setHidden(isNone || isThreaded);
+
+    if (TypeClass == QByteArray("None")) {
+        QString noneText = QStringLiteral("-");
+        ui->ThreadFit->setItemText(0, noneText);
+        ui->ThreadFit->setItemText(1, noneText);
+        ui->ThreadFit->setItemText(2, noneText);
+    }
+    else if (TypeClass == QByteArray("ISO")) {
+        ui->ThreadFit->setItemText(
+            0,
+            tr("Medium", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
+        );
+        ui->ThreadFit->setItemText(
+            1,
+            tr("Fine", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
+        );
+        ui->ThreadFit->setItemText(
+            2,
+            tr("Coarse", "Distance between thread crest and hole wall, use ISO-273 nomenclature or equivalent if possible")
+        );
+    }
+    else if (TypeClass == QByteArray("UTS")) {
+        ui->ThreadFit->setItemText(
+            0,
+            tr("Normal", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
+        );
+        ui->ThreadFit->setItemText(
+            1,
+            tr("Close", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
+        );
+        ui->ThreadFit->setItemText(
+            2,
+            tr("Loose", "Distance between thread crest and hole wall, use ASME B18.2.8 nomenclature or equivalent if possible")
+        );
+    }
+    else {
+        ui->ThreadFit->setItemText(0, tr("Normal", "Distance between thread crest and hole wall"));
+        ui->ThreadFit->setItemText(1, tr("Close", "Distance between thread crest and hole wall"));
+        ui->ThreadFit->setItemText(2, tr("Wide", "Distance between thread crest and hole wall"));
     }
 }
 
