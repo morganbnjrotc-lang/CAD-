@@ -218,7 +218,8 @@ class ThreadView:
 
     def onChanged(self, vobj, prop):
         if prop == "Visibility":
-            QtCore.QTimer.singleShot(0, lambda: update_overlay(vobj.Object))
+            obj = vobj.Object  # now: the view may be gone when the timer fires (its design closed)
+            QtCore.QTimer.singleShot(0, lambda: update_overlay(obj))
 
     def setEdit(self, vobj, mode=0):
         if mode != 0:

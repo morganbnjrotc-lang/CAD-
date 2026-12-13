@@ -51,7 +51,11 @@ class ThreadTool(unittest.TestCase):
         if FreeCADGui.Control.activeDialog():
             FreeCADGui.Control.closeDialog()
             settle(200)
-        if self.doc.Name in FreeCAD.listDocuments():
+        try:
+            still_open = self.doc.Name in FreeCAD.listDocuments()
+        except ReferenceError:  # closed by the test
+            still_open = False
+        if still_open:
             FreeCAD.closeDocument(self.doc.Name)
         settle(50)
 
@@ -126,6 +130,22 @@ class ThreadTool(unittest.TestCase):
         self.doc = FreeCAD.openDocument(path)
         settle(500)
         self.assertIsNotNone(shaft_threads.overlay(self.doc.getObject(name)), "its texture back on its face")
+
+    def test_closed_right_after_a_change_says_nothing(self):
+        """The texture's update waits a moment after a change; a design closed meanwhile (a library screw's thread
+        in a test's cleanup, 2026-12-13) printed "ReferenceError: ... deleted object": it read the view, gone."""
+        from StudioTests import console
+
+        thread = self.thread_tool()
+        self.panel().accept()
+        settle(300)
+
+        def close_right_after():
+            thread.ViewObject.Visibility = False
+            FreeCAD.closeDocument(self.doc.Name)
+            settle(200)
+
+        self.assertNotIn("Traceback", console.said_during(close_right_after))
 
     def test_modeled_cuts_it(self):
         thread = self.thread_tool()
