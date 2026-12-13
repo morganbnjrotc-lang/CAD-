@@ -38,5 +38,18 @@ class CrashAtExit(unittest.TestCase):
         self.assertNotEqual(run_gui_suites.verdict(PASSED + "Fatal Python error: Aborted\n", 0), 0)
 
 
+class NoTestsRan(unittest.TestCase):
+    """A suite that doesn't load (a syntax error in a test module) prints its traceback and runs nothing, and
+    FreeCAD exited 0: the run passed (found 2026-12-13)."""
+
+    def test_a_suite_that_did_not_load_fails_the_run(self):
+        output = ("Traceback (most recent call last):\n  ...\n<class 'SyntaxError'>: unterminated f-string literal\n"
+                  "Migrating Start Workbench to Start command... done.\n")
+        self.assertNotEqual(run_gui_suites.verdict(output, 0), 0)
+
+    def test_no_tests_fails_the_run(self):
+        self.assertNotEqual(run_gui_suites.verdict("Ran 0 tests in 0.000s\n\nOK\n", 0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

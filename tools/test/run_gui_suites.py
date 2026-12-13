@@ -21,6 +21,7 @@ and FreeCAD shut down without crashing (see `verdict`).
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,13 +41,18 @@ SETTINGS = {
 }
 # What FreeCAD (Base/SystemHandler.cpp) and Python print when the process crashes.
 CRASH_MESSAGES = ("Abnormal program termination", "Illegal storage access", "Fatal Python error")
+# unittest's count of what ran: missing when a suite didn't load (its traceback printed, FreeCAD exiting 0)
+RAN = re.compile(r"^Ran ([1-9]\d*) tests? in ", re.MULTILINE)
 
 
 def verdict(output: str, code: int) -> int:
     """The run's exit code. A crash after the last test, while FreeCAD shuts down, sometimes left
-    exit code 0, so FreeCAD's own crash messages count too."""
+    exit code 0, so FreeCAD's own crash messages count too; and a run where no test ran (a suite
+    that didn't load) fails."""
     if code == 0 and any(message in output for message in CRASH_MESSAGES):
         return 134
+    if code == 0 and not RAN.search(output):
+        return 1
     return code
 
 
@@ -101,7 +107,9 @@ def main() -> int:
     sys.stdout.write(output)
     log_path.write_text(output, encoding="utf-8", errors="replace")
     result = verdict(output, code)
-    if result != code:
+    if result != code and not RAN.search(output):
+        print("\nERROR: no tests ran (a suite didn't load: see the traceback above).")
+    elif result != code:
         print("\nERROR: FreeCAD crashed (see the messages above), although its exit code was 0.")
     print(f"\nlog: {log_path}\nexit code: {result}")
     return result
