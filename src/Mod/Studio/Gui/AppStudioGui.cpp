@@ -328,8 +328,10 @@ public:
             return false;
         }
         auto* widget = static_cast<QWidget*>(watched);
-        if (isTextInput(widget) || QApplication::activeModalWidget()
-            || widget->window() != Gui::getMainWindow()) {
+        // A key a text field passes on is still typed in it: a line edit lets Return go on to its
+        // parent, and the Model tree's name box's Enter started the last tool again (POLISH #80).
+        if (isTextInput(widget) || isTextInput(QApplication::focusWidget())
+            || QApplication::activeModalWidget() || widget->window() != Gui::getMainWindow()) {
             return false;
         }
         auto* keyEvent = static_cast<QKeyEvent*>(event);

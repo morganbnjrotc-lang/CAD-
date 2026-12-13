@@ -48,6 +48,24 @@ class RenamedInTheTree(_Design, unittest.TestCase):
         self.assertEqual(self.part.Label, before)
         self.assertEqual(self.head.Label, "Head")
 
+    def test_the_enter_ending_a_rename_starts_no_tool(self):
+        """The Enter ending the name typed is the name box's. The box passes Enter on to the tree, and Studio's keys
+        took it there: the tool used last started again (found when Ctrl+Z took back a Sketch started so, not the
+        name, after other tests had used Sketch)."""
+        from studio.shell import repeat
+
+        last = repeat.last_tool()
+        before = last.last(False)
+        self.addCleanup(last._last.__setitem__, False, before)
+        self.assertTrue(last.record(False, "Studio_NewPart"))  # the tool used last: New Part
+        parts = [o for o in self.doc.Objects if o.TypeId == "PartDesign::Body"]
+
+        self.rename_in_tree(self.part, "Crank")
+
+        self.assertEqual(self.part.Label, "Crank")
+        self.assertEqual([o for o in self.doc.Objects if o.TypeId == "PartDesign::Body"], parts)  # no New Part
+        self.assertIsNone(FreeCAD.getActiveTransaction())
+
     def test_f2_and_the_name_of_another_part(self):
         self.part.Label = "Bracket"
 
