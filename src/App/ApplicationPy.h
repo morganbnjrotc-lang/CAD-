@@ -92,6 +92,7 @@ public:
     static PyObject *sGetLastCrashReport     (PyObject *self,PyObject *args);
     static PyObject *sGetCrashReports        (PyObject *self,PyObject *args);
     static PyObject *sClearCrashReports      (PyObject *self,PyObject *args);
+    static PyObject *sSetLabelYield          (PyObject *self,PyObject *args);
     // clang-format on
 };
 

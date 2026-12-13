@@ -77,6 +77,7 @@
 #include "BackupPolicy.h"
 #include "ExpressionParser.h"
 #include "GeoFeature.h"
+#include "LabelYield.h"
 #include "License.h"
 #include "Link.h"
 #include "MergeDocuments.h"
@@ -3465,6 +3466,7 @@ void Document::_addObject(DocumentObject* pcObject, const char* pObjectName, Add
         const std::string labelName = Base::Tools::isNullOrEmpty(pObjectName)
             ? ObjectName
             : Base::Tools::getIdentifier(pObjectName);
+        LabelYieldPause firstLabel;  // A&B CAD: not a rename (LabelYield.h)
         pcObject->Label.setValue(labelName);
     }
 

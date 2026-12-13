@@ -41,6 +41,7 @@
 #include "DocumentPy.h"
 #include "DocumentObserverPython.h"
 #include "DocumentObjectPy.h"
+#include "LabelYield.h"
 #include "RecoverySnapshot.h"
 
 #include <Base/CrashReporter/Manager.h>
@@ -1144,6 +1145,48 @@ PyObject* ApplicationPy::sClearCrashReports(PyObject* /*self*/, PyObject* args)
     PY_TRY
     {
         CrashReporter::Manager::clear();
+    }
+    PY_CATCH
+    Py_Return;
+}
+
+// A&B CAD core patch (docs/CORE_PATCHES.md): App::setLabelYieldTest from Python.
+PyObject* ApplicationPy::sSetLabelYield(PyObject* /*self*/, PyObject* args)
+{
+    PyObject* test {};
+    if (!PyArg_ParseTuple(args, "O", &test)) {
+        return nullptr;
+    }
+    if (test != Py_None && PyCallable_Check(test) == 0) {
+        PyErr_SetString(PyExc_TypeError, "setLabelYield takes a callable or None");
+        return nullptr;
+    }
+    PY_TRY
+    {
+        // Kept to the end, never released: a rename may come while Python shuts down.
+        static PyObject* current = nullptr;
+        setLabelYieldTest({});
+        Py_XDECREF(current);
+        current = nullptr;
+        if (test != Py_None) {
+            Py_INCREF(test);
+            current = test;
+            setLabelYieldTest([](const DocumentObject& holder, const DocumentObject& claimant) {
+                Base::PyGILStateLocker lock;
+                try {
+                    Py::Callable call(current);
+                    Py::TupleN asked(
+                        Py::Object(const_cast<DocumentObject&>(holder).getPyObject(), true),
+                        Py::Object(const_cast<DocumentObject&>(claimant).getPyObject(), true));
+                    return call.apply(asked).isTrue();
+                }
+                catch (Py::Exception&) {
+                    Base::PyException error;  // takes Python's error: a broken test is a no
+                    error.reportException();
+                    return false;
+                }
+            });
+        }
     }
     PY_CATCH
     Py_Return;

@@ -88,6 +88,9 @@ from StudioTests.test_library import Holes as LibraryHoles  # noqa: F401
 from StudioTests.test_library import Parts as LibraryParts  # noqa: F401
 from StudioTests.test_library import Placing as LibraryPlacing  # noqa: F401
 from StudioTests.test_library import Through as LibraryThrough  # noqa: F401
+from StudioTests.test_names import TheHook as NamesTheHook  # noqa: F401
+from StudioTests.test_names import TheRule as NamesTheRule  # noqa: F401
+from StudioTests.test_names import TheUsersName as NamesTheUsersName  # noqa: F401
 from StudioTests.test_interactions import Cam as InteractionCam  # noqa: F401
 from StudioTests.test_interactions import Contact as InteractionContact  # noqa: F401
 from StudioTests.test_interactions import Gears as InteractionGears  # noqa: F401

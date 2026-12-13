@@ -220,6 +220,7 @@ SET(Document_HPP_SRCS
     RecoverySnapshot.h
     DepEdge.h
     DocumentObject.h
+    LabelYield.h
     Extension.h
     ExtensionContainer.h
     GroupExtension.h

@@ -45,6 +45,7 @@
 #include "DocumentObjectExtension.h"
 #include "DocumentObjectGroup.h"
 #include "GeoFeatureGroupExtension.h"
+#include "LabelYield.h"
 #include "Link.h"
 #include "ObjectIdentifier.h"
 #include "PropertyExpressionEngine.h"
@@ -1053,6 +1054,41 @@ void DocumentObject::onBeforeChange(const Property* prop)
     signalBeforeChange(*this, *prop);
 }
 
+namespace
+{
+App::LabelYieldTest& labelYieldTestStore()
+{
+    static App::LabelYieldTest test;
+    return test;
+}
+int labelYieldPauses = 0;
+}  // namespace
+
+void App::setLabelYieldTest(LabelYieldTest test)
+{
+    labelYieldTestStore() = std::move(test);
+}
+
+const App::LabelYieldTest& App::labelYieldTest()
+{
+    return labelYieldTestStore();
+}
+
+App::LabelYieldPause::LabelYieldPause()
+{
+    ++labelYieldPauses;
+}
+
+App::LabelYieldPause::~LabelYieldPause()
+{
+    --labelYieldPauses;
+}
+
+bool App::labelYieldPaused()
+{
+    return labelYieldPauses > 0;
+}
+
 std::vector<std::pair<Property*, std::unique_ptr<Property>>>
 DocumentObject::onProposedLabelChange(std::string& newLabel)
 {
@@ -1075,6 +1111,20 @@ DocumentObject::onProposedLabelChange(std::string& newLabel)
     static ParameterGrp::handle _hPGrp;
     if (!_hPGrp) {
         _hPGrp = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/Document");
+    }
+    if (doc && !newLabel.empty() && !_hPGrp->GetBool("DuplicateLabels") && !allowDuplicateLabel()
+        && doc->containsLabel(newLabel) && labelYieldTest() && !labelYieldPaused()) {
+        // A&B CAD (docs/CORE_PATCHES.md): on a rename (not a new object's first label), the label's
+        // holder may give it up, taking a numbered one.
+        for (auto holder : doc->getObjects()) {
+            if (holder != this && newLabel == holder->Label.getStrValue()) {
+                const LabelYieldTest test = labelYieldTest();  // a copy: the test may replace itself
+                if (test(*holder, *this)) {
+                    holder->Label.setValue(doc->makeUniqueLabel(newLabel));
+                }
+                break;
+            }
+        }
     }
     if (doc && !newLabel.empty() && !_hPGrp->GetBool("DuplicateLabels") && !allowDuplicateLabel()
         && doc->containsLabel(newLabel)) {

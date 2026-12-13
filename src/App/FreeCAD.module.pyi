@@ -7,7 +7,7 @@ simple helper aliases, reexports, module globals, and typing-only support that
 those signatures use.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, TypeAlias, overload
 
 from Base.Metadata import module
@@ -244,3 +244,11 @@ def getCrashReports() -> list[CrashReport]:
 
 def clearCrashReports() -> None:
     """Clear all existing crash reports. Safe to call while holding a crash report."""
+
+def setLabelYield(test: Callable[[DocumentObject, DocumentObject], bool] | None, /) -> None:
+    """Set what is asked when an object is given a label another object of its document holds.
+
+    ``test(holder, claimant)`` returning true: the holder takes a numbered label and the claimant
+    gets the one asked for. Without a test (``None``, the default) the claimant is numbered. A test
+    that raises counts as false. An A&B CAD addition (docs/CORE_PATCHES.md).
+    """

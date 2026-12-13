@@ -22,3 +22,11 @@ try:
     tidy.install_once()
 except Exception as exc:
     FreeCAD.Console.PrintWarning(f"Studio: could not start tidying after undo: {exc}\n")
+
+# A name the user types is theirs (POLISH #77): one held by a feature inside a library part goes to them.
+try:
+    from studio.services import names
+
+    names.install()
+except Exception as exc:
+    FreeCAD.Console.PrintWarning(f"Studio: could not keep the names typed: {exc}\n")

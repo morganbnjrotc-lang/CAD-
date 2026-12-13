@@ -19,6 +19,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QTreeWidget>
 #include <QCursor>
 #include <QIcon>
 #include <QKeyEvent>
@@ -177,6 +178,7 @@ int keyForName(const QString& name)
         {QStringLiteral("Escape"), Qt::Key_Escape},
         {QStringLiteral("Backspace"), Qt::Key_Backspace},
         {QStringLiteral("Delete"), Qt::Key_Delete},
+        {QStringLiteral("F2"), Qt::Key_F2},
     };
     return keys.value(name, 0);
 }
@@ -1997,7 +1999,7 @@ public:
             &Module::typeKeys,
             "type_keys(text)\n\n"
             "For tests: types `text` into the main window's focus widget; keys by name in braces: {Tab},\n"
-            "{Return}, {Escape}, {Backspace}, {Delete}. Raises RuntimeError if nothing has the focus."
+            "{Return}, {Escape}, {Backspace}, {Delete}, {F2}. Raises RuntimeError if nothing has the focus."
         );
         add_varargs_method(
             "focus_field",
@@ -2125,6 +2127,14 @@ public:
             &Module::focusWidget,
             "focus_widget() -> (class name, is a size box in the 3D view, its text) or None\n\n"
             "For tests: what keys typed now would go to."
+        );
+        add_varargs_method(
+            "focus_tree",
+            &Module::focusTree,
+            "focus_tree() -> str or False\n\n"
+            "For tests: gives the Model tree the keyboard focus with the picked item current, as a click\n"
+            "on it does (then {F2} renames it). Returns that item's text (\"\" if none yet: FreeCAD's tree\n"
+            "follows a pick a moment later), False if there is no tree."
         );
         add_varargs_method(
             "start_picking",
@@ -3790,6 +3800,26 @@ private:
             }
         }
         return shown;
+    }
+
+    Py::Object focusTree(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        // Gui::TreeWidget isn't exported: found by its class name.
+        for (QTreeWidget* tree : Gui::getMainWindow()->findChildren<QTreeWidget*>()) {
+            if (tree->inherits("Gui::TreeWidget") && tree->isVisible()) {
+                const QList<QTreeWidgetItem*> picked = tree->selectedItems();
+                if (!picked.isEmpty()) {  // current, as clicked: what F2 renames
+                    tree->setCurrentItem(picked.front(), 0, QItemSelectionModel::NoUpdate);
+                }
+                tree->setFocus(Qt::MouseFocusReason);
+                QTreeWidgetItem* current = tree->currentItem();
+                return Py::String(current ? current->text(0).toStdString() : std::string());
+            }
+        }
+        return Py::False();
     }
 
     Py::Object focusWidget(const Py::Tuple& args)
