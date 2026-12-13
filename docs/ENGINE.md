@@ -53,10 +53,10 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 2 | 6–10 | Crankcase: bearing seats, a foot plate and its holes, inspection opening, rounded corners | **Hole (counterbored, through; a bolt's clearance hole), Point, Mirror of a hole, Ellipse, Extrude's Output (Cut), the view's toolbar, Fillet, Chamfer, Look at Sketch; inches as fractions and thou, the wheel** |
 | 3 | 11–15 | Cylinder: barrel and bore, square flange, fins, held down | **Revolve, sketch Fillet, Equal, Vertical and Horizontal Distance, Rectangular Pattern, Library (screws through several parts)** |
 | 4 | 16–20 | Cylinder head: the cylinder's top flange, body, chamber, spark plug boss, fins, screws | **Carbon Copy (the top flange from the bottom one's sketch), Plane, sketch Fillet typed, Polygon (circumscribed), Slot, Revolve Cut, Hole (threaded, metric), Chamfer Hole, Multi-Transform, Draft; Line going on, Enter, picking in the view** |
-| 5 | 21–25 | Crankshaft | **Trim, Extend, Split, Join, Perpendicular, Parallel, Angle, Revolve about an axis, Thread, Fix, Lock Position** |
-| 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference** |
+| 5 | 21–25 | Crankshaft: webs and counterweights, the journal, the crank pin, the flywheel's seat | **Lock Position and its dimensions double-clicked, Tangent (a line on a circle), Angle, Extend, Trim, Revolve about the sketch's axis, Thread (a Length), Cut Symmetric (a keyway); millimeters typed in an inch design** |
+| 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference, Perpendicular, Parallel, Fix** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
-| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread** |
+| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Split, Join** |
 | 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off** |
 | 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
@@ -193,3 +193,50 @@ off level, and Part Design's Revolve Cut gave an invalid solid; the step still d
 of a snap's constraints drops the snaps repeating a typed one instead of giving up with "Please report!" (seen once in
 step 17's typed Rectangle).
 
+### Batch 4's notes (2026-12-12)
+
+The user's try, read with the journal: "this went well". Fixed before batch 5 (POLISH #74–#78):
+
+- Step 19's threaded hole came out plain: the Hole panel opened with Size and Hole type hidden, and Hole type sat
+  below the depth diagram. Both show at once now, Hole type right after Size.
+- Library failed on the head's dome: the point at the dome's top is an edge with no curve, and Studio read every
+  edge's curve. Such an edge is passed over.
+- A mirrored threaded hole's copies were drawn plain (FreeCAD draws the thread only on the hole's own points):
+  Mirror's and the patterns' copies are drawn threaded, and threads are drawn as a file opens.
+- The head, named Head, showed as Head004: each Library screw has a feature called Head. With the user's pick ("My
+  name wins", a core edit), the name typed is kept and the library part's feature takes the next number.
+- From the checks: a Thread whose design closes right after a change no longer prints an error (#78).
+
+## Batch 5: the crankshaft (steps 21–25)
+
+Each step done in the app with these clicks and keys first (22 checks), on the user's engine from batch 4. The
+crankshaft is built in place, its own part on the crankcase's bearing axis, and checked to turn a full circle inside
+the crankcase without touching it: the closest spot is the shaft in the walls' 1/2 in holes, 0.014 in.
+
+21. **The web's outline**: New Part, F2, Crankshaft. A sketch on its XZ plane: a Circle typed at 0, -5/16, 1 1/4
+    across (the counterweight); a Circle clicked anywhere above it, 3/4 typed (the pin boss), put in place with Lock
+    Position (a click on its center: two dimensions, where it is) and its dimensions double-clicked: 0 across, 3/4
+    up. Two cheeks: a Line from the boss's side down toward the counterweight; Tangent (the line, the boss); Angle
+    (the line, the up-and-down axis), 10; Extend (a click near its bottom end, a click on the counterweight). Trim:
+    a click on the counterweight's top and on the boss's bottom, inside the outline. Fully constrained.
+22. **The web and the journal**: Extrude, Symmetric, 1: the web block. A sketch on YZ, a Rectangle typed: corner
+    -1 9/16, 0; 3 1/8 by 6 mm (a 6001 bearing's 12 mm bore, typed in millimeters). Revolve about the sketch's
+    horizontal axis (the crankshaft's): a 12 mm journal through both bearings and the web.
+23. **The gap and the crank pin**: a sketch on XY, a Rectangle typed (corner -1, -1/4; 2 by 1/2); Extrude, Output
+    Cut, Symmetric, 2 1/2: two webs 1/4 in thick, room for the rod. A sketch on XZ, a Circle typed at 0, 3/4, 1/2
+    across; Extrude, Symmetric, 1: the pin across the gap and through both webs.
+24. **The flywheel's end**: Sketch with nothing picked, a click on the journal's front end (1/16 in proud of the
+    crankcase); a Circle on its projected center, 3/8; Extrude 15/16: the seat. Thread on its round face: UNF,
+    3/8-24, Full length off, 3/8 long: at the tip.
+25. **The keyway, and a look inside**: a sketch on YZ, a Rectangle typed (corner -2 1/8, 1/8; 7/16 by 1/8);
+    Extrude, Output Cut, Symmetric, 3/32: the keyway in the seat's top. Chamfer the tip 1/32 (Enter finishes it).
+    Space on the Crankcase in the tree: the crankshaft in place.
+
+Moved: Perpendicular, Parallel and Fix to batch 6 (the rod's and piston's sketches), Split and Join to batch 8 (the
+flywheel's spokes): the crank's outline had no honest place for them.
+
+Found while checking, and fixed before the user got it: the Enter that ends a name typed in the Model tree also
+started the tool used last (#80; a first fix held back every key typed in a box, and with it the letters a sketch's
+size boxes pass on, X among them: only Enter is held back now); a thread with a Length started at whichever end the
+round face listed last, here the seat's end at the journal: it starts at the shaft's free end now, From the other end
+at the shoulder's (#81).
