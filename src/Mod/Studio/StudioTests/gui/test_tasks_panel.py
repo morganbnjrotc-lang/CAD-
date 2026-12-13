@@ -7,7 +7,7 @@ between tasks). Measured on FreeCAD's panel through StudioGui (Python wrappers o
 make FreeCAD abort at exit, docs/BASELINE.md)."""
 
 import FreeCADGui
-from PySide import QtWidgets  # FreeCAD's PySide shim
+from PySide import QtGui, QtWidgets  # FreeCAD's PySide shim
 
 import StudioGui
 from StudioTests.gui.sketch_input import settle
@@ -35,6 +35,13 @@ class _Growing:
 
 
 class TasksPanelSize(Extruding):
+    def pointer_away(self):
+        """The real pointer off the panel: FreeCAD keeps a panel up while the pointer is on it (its overlays'
+        timer, OverlayManager), so where the user had left the mouse decided whether the panel went."""
+        screen = QtWidgets.QApplication.primaryScreen().geometry()
+        QtGui.QCursor.setPos(screen.x() + 2, screen.y() + 2)
+        settle(100)
+
     def open_pad(self):
         FreeCADGui.Selection.clearSelection()
         FreeCADGui.Selection.addSelection(self.sketch)
@@ -148,10 +155,12 @@ class TasksPanelSize(Extruding):
         self.assertAllInView("Extrude in a shorter window")
 
     def test_no_panel_while_no_task_is_open(self):
+        self.pointer_away()
         settle(600)
         self.assertIsNone(StudioGui.tasks_panel_rect(), "an empty Tasks panel shows over the model")
 
     def test_shown_for_a_task_and_hidden_after_it(self):
+        self.pointer_away()
         self.open_pad()
         self.assertIsNotNone(StudioGui.tasks_panel_rect())
         FreeCADGui.Control.activeTaskDialog().reject()
