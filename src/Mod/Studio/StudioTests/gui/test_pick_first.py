@@ -139,6 +139,23 @@ class PickFirst(unittest.TestCase):
         self.assertEqual(sketch.TypeId, "Sketcher::SketchObject")
         self.assertAlmostEqual(sketch.getGlobalPlacement().Base.z, TOP, places=6)
 
+    # -- Sketch with something picked it can't go on (POLISH #85) --------------------------------------------
+    def test_with_a_sketch_picked_sketch_asks_for_a_face_too(self):
+        """A sketch just cancelled stays picked: the user's next Sketch opened FreeCAD's Attachment panel ("Not
+        attached"), and its Cancel ended in an access violation (engine batch 5)."""
+        FreeCADGui.Selection.addSelection(self.top)
+        self.use("PartDesign_NewSketch")
+        self.assertFalse(FreeCADGui.Control.activeDialog(), "FreeCAD's Attachment panel opened")
+        self.assertIn("Pick a flat face or a plane", self.hint())
+        sketches = [o.Name for o in self.doc.Objects if o.TypeId == "Sketcher::SketchObject"]
+        self.assertEqual(sketches, [self.base.Name, self.top.Name], "a sketch was made")
+
+    def test_with_the_whole_part_picked_too(self):
+        FreeCADGui.Selection.addSelection(self.body)
+        self.use("PartDesign_NewSketch")
+        self.assertFalse(FreeCADGui.Control.activeDialog(), "FreeCAD's own panel opened")
+        self.assertIn("Pick a flat face or a plane", self.hint())
+
     # -- Sketch with an edge picked ----------------------------------------------------------------------
     def test_an_edge_picked_sketches_on_the_flat_face_beside_it(self):
         tip = self.body.Tip

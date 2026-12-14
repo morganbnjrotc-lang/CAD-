@@ -9,6 +9,9 @@ revolve I couldn't select the sketch in the model space and had to select it in 
   "Attachment mode: Deactivated"), nothing a newcomer reads (polish #42).
 - Sketch with an edge picked: on the flat face beside it facing the viewer (studio.services.sketch_faces); FreeCAD
   starts no sketch on an edge.
+- Sketch with nothing picked a sketch can go on (a sketch, the whole part, several faces) asks too: a sketch just
+  cancelled stays picked, and the user's next Sketch opened FreeCAD's Attachment panel, whose Cancel ended in an
+  access violation (engine batch 5, POLISH #85).
 - Extrude, Cut, Revolve, Revolve Cut: the part's sketches show and only they can be picked, inside the part too: a
   click on one, or on a shape in it, starts the tool with that. FreeCAD hides a sketch once a feature uses it, and
   with nothing picked lists sketches by name. With one sketch not used yet FreeCAD takes it, as before.
@@ -239,6 +242,14 @@ def _sketch_on_the_face_beside_an_edge():
     FreeCADGui.Selection.addSelection(sel.Object, face)
 
 
+def _one_face_or_plane_picked():
+    """Is what's picked one flat face or one plane, something a sketch can go on?"""
+    gate = _FlatFacesAndPlanes()
+    picks = [(sel.Object, sub) for sel in FreeCADGui.Selection.getSelectionEx("", 0)
+             for sub in sel.SubElementNames or ("",)]
+    return len(picks) == 1 and gate.allow(None, *picks[0])
+
+
 def _features_for_faces():
     """Faces or edges picked of a part's features: the features that made them picked instead."""
     wanted = []
@@ -267,11 +278,16 @@ def take(name) -> bool:
     if FreeCAD.ActiveDocument is None:
         return False
     if FreeCADGui.Selection.getSelectionEx("", 0):
-        if name in SKETCH_TOOLS:
-            _sketch_on_the_face_beside_an_edge()
-        elif name in PATTERN_TOOLS:
+        if name in PATTERN_TOOLS:
             _features_for_faces()
-        return False
+        if name not in SKETCH_TOOLS:
+            return False
+        _sketch_on_the_face_beside_an_edge()
+        if _one_face_or_plane_picked():
+            return False
+        # Nothing a sketch can go on (a sketch just cancelled stays picked): asked for, as with nothing picked.
+        # FreeCAD opened its Attachment panel, and its Cancel ended in an access violation (POLISH #85).
+        FreeCADGui.Selection.clearSelection()
     body = _active_body()
     # No part active (a design just opened): any part's faces, sketches or features; the pick's part becomes the active
     # one as the tool starts (studio.shell.assembly), where FreeCAD asked which part, or opened its Attachment panel.
