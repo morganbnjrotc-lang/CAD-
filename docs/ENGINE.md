@@ -240,3 +240,22 @@ started the tool used last (#80; a first fix held back every key typed in a box,
 size boxes pass on, X among them: only Enter is held back now); a thread with a Length started at whichever end the
 round face listed last, here the seat's end at the journal: it starts at the shaft's free end now, From the other end
 at the shoulder's (#81).
+
+### Batch 5's notes (2026-12-13)
+
+The user's try, read with the journal: "other than that it worked well". Fixed before batch 6 (POLISH #82–#86):
+
+- Step 21's Extend wasn't Inventor's: FreeCAD's took a second click for where the line ends, so the end had to be
+  dragged onto the counterweight. One click near a line's or an arc's end now runs it on to the next curve it meets
+  and keeps it there; the edge under the pointer shows how far it goes first (a core edit).
+- The crank web's sketch was lost to its Cancel, clicked by mistake: FreeCAD's Cancel put the sketch back as it was
+  when it opened, without asking. With the user's pick ("Ask first", a core edit), Cancel asks when something was
+  drawn, Keep sketching the default.
+- Step 22's Revolve opened on an error: FreeCAD starts on the sketch's up-and-down axis, across the journal's
+  rectangle. It starts on an axis that works: the up-and-down one when it does, else a construction line in the
+  sketch, else the sideways axis.
+- From the journal, step 24: a sketch started on the crankcase's face by mistake and cancelled stayed picked, and the
+  next Sketch opened FreeCAD's Attachment panel, whose Cancel ended in an access violation. Sketch with nothing
+  picked that a sketch can go on asks for a face, as with nothing picked.
+- Also in the journal: FreeCAD's "Recursive calling of recompute" when Output Cut was picked (steps 23 and 25),
+  harmless and not reproduced since (#86, open).
