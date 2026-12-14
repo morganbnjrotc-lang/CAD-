@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""The axis Revolve starts on (studio.services.revolve_axis; the user's notes on engine batch 5, 2026-12-13, POLISH
+#84: "error when I start the revolve"). FreeCAD starts every Revolve on the sketch's up-and-down axis, and when that
+runs through the sketch the tool opens on an error ("Revolve axis intersects the sketch") before anything is picked.
+It starts on one that works instead: the up-and-down axis when it does, else a construction line drawn in the sketch
+(Inventor takes a sketch's centerline), else the sideways axis. With none working it stays as FreeCAD has it.
+"""
+
+import unittest
+import uuid
+
+import FreeCAD
+import Part
+import Sketcher
+
+from studio.services import revolve_axis
+
+V = FreeCAD.Vector
+
+
+class StartAxis(unittest.TestCase):
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("RevolveAxis" + uuid.uuid4().hex[:8])
+        self.addCleanup(FreeCAD.closeDocument, self.doc.Name)
+        self.sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        # placed off the origin and turned, as a sketch on a part's face is: the axes are its own
+        self.sketch.Placement = FreeCAD.Placement(V(30, -20, 5), FreeCAD.Rotation(V(1, 0, 0), 90))
+
+    def rectangle(self, x0, y0, x1, y1):
+        corners = [V(x0, y0, 0), V(x1, y0, 0), V(x1, y1, 0), V(x0, y1, 0)]
+        first = len(self.sketch.Geometry)
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            self.sketch.addGeometry(Part.LineSegment(a, b))
+        for i in range(4):
+            self.sketch.addConstraint(Sketcher.Constraint("Coincident", first + i, 2, first + (i + 1) % 4, 1))
+
+    def construction_line(self, start, end):
+        self.sketch.addGeometry(Part.LineSegment(V(*start, 0), V(*end, 0)), True)
+
+    def start(self):
+        self.doc.recompute()
+        return revolve_axis.start_axis(self.sketch)
+
+    def test_the_up_and_down_axis_when_it_works(self):
+        self.rectangle(10, -5, 20, 5)
+        self.assertEqual(self.start(), "V_Axis")
+
+    def test_the_sideways_axis_when_the_up_and_down_one_runs_through(self):
+        self.rectangle(-39.7, 0, 39.7, 6)  # engine batch 5's journal: on the sideways axis, across the other
+        self.assertEqual(self.start(), "H_Axis")
+
+    def test_a_construction_line_drawn_in_the_sketch_comes_first(self):
+        self.rectangle(-10, 5, 10, 10)
+        self.construction_line((-20, -2), (20, -2))
+        self.assertEqual(self.start(), "Axis0")
+
+    def test_a_construction_line_through_the_sketch_is_passed_over(self):
+        self.rectangle(-10, 5, 10, 10)
+        self.construction_line((0, 0), (0, 20))
+        self.construction_line((-20, 15), (20, 15))  # above it all: this one
+        self.assertEqual(self.start(), "Axis1")
+
+    def test_shapes_either_side_of_the_up_and_down_axis(self):
+        self.rectangle(-20, -5, -10, 5)
+        self.rectangle(10, -5, 20, 5)
+        self.assertEqual(self.start(), "V_Axis")
+
+    def test_none_when_every_axis_runs_through(self):
+        self.rectangle(-10, -10, 10, 10)
+        self.assertIsNone(self.start())
+
+
+class MadeRevolve(unittest.TestCase):
+    """`start` on a Revolve as FreeCAD makes it: on the sketch's up-and-down axis."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("RevolveStart" + uuid.uuid4().hex[:8])
+        self.addCleanup(FreeCAD.closeDocument, self.doc.Name)
+        self.body = self.doc.addObject("PartDesign::Body", "Body")
+        self.sketch = self.body.newObject("Sketcher::SketchObject", "Journal")
+        self.sketch.AttachmentSupport = [(next(f for f in self.body.Origin.OriginFeatures if f.Role == "XZ_Plane"), "")]
+        self.sketch.MapMode = "FlatFace"
+
+    def made(self, kind, x0, y0, x1, y1):
+        corners = [V(x0, y0, 0), V(x1, y0, 0), V(x1, y1, 0), V(x0, y1, 0)]
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            self.sketch.addGeometry(Part.LineSegment(a, b))
+        self.doc.recompute()
+        feature = self.body.newObject(kind, "Revolve")
+        feature.Profile = self.sketch
+        feature.ReferenceAxis = (self.sketch, ["V_Axis"])
+        return feature
+
+    def test_moved_to_the_axis_that_works_and_made_without_an_error(self):
+        revolve = self.made("PartDesign::Revolution", -39.7, 0, 39.7, 6)
+        self.assertTrue(revolve_axis.start(revolve))
+        self.assertEqual(revolve.ReferenceAxis, (self.sketch, ["H_Axis"]))
+        self.doc.recompute()
+        self.assertTrue(revolve.isValid(), revolve.getStatusString())
+
+    def test_a_revolve_cut_too(self):
+        cut = self.made("PartDesign::Groove", -20, 0, 20, 4)
+        self.assertTrue(revolve_axis.start(cut))
+        self.assertEqual(cut.ReferenceAxis, (self.sketch, ["H_Axis"]))
+
+    def test_left_alone_where_it_works(self):
+        revolve = self.made("PartDesign::Revolution", 10, -5, 20, 5)
+        self.assertFalse(revolve_axis.start(revolve))
+        self.assertEqual(revolve.ReferenceAxis, (self.sketch, ["V_Axis"]))
+
+    def test_left_alone_on_an_axis_picked(self):
+        revolve = self.made("PartDesign::Revolution", -39.7, 0, 39.7, 6)
+        revolve.ReferenceAxis = (self.body.Origin.OriginFeatures[0], [""])
+        self.assertFalse(revolve_axis.start(revolve))

@@ -91,6 +91,23 @@ class RevolvePanel(_Revolving):
         self.assertIn("90", StudioGui.field_text("revolveAngle"))
 
 
+class RevolveStart(_Revolving):
+    """On a sketch its up-and-down axis runs through, Revolve opens on one that works, with no error (the user's notes
+    on engine batch 5, POLISH #84: "error when I start the revolve"; studio.services.revolve_axis)."""
+
+    def test_opens_on_the_axis_that_works(self):
+        journal = self.body.newObject("Sketcher::SketchObject", "Journal")
+        journal.AttachmentSupport = self.profile.AttachmentSupport
+        journal.MapMode = "FlatFace"
+        rectangle(journal, -1, 0, 1, 0.25)  # across the up-and-down axis, on the sideways one
+        self.doc.recompute()
+        self.profile = journal
+        revolve = self.open_revolve()
+        self.assertEqual(list(revolve.ReferenceAxis[1]), ["H_Axis"])
+        self.assertTrue(revolve.isValid(), revolve.getStatusString())
+        self.assertEqual(self.state("axis")["text"], "Horizontal sketch axis")
+
+
 class RevolveOutput(_Revolving):
     def test_cut_puts_a_revolve_cut_in_its_place_with_its_angle_and_axis(self):
         self.open_revolve()

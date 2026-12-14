@@ -8,11 +8,15 @@ they keep their names.
 A hole made with the Hole tool starts in the user's units' thread standard when its panel opens (the panel
 follows the change). A hole a script makes keeps FreeCAD's start: with a standard, the size comes from it,
 not from the script's Diameter.
+
+A Revolve or Revolve Cut starts on an axis that works (studio.services.revolve_axis, POLISH #84): FreeCAD gives it the
+sketch's up-and-down axis as the tool makes it, and when that runs through the sketch it is moved there and then,
+before FreeCAD first works the feature out, so the panel opens on it with no error.
 """
 
 import FreeCAD
 
-from studio.services import new_features
+from studio.services import new_features, revolve_axis
 
 HOLE = "PartDesign::Hole"
 
@@ -23,6 +27,7 @@ class _Made:
 
     def __init__(self):
         self.hole = None  # (document, name) of the hole made last, until its panel opens or another is made
+        self.revolve = None  # (document, name) of a revolve just made, until FreeCAD gives it its axis
 
     def slotCreatedObject(self, obj):
         doc = obj.Document
@@ -33,6 +38,16 @@ class _Made:
         except Exception as exc:  # never in the way of making the feature
             FreeCAD.Console.PrintWarning(f"Studio: {obj.Name} keeps FreeCAD's name: {exc}\n")
         self.hole = (doc.Name, obj.Name) if obj.TypeId == HOLE else None
+        self.revolve = (doc.Name, obj.Name) if obj.TypeId in revolve_axis.REVOLVES else None
+
+    def slotChangedObject(self, obj, prop):
+        if prop != "ReferenceAxis" or self.revolve is None or self.revolve != (obj.Document.Name, obj.Name):
+            return
+        self.revolve = None  # FreeCAD's start only: an axis the user picks later stays
+        try:
+            revolve_axis.start(obj)
+        except Exception as exc:  # never in the way of making the feature
+            FreeCAD.Console.PrintWarning(f"Studio: {obj.Name} keeps FreeCAD's axis: {exc}\n")
 
 
 class _Opened:
