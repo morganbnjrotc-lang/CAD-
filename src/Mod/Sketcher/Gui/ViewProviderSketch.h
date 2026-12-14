@@ -764,6 +764,13 @@ public:
 
     bool editingCancelled;
 
+    /// Whether the sketch's geometry or constraints changed since editing began: what a Cancel would
+    /// throw away (POLISH #83).
+    bool changedSinceEditStarted() const;
+
+private:
+    std::string savedForCancel() const;
+
 protected:
     /** @name enter/exit edit mode */
     //@{
@@ -1093,6 +1100,8 @@ private:
 
     bool blockContextMenu;
     std::stringstream sketchBackup;
+    // what was there as editing began, solved, as saved (changedSinceEditStarted)
+    std::string savedAtEdit;
 };
 
 }  // namespace SketcherGui

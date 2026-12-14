@@ -23,7 +23,11 @@
  ***************************************************************************/
 
 
+#include <QMessageBox>
+#include <QPushButton>
+
 #include <Gui/Command.h>
+#include <Gui/MainWindow.h>
 
 #include "TaskDlgEditSketch.h"
 #include "ViewProviderSketch.h"
@@ -32,6 +36,32 @@
 using namespace SketcherGui;
 
 namespace sp = std::placeholders;
+
+namespace
+{
+// Cancel puts the sketch back as it was when it opened: asked first, "Keep sketching" the default
+// (Enter and Esc too). A Cancel clicked by mistake threw away an hour's work (POLISH #83).
+bool throwAwayAnswered()
+{
+    auto tr = [](const char* text) {
+        return QCoreApplication::translate("SketcherGui::TaskDlgEditSketch", text);
+    };
+    QMessageBox box(Gui::getMainWindow());
+    box.setObjectName(QStringLiteral("SketchCancelQuestion"));
+    box.setIcon(QMessageBox::Question);
+    box.setWindowTitle(tr("Cancel"));
+    box.setText(tr("Throw away everything done in this sketch since you opened it?"));
+    box.setInformativeText(tr("To take back only the last step, use Undo (Ctrl+Z) instead."));
+    QPushButton* keep = box.addButton(tr("Keep sketching"), QMessageBox::RejectRole);
+    keep->setObjectName(QStringLiteral("SketchCancelKeep"));
+    QPushButton* throwAway = box.addButton(tr("Throw it away"), QMessageBox::DestructiveRole);
+    throwAway->setObjectName(QStringLiteral("SketchCancelThrowAway"));
+    box.setDefaultButton(keep);
+    box.setEscapeButton(keep);
+    box.exec();
+    return box.clickedButton() == throwAway;
+}
+}  // namespace
 
 //**************************************************************************
 //**************************************************************************
@@ -127,6 +157,9 @@ void TaskDlgEditSketch::clicked(int)
 
 bool TaskDlgEditSketch::reject()
 {
+    if (sketchView->changedSinceEditStarted() && !throwAwayAnswered()) {
+        return false;  // kept: the sketch stays open
+    }
     ViewProviderSketch* view = sketchView;
     std::string document = getDocumentName();  // needed because resetEdit() deletes this instance
     view->editingCancelled = true;

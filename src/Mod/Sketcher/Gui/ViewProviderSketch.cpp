@@ -60,6 +60,7 @@
 #include <Base/Converter.h>
 #include <Base/ServiceProvider.h>
 #include <Base/Vector3D.h>
+#include <Base/Writer.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/CommandT.h>
@@ -4344,10 +4345,31 @@ bool ViewProviderSketch::setEdit(int ModNum)
         Base::Console().error("ViewProviderSketch::setEdit: {}\n", e.GetMessageString());
     }
 
+    // What a Cancel would throw away is told from this, taken once solved (POLISH #83)
+    savedAtEdit = savedForCancel();
+
     setupActiveAndInEdit();
 
     return true;
 }
+
+// What was drawn, the sketch's geometry and constraints, as saved: compared as saved, since the
+// lists' own isSame compares their pointers. Projected edges aren't: Studio projects a face's edges
+// into a sketch started on it once it has opened, and they are quickly had again.
+std::string ViewProviderSketch::savedForCancel() const
+{
+    auto* sketch = getSketchObject();
+    Base::StringWriter writer;
+    sketch->Geometry.Save(writer);
+    sketch->Constraints.Save(writer);
+    return writer.getString();
+}
+
+bool ViewProviderSketch::changedSinceEditStarted() const
+{
+    return savedForCancel() != savedAtEdit;
+}
+
 void ViewProviderSketch::setupActiveAndInEdit()
 {
     if (listener) {
