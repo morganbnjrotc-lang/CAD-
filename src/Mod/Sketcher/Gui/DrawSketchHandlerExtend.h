@@ -24,6 +24,18 @@
 
 #pragma once
 
+#include <cmath>
+#include <limits>
+#include <optional>
+
+#include <Geom2dAPI_InterCurveCurve.hxx>
+#include <Geom2d_Circle.hxx>
+#include <Geom2d_Line.hxx>
+#include <GeomAPI.hxx>
+#include <Precision.hxx>
+#include <gp_Ax2d.hxx>
+#include <gp_Pln.hxx>
+
 #include <Gui/Notifications.h>
 #include <Gui/Selection/SelectionFilter.h>
 #include <Gui/Command.h>
@@ -114,7 +126,18 @@ public:
 
         using std::numbers::pi;
 
-        if (Mode == STATUS_SEEK_Second) {
+        if (Mode == STATUS_SEEK_First) {
+            // The edge under the pointer shows how far one click takes it, as Inventor's (POLISH #82)
+            EditCurve.clear();
+            int curveId = getPreselectCurve();
+            if (curveId > -1) {
+                if (auto reach = reachFrom(curveId, onSketchPos)) {
+                    EditCurve = reach->piece;
+                }
+            }
+            drawEdit(EditCurve);
+        }
+        else if (Mode == STATUS_SEEK_Second) {
             const Part::Geometry* geom = sketchgui->getSketchObject()->getGeometry(BaseGeoId);
             if (geom->is<Part::GeomLineSegment>()) {
                 const Part::GeomLineSegment* lineSeg = static_cast<const Part::GeomLineSegment*>(geom);
@@ -255,8 +278,21 @@ public:
         Q_UNUSED(onSketchPos);
         if (Mode == STATUS_SEEK_First) {
             BaseGeoId = getPreselectCurve();
-            if (BaseGeoId > -1) {
+            if (BaseGeoId > -1 && extendToTheNextCurve(onSketchPos)) {
+                bool continuousMode = App::GetApplication()
+                                          .GetParameterGroupByPath(
+                                              "User parameter:BaseApp/Preferences/Mod/Sketcher"
+                                          )
+                                          ->GetBool("ContinuousCreationMode", true);
+                if (!continuousMode) {
+                    sketchgui->purgeHandler();  // no code after this line, Handler get deleted in
+                                                // ViewProvider
+                    return true;
+                }
+            }
+            else if (BaseGeoId > -1) {  // nothing ahead to meet: a second click sets the end
                 const Part::Geometry* geom = sketchgui->getSketchObject()->getGeometry(BaseGeoId);
+                EditCurve.resize(2);
                 if (geom->is<Part::GeomLineSegment>()) {
                     const Part::GeomLineSegment* seg = static_cast<const Part::GeomLineSegment*>(geom);
                     Base::Vector3d start3d = seg->getStartPoint();
@@ -367,6 +403,181 @@ private:
         return QStringLiteral("Sketcher_Pointer_Extension");
     }
 
+    // Where an edge's end, carried on the way the edge goes, first meets another curve of the
+    // sketch: Inventor's Extend (the user's notes on engine batch 5: "the extend isn't working like
+    // Inventor's. I'm having to drag the line to the circle", POLISH #82). The end is the one nearer
+    // the pointer; construction and projected curves count, the sketch's axes don't.
+    struct Reach
+    {
+        int target;                         // the curve met
+        bool fromStart;                     // the edge's start goes on, else its end
+        double increment;                   // as SketchObject::extend takes it: a length, an arc's angle
+        std::vector<Base::Vector2d> piece;  // what is added, to show
+    };
+
+    std::optional<Reach> reachFrom(int geoId, const Base::Vector2d& pointer) const
+    {
+        using std::numbers::pi;
+
+        auto* sketch = sketchgui->getSketchObject();
+        const Part::Geometry* geom = sketch->getGeometry(geoId);
+        if (!geom) {
+            return std::nullopt;
+        }
+        Handle(Geom2d_Curve) ahead;
+        bool fromStart = false;
+        bool isArc = false;
+        Base::Vector2d from, direction, center;
+        double radius = 0, first = 0, last = 0;
+        if (geom->is<Part::GeomLineSegment>()) {
+            auto* line = static_cast<const Part::GeomLineSegment*>(geom);
+            Base::Vector2d start(line->getStartPoint().x, line->getStartPoint().y);
+            Base::Vector2d end(line->getEndPoint().x, line->getEndPoint().y);
+            fromStart = pointer.Distance(start) < pointer.Distance(end);
+            from = fromStart ? start : end;
+            direction = fromStart ? start - end : end - start;
+            if (direction.Length() < Precision::Confusion()) {
+                return std::nullopt;
+            }
+            direction.Normalize();
+            ahead = new Geom2d_Line(gp_Pnt2d(from.x, from.y), gp_Dir2d(direction.x, direction.y));
+        }
+        else if (geom->is<Part::GeomArcOfCircle>()) {
+            auto* arc = static_cast<const Part::GeomArcOfCircle*>(geom);
+            isArc = true;
+            center = Base::Vector2d(arc->getCenter().x, arc->getCenter().y);
+            radius = arc->getRadius();
+            arc->getRange(first, last, true);
+            Base::Vector2d toPointer = pointer - center;
+            fromStart = toPointer.GetAngle(Base::Vector2d(cos(first), sin(first)))
+                < toPointer.GetAngle(Base::Vector2d(cos(last), sin(last)));
+            ahead = new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(center.x, center.y), gp_Dir2d(1, 0)), radius);
+        }
+        else {
+            return std::nullopt;
+        }
+
+        const double onIt = Precision::Confusion() * 10;  // mm: a crossing is on the way ahead
+        const double room = isArc ? 2 * pi - (last - first) : std::numeric_limits<double>::max();
+        double nearest = std::numeric_limits<double>::max();
+        int target = Sketcher::GeoEnum::GeoUndef;
+        auto consider = [&](const gp_Pnt2d& crossing, int geoIdMet) {
+            Base::Vector2d point(crossing.X(), crossing.Y());
+            double along = 0;  // how far on: a length, or an angle round an arc
+            if (isArc) {
+                if (std::abs(point.Distance(center) - radius) > onIt) {
+                    return;
+                }
+                double angle = atan2(point.y - center.y, point.x - center.x);
+                along = fromStart ? first - angle : angle - last;
+                along -= 2 * pi * std::floor(along / (2 * pi));
+                if (along * radius <= onIt || along >= room - onIt / radius) {
+                    return;  // where the end is now, or round onto the arc itself
+                }
+            }
+            else {
+                Base::Vector2d offset = point - from;
+                if (std::abs(offset.x * direction.y - offset.y * direction.x) > onIt) {
+                    return;
+                }
+                along = offset * direction;
+                if (along <= onIt) {
+                    return;  // behind the end, or where it is now
+                }
+            }
+            if (along < nearest) {
+                nearest = along;
+                target = geoIdMet;
+            }
+        };
+
+        const gp_Pln plane(gp::Origin(), gp::DZ());
+        auto curves = sketch->getCompleteGeometry();
+        curves.resize(curves.size() - 2);  // the sketch's axes go: they aren't met
+        for (int index = 0; index < static_cast<int>(curves.size()); ++index) {
+            int geoIdMet = sketch->getGeoIdFromCompleteGeometryIndex(index);
+            Handle(Geom_Curve) curve3d = Handle(Geom_Curve)::DownCast(curves[index]->handle());
+            if (geoIdMet == geoId || curve3d.IsNull()) {
+                continue;  // the edge itself, or a point
+            }
+            if (curves[index]->isDerivedFrom<Part::GeomBoundedCurve>()) {
+                // an end touching the way ahead: OCCT's intersector misses some (as Trim's, #2463)
+                auto* bounded = static_cast<const Part::GeomBoundedCurve*>(curves[index]);
+                consider(gp_Pnt2d(bounded->getStartPoint().x, bounded->getStartPoint().y), geoIdMet);
+                consider(gp_Pnt2d(bounded->getEndPoint().x, bounded->getEndPoint().y), geoIdMet);
+            }
+            try {
+                Geom2dAPI_InterCurveCurve crossings(ahead, GeomAPI::To2d(curve3d, plane), 1.0e-12);
+                for (int i = 1; i <= crossings.NbPoints(); ++i) {
+                    consider(crossings.Point(i), geoIdMet);
+                }
+            }
+            catch (const Standard_Failure&) {
+                continue;  // a curve OCCT can't cross: not met
+            }
+        }
+        if (target == Sketcher::GeoEnum::GeoUndef) {
+            return std::nullopt;
+        }
+
+        Reach reach {target, fromStart, nearest, {}};
+        if (isArc) {
+            double startAngle = fromStart ? first - nearest : last;
+            for (int i = 0; i <= 30; ++i) {
+                double angle = startAngle + i * nearest / 30.0;
+                reach.piece.emplace_back(center.x + radius * cos(angle), center.y + radius * sin(angle));
+            }
+        }
+        else {
+            reach.piece = {from, from + direction * nearest};
+        }
+        return reach;
+    }
+
+    // One click: the edge runs on to the next curve it meets and is kept on it (POLISH #82). False
+    // with nothing ahead to meet.
+    bool extendToTheNextCurve(const Base::Vector2d& onSketchPos)
+    {
+        auto reach = reachFrom(BaseGeoId, onSketchPos);
+        if (!reach) {
+            return false;
+        }
+        const int end = static_cast<int>(
+            reach->fromStart ? Sketcher::PointPos::start : Sketcher::PointPos::end
+        );
+        try {
+            openCommand(QT_TRANSLATE_NOOP("Command", "Extend edge"));
+            Gui::cmdAppObjectArgs(
+                sketchgui->getObject(),
+                "extend(%d, %.12g, %d)",
+                BaseGeoId,
+                reach->increment,
+                end
+            );
+            Gui::cmdAppObjectArgs(
+                sketchgui->getObject(),
+                "addConstraint(Sketcher.Constraint('PointOnObject', %d, %d, %d))",
+                BaseGeoId,
+                end,
+                reach->target
+            );
+            commitCommand();
+            tryAutoRecomputeIfNotSolve(sketchgui->getObject<Sketcher::SketchObject>());
+        }
+        catch (const Base::Exception&) {
+            Gui::NotifyError(
+                sketchgui,
+                QT_TRANSLATE_NOOP("Notifications", "Error"),
+                QT_TRANSLATE_NOOP("Notifications", "Failed to extend edge")
+            );
+            abortCommand();
+        }
+        BaseGeoId = -1;
+        EditCurve.clear();
+        drawEdit(EditCurve);
+        return true;
+    }
+
 protected:
     SelectMode Mode;
     std::vector<Base::Vector2d> EditCurve;
@@ -388,7 +599,9 @@ public:
                 {.state = STATUS_SEEK_First,
                  .hints =
                      {
-                         {tr("%1 pick edge to extend", "Sketcher Extend: hint"), {MouseLeft}},
+                         {tr("%1 click an edge near its end: it runs on to the next curve",
+                             "Sketcher Extend: hint"),
+                          {MouseLeft}},
                      }},
                 {.state = STATUS_SEEK_Second,
                  .hints =
