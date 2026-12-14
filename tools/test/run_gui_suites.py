@@ -45,6 +45,13 @@ CRASH_MESSAGES = ("Abnormal program termination", "Illegal storage access", "Fat
 RAN = re.compile(r"^Ran ([1-9]\d*) tests? in ", re.MULTILINE)
 
 
+def log_name(suites: list[str]) -> str:
+    """The run's log name: the suites joined, or with many modules the first and how many more (24 modules' names
+    joined made a path past Windows' 260 characters, and the log couldn't be written)."""
+    joined = "+".join(suites)
+    return joined if len(joined) <= 80 else f"{suites[0]}+{len(suites) - 1}-more"
+
+
 def verdict(output: str, code: int) -> int:
     """The run's exit code. A crash after the last test, while FreeCAD shuts down, sometimes left
     exit code 0, so FreeCAD's own crash messages count too; and a run where no test ran (a suite
@@ -70,7 +77,7 @@ def main() -> int:
     suites = ",".join(args.suites)
     log_dir = REPO / "build" / "test-logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / (suites.replace(",", "+") + ".log")
+    log_path = log_dir / (log_name(args.suites) + ".log")
 
     with tempfile.TemporaryDirectory(prefix="studio-gui-test-") as tmp:
         env = dict(os.environ)

@@ -51,5 +51,21 @@ class NoTestsRan(unittest.TestCase):
         self.assertNotEqual(run_gui_suites.verdict("Ran 0 tests in 0.000s\n\nOK\n", 0), 0)
 
 
+class LogName(unittest.TestCase):
+    """The log is named after the suites run. 24 modules' names joined made a path past Windows' 260 characters: the
+    run's log couldn't be written and the runner ended on a traceback after the tests (found 2026-12-13)."""
+
+    def test_a_few_suites_are_named_in_full(self):
+        self.assertEqual(run_gui_suites.log_name(["TestStudioGui"]), "TestStudioGui")
+        self.assertEqual(run_gui_suites.log_name(["TestStudioGui", "TestStudioModelingGui"]),
+                         "TestStudioGui+TestStudioModelingGui")
+
+    def test_many_modules_are_named_by_the_first_and_how_many_more(self):
+        modules = [f"StudioTests.gui.test_module_{n}" for n in range(24)]
+        name = run_gui_suites.log_name(modules)
+        self.assertEqual(name, "StudioTests.gui.test_module_0+23-more")
+        self.assertLess(len(str(REPO / "build" / "test-logs" / (name + ".stacks.txt"))), 200)
+
+
 if __name__ == "__main__":
     unittest.main()
