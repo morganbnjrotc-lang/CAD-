@@ -83,7 +83,29 @@ public:
                 return true;
             }
         }
+        // A line's or an arc's end too: near it, its point lights up and not the edge (POLISH #82)
+        if (element.substr(0, 6) == "Vertex") {
+            int vertex = std::atoi(element.substr(6, 4000).c_str()) - 1;
+            return endOf(static_cast<Sketcher::SketchObject*>(object), vertex) > -1;
+        }
         return false;
+    }
+
+    /// The line or arc whose start or end `vertex` is, or -1
+    static int endOf(const Sketcher::SketchObject* sketch, int vertex)
+    {
+        if (vertex < 0) {
+            return -1;
+        }
+        int geoId = Sketcher::GeoEnum::GeoUndef;
+        Sketcher::PointPos pos = Sketcher::PointPos::none;
+        sketch->getGeoVertexIndex(vertex, geoId, pos);
+        if (geoId < 0 || (pos != Sketcher::PointPos::start && pos != Sketcher::PointPos::end)) {
+            return -1;
+        }
+        const Part::Geometry* geom = sketch->getGeometry(geoId);
+        bool lineOrArc = geom && (geom->is<Part::GeomLineSegment>() || geom->is<Part::GeomArcOfCircle>());
+        return lineOrArc ? geoId : -1;
     }
 
     void setDisabled(bool isDisabled)
@@ -129,7 +151,7 @@ public:
         if (Mode == STATUS_SEEK_First) {
             // The edge under the pointer shows how far one click takes it, as Inventor's (POLISH #82)
             EditCurve.clear();
-            int curveId = getPreselectCurve();
+            int curveId = curveUnderPointer();
             if (curveId > -1) {
                 if (auto reach = reachFrom(curveId, onSketchPos)) {
                     EditCurve = reach->piece;
@@ -277,7 +299,7 @@ public:
     {
         Q_UNUSED(onSketchPos);
         if (Mode == STATUS_SEEK_First) {
-            BaseGeoId = getPreselectCurve();
+            BaseGeoId = curveUnderPointer();
             if (BaseGeoId > -1 && extendToTheNextCurve(onSketchPos)) {
                 bool continuousMode = App::GetApplication()
                                           .GetParameterGroupByPath(
@@ -414,6 +436,17 @@ private:
         double increment;                   // as SketchObject::extend takes it: a length, an arc's angle
         std::vector<Base::Vector2d> piece;  // what is added, to show
     };
+
+    /// The line or arc under the pointer: its edge, or near an end its end's point, which lights up in its place
+    /// within some 10 px (POLISH #82)
+    int curveUnderPointer() const
+    {
+        int curveId = getPreselectCurve();
+        if (curveId > -1) {
+            return curveId;
+        }
+        return ExtendSelection::endOf(sketchgui->getSketchObject(), getPreselectPoint());
+    }
 
     std::optional<Reach> reachFrom(int geoId, const Base::Vector2d& pointer) const
     {

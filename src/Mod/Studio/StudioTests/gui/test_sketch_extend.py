@@ -81,6 +81,30 @@ class OneClickExtend(SketchInput):
         self.assertEqual(self.ends(arc), ((1.5, 1.75), (round(reach, 3), 0.5)), "the arc didn't reach the line")
         self.assertEqual(self.held_on(), [(arc, 2, floor)])
 
+    def test_a_click_right_at_a_lines_end_runs_it_on_too(self):
+        """Near the end, as the hint says, so near that the end's point lights up and not the line (within some 10 px:
+        0.15 in on CI's smaller screen, 2026-12-14): the line still runs on, from that end."""
+        line = self.add_line((0.5, 1), (1.25, 1))
+        circle = self.add_circle((2.5, 1), 0.75)
+        self.drawn()
+        self.tool("Sketcher_Extend")
+        self.click(1.24, 1)
+        self.finish()
+        self.assertEqual(self.ends(line), ((0.5, 1.0), (1.75, 1.0)), "the end didn't reach the circle")
+        self.assertEqual(self.held_on(), [(line, 2, circle)])
+
+    def test_a_click_right_at_an_arcs_end_runs_it_on_too(self):
+        arc = self.add_arc((1.5, 1), 0.75, 90, 180)
+        floor = self.add_line((0, 0.5), (3, 0.5))
+        self.drawn()
+        self.tool("Sketcher_Extend")
+        angle = math.radians(179)
+        self.click(1.5 + 0.75 * math.cos(angle), 1 + 0.75 * math.sin(angle))
+        self.finish()
+        reach = 1.5 - 0.75 * math.cos(math.asin(0.5 / 0.75))
+        self.assertEqual(self.ends(arc), ((1.5, 1.75), (round(reach, 3), 0.5)), "the arc didn't reach the line")
+        self.assertEqual(self.held_on(), [(arc, 2, floor)])
+
     def test_the_crank_webs_cheek(self):
         """Engine batch 5, step 21: a line tangent to the pin boss at 10 degrees runs on to the counterweight, its
         tangent and angle kept, the sketch fully placed and nothing redundant."""
