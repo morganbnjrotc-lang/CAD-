@@ -216,3 +216,55 @@ class Switching(Body):
         self.assertNotIn("PartDesign::Pocket", kinds)
         self.assertEqual(self.body.Tip.TypeId, "PartDesign::Pad")
         self.assertAlmostEqual(self.body.Tip.Length.Value, 4)
+
+
+class CutPicked(Body):
+    """Output Cut (or Intersect) picked for a new extrude: Inventor's cut goes into the part. Engine batch 6, step 28
+    (POLISH #95): the rod's pocket, sketched on its front face, extruded out of it, then Cut: it kept the way out of
+    the face and cut nothing. `cuts_the_other_way` tells when the cut should be turned round."""
+
+    def test_an_extrude_out_of_the_parts_face_cuts_the_other_way(self):
+        self.assertTrue(extrude.cuts_the_other_way(self.on_top("PartDesign::Pad", 4)))
+
+    def test_an_extrude_into_the_part_cuts_its_own_way(self):
+        self.assertFalse(extrude.cuts_the_other_way(self.on_top("PartDesign::Pad", 4, reversed_=True)))
+        self.assertFalse(extrude.cuts_the_other_way(self.on_top("PartDesign::Pad", -4)))
+
+    def test_from_inside_the_part_either_way_cuts(self):
+        self.block()
+        sketch = self.sketch(HEIGHT / 2, Part.Circle(V(0, 0, 0), V(0, 0, 1), RADIUS))
+        self.assertFalse(extrude.cuts_the_other_way(self.feature("PartDesign::Pad", sketch, 3)))
+
+    def test_away_from_the_part_neither_way_cuts(self):
+        self.block()
+        sketch = self.sketch(HEIGHT + 6, Part.Circle(V(0, 0, 0), V(0, 0, 1), RADIUS))
+        self.assertFalse(extrude.cuts_the_other_way(self.feature("PartDesign::Pad", sketch, 4)))
+
+    def test_with_nothing_before_it(self):
+        pad = self.feature("PartDesign::Pad", self.sketch(0, *self.square(BLOCK)), HEIGHT)
+        self.assertFalse(extrude.cuts_the_other_way(pad))
+
+    def test_only_a_plain_length_on_one_side(self):
+        for prop, value in (("SideType", "Symmetric"), ("SideType", "Two sides"), ("Type", "UpToLast")):
+            with self.subTest(**{prop: value}):
+                pad = self.on_top("PartDesign::Pad", 4)
+                setattr(pad, prop, value)
+                self.doc.recompute()
+                self.assertFalse(extrude.cuts_the_other_way(pad))
+
+    def test_in_a_body_moved_away_from_the_origin(self):
+        self.body.Placement = FreeCAD.Placement(V(100, 50, 30), FreeCAD.Rotation(V(1, 0, 0), 30))
+        self.assertTrue(extrude.cuts_the_other_way(self.on_top("PartDesign::Pad", 4)))
+
+    def test_on_a_sketch_turned_on_its_side(self):
+        # The rod's: on an XZ plane, facing -Y; the block in front of it, the extrude out the back.
+        self.block()
+        sketch = self.body.newObject("Sketcher::SketchObject", "Side")
+        sketch.AttachmentSupport = [(self.body.Origin.OriginFeatures[4], "")]  # the XZ plane
+        sketch.MapMode = "FlatFace"
+        sketch.AttachmentOffset = FreeCAD.Placement(V(0, 5, BLOCK / 2), FreeCAD.Rotation())  # y = -BLOCK/2: its face
+        sketch.addGeometry(Part.Circle(V(0, 0, 0), V(0, 0, 1), RADIUS))
+        self.doc.recompute()
+        pad = self.feature("PartDesign::Pad", sketch, 4)
+        self.assertFalse(extrude._reaches_material(pad), "the set-up: out of the face")
+        self.assertTrue(extrude.cuts_the_other_way(pad))

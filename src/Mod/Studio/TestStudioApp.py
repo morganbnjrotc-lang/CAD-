@@ -33,7 +33,7 @@ from StudioTests.test_palette import Items, Ranking, Recent  # noqa: F401
 from StudioTests.test_units import Choice, FreeCADUnitSettings, Schemas  # noqa: F401
 from StudioTests.test_tasks_panel import FitsItsTask, FreeCADPanelSettings, Size  # noqa: F401
 from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # noqa: F401
-from StudioTests.test_extrude_direction import Switching, WhenToSwitch  # noqa: F401
+from StudioTests.test_extrude_direction import CutPicked, Switching, WhenToSwitch  # noqa: F401
 from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: F401
 from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  # noqa: F401
 from StudioTests.test_revolve_axis import MadeRevolve, StartAxis as RevolveStartAxis  # noqa: F401

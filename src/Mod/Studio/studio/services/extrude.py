@@ -68,6 +68,25 @@ def _reaches_material(feature) -> bool:
     return overlap > 1e-6 * max(tool.Volume, 1.0)
 
 
+def cuts_the_other_way(feature) -> bool:
+    """For Output Cut (or Intersect) picked on a new extrude: whether its tool, as it points, reaches none of the
+    solid before it while the same tool the other way from its sketch would. Inventor's cut goes into the part:
+    the rod's pocket, sketched on its front face and extruded out of it, cut nothing (engine batch 6, POLISH #95).
+    Only a plain length on one side, starting at its sketch, so the other way is the tool mirrored in its plane."""
+    if not _plain(feature) or _reaches_material(feature):
+        return False
+    base, body = feature.BaseFeature, _body(feature)
+    if base is None or body is None or base.Shape.isNull() or feature.AddSubShape.isNull():
+        return False
+    import FreeCAD
+
+    # Part Design keeps the tool and the solid in the body's frame: the sketch's plane in it.
+    plane = body.getGlobalPlacement().inverse().multiply(feature.Profile[0].getGlobalPlacement())
+    tool = feature.AddSubShape
+    other = tool.mirror(plane.Base, plane.Rotation.multVec(FreeCAD.Vector(0, 0, 1)))
+    return other.common(base.Shape).Volume > 1e-6 * max(other.Volume, 1.0)
+
+
 def becomes(feature):
     """The feature type a Pad or Pocket should be for the way it points, or None if it is right."""
     kind = getattr(feature, "TypeId", "")

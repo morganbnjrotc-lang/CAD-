@@ -18,7 +18,9 @@ other tool's command.
 The panel is reorganized as Inventor's and gets a toolbar in the 3D view (StudioGui.restyle_extrude; the user,
 2026-12-07: "take some inspiration from Inventor's extrude toolbar"): Direction, Extents, Distance, then Output:
 Join, Cut, Intersect. An output the user picks is theirs (`choose`): the other feature takes this one's place with
-its distances and the way it points, and from then on it is never switched by the way it points. The user's deck
+its distances and the way it points, and from then on it is never switched by the way it points. Except that a Cut or
+Intersect picked for an extrude that reaches none of the part goes into it when that way does, as Inventor's: a
+pocket sketched on a face and extruded out of it had cut nothing (`extrude.cuts_the_other_way`, POLISH #95). The user's deck
 plate, an extrude flipped down into the open crankcase, had become a cut on its own (engine batch 1: "it wasn't
 showing what was to be extruded").
 """
@@ -150,6 +152,8 @@ class Watcher:
             self._panel = replace(panel, chosen=True)
             return
         settings = dict(_carried(feature, target, operation), picked=choice)
+        if target == extrude.POCKET and extrude.cuts_the_other_way(feature):
+            settings["reversed"] = not settings["reversed"]  # into the part, as Inventor's cut (POLISH #95)
         self._chosen_for = (panel.doc, feature.Profile[0].Name)
         self._busy = True
         profile = feature.Profile

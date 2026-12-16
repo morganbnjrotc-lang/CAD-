@@ -11,6 +11,8 @@ Clicks are real presses and releases (StudioGui.click_widget); the widgets are r
 wrappers of FreeCAD's panels make FreeCAD abort at exit).
 """
 
+import math
+
 import FreeCAD
 import FreeCADGui
 import Part
@@ -241,6 +243,33 @@ class Output(_Tools):
         self.assertAlmostEqual(cut.Length.Value, 0.5 * INCH, places=6)
         self.assertTrue(self.state("studioOutputCut")["checked"])
         self.assertEqual([o.TypeId for o in self.made()], [POCKET])
+
+    def test_cut_picked_on_the_parts_face_cuts_into_it(self):
+        # Engine batch 6, step 28 (POLISH #95): the rod's pocket, a sketch on its front face, Extrude (out of the face),
+        # Output Cut, 1/16: the cut kept the extrude's way, out of the face, and cut nothing. Inventor's Cut goes in.
+        self.open_extrude(self.top)
+        StudioGui.set_field("lengthEdit", 0.5 * INCH)
+        settle(300)
+        self.click("studioOutputCut", 1500)
+        cut = self.in_edit()
+        self.assertEqual(cut.TypeId, POCKET)
+        self.click("studioBarOk", 800)
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        self.doc.recompute()
+        removed = self.block.Shape.Volume - cut.Shape.Volume
+        self.assertAlmostEqual(removed / INCH ** 3, math.pi * 0.5, places=3)  # 1 in round, 1/2 in deep
+
+    def test_intersect_picked_on_the_parts_face_keeps_whats_inside_it(self):
+        self.open_extrude(self.top)
+        StudioGui.set_field("lengthEdit", 0.5 * INCH)
+        settle(300)
+        self.click("studioOutputIntersect", 1500)
+        common = self.in_edit()
+        self.assertEqual(common.TypeId, POCKET)
+        self.click("studioBarOk", 800)
+        self.doc.recompute()
+        self.assertTrue(common.isValid())
+        self.assertAlmostEqual(common.Shape.Volume / INCH ** 3, math.pi * 0.5, places=3)
 
     def test_intersect(self):
         self.open_extrude(self.top)
