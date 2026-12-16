@@ -26,6 +26,7 @@ from StudioTests.gui.test_sketch_sizes import TypedSizes  # noqa: F401
 from StudioTests.gui.test_sketch_drawing import Fillets, Lines, Points, Polygons  # noqa: F401
 from StudioTests.gui.test_sketch_extend import OneClickExtend  # noqa: F401
 from StudioTests.gui.test_sketch_cancel import CancelAsksFirst  # noqa: F401
+from StudioTests.gui.test_sketch_scale import ScaleTool  # noqa: F401
 from StudioTests.gui.test_repeat import EnterRepeats  # noqa: F401
 from StudioTests.gui.test_section import Section  # noqa: F401
 from StudioTests.gui.test_display import DisplayMenu, Looks  # noqa: F401

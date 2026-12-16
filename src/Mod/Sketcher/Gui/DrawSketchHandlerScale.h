@@ -531,15 +531,16 @@ private:
 
                 auto newConstr = std::unique_ptr<Constraint>(cstr->copy());
 
-                if (firstIndex != GeoEnum::GeoUndef) {
-                    listOfLabelsToScale.push_back(
-                        LabelToScale {
-                            .constrId = cstrIndex,
-                            .position = cstr->LabelPosition,
-                            .distance = cstr->LabelDistance
-                        }
-                    );
-                }
+                // Studio (docs/CORE_PATCHES.md): a label is scaled only for a constraint copied below.
+                // FreeCAD noted one for each constraint naming a scaled curve first, also for those then
+                // dropped (one holding a scaled curve to a curve not scaled, as Copy's line from the
+                // original): their ids ran past the copied constraints and scaleLabels read beyond the
+                // sketch's ("Failed to scale", an access violation; engine batch 6).
+                const LabelToScale label {
+                    .constrId = cstrIndex,
+                    .position = cstr->LabelPosition,
+                    .distance = cstr->LabelDistance
+                };
 
                 if ((cstr->Type == Symmetric || cstr->Type == Tangent || cstr->Type == Perpendicular
                      || cstr->Type == Angle)
@@ -604,6 +605,7 @@ private:
                     continue;
                 }
 
+                listOfLabelsToScale.push_back(label);  // each branch above keeps a scaled first curve
                 ShapeConstraints.push_back(std::move(newConstr));
                 cstrIndex++;
             }
