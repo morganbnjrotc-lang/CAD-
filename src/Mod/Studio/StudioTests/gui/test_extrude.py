@@ -102,6 +102,31 @@ class FinishOrCancel(Extruding):
         self.assertEqual(len(self.pads()), 1)
         self.assertGreater(self.pads()[0].Shape.Volume, 0)
 
+    def test_finish_keeps_a_size_still_being_typed(self):
+        """Engine batch 6, step 29, found in the checking (2026-12-15): 1/8 typed into Shell's Thickness and
+        Finish clicked made the shell FreeCAD's 0.05 in thick. Finish isn't a button that takes the keyboard,
+        so the box never heard the typing was done."""
+        body = self.sketch.getParentGeoFeatureGroup()
+        pad = body.newObject("PartDesign::Pad", "Pad")
+        pad.Profile = self.sketch
+        pad.Length = 2 * INCH
+        self.doc.recompute()
+        faces = pad.Shape.Faces
+        top = max(range(len(faces)), key=lambda i: faces[i].CenterOfMass.z)
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.doc.Name, pad.Name, f"Face{top + 1}")
+        FreeCADGui.runCommand("PartDesign_Thickness", 0)
+        settle(800)
+        StudioGui.focus_field("Value")
+        settle(100)
+        StudioGui.type_keys("1/8")
+        settle(300)
+        self.toolbar_action("Finish").trigger()
+        settle(800)
+        self.assertFalse(FreeCADGui.Control.activeDialog(), "Finish should close the panel")
+        shell = next(o for o in self.doc.Objects if o.TypeId == "PartDesign::Thickness")
+        self.assertAlmostEqual(shell.Value.Value / INCH, 1 / 8, places=6)
+
     def test_cancel_takes_the_extrude_away(self):
         self.open_extrude()
         self.toolbar_action("Cancel").trigger()

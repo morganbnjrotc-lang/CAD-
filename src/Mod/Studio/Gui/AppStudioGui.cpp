@@ -2013,6 +2013,14 @@ public:
             "when it opens a task (a size field gets its number selected). Raises KeyError if none."
         );
         add_varargs_method(
+            "commit_typing",
+            &Module::commitTyping,
+            "commit_typing() -> bool\n\n"
+            "The box being typed in lets go of the keyboard, as when the user clicks the panel's OK: it takes\n"
+            "what was typed (a size box keeps typing pending until then). Finish on Studio's toolbar doesn't\n"
+            "take the keyboard, so it calls this before closing the panel. True if a box let go."
+        );
+        add_varargs_method(
             "field_text",
             &Module::fieldText,
             "field_text(object_name) -> str or None\n\n"
@@ -3395,6 +3403,23 @@ private:
             return Py::None();
         }
         throw Py::KeyError(std::string("no visible field named ") + name);
+    }
+
+    Py::Object commitTyping(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        QWidget* field = QApplication::focusWidget();
+        if (field && qobject_cast<QLineEdit*>(field)
+            && qobject_cast<QAbstractSpinBox*>(field->parentWidget())) {
+            field = field->parentWidget();
+        }
+        if (!field || !(qobject_cast<QAbstractSpinBox*>(field) || qobject_cast<QLineEdit*>(field))) {
+            return Py::False();
+        }
+        field->clearFocus();  // its focus-out takes the text, as FreeCAD's size box does on OK
+        return Py::True();
     }
 
     Py::Object fieldText(const Py::Tuple& args)

@@ -249,8 +249,17 @@ class _PanelButton:
         import FreeCADGui
 
         dialog = FreeCADGui.Control.activeTaskDialog()
-        if dialog is not None:
-            dialog.accept() if self.accept else dialog.reject()
+        if dialog is None:
+            return
+        if self.accept:
+            import StudioGui
+
+            # A size typed and not yet taken (FreeCAD's boxes take it as they lose the keyboard, which a
+            # click on the panel's OK does and Finish doesn't: Shell's 1/8 was left at 0.05, engine batch 6)
+            StudioGui.commit_typing()
+            dialog.accept()
+        else:
+            dialog.reject()
 
 
 class _Section:
