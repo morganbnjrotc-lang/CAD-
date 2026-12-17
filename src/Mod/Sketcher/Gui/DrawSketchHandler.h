@@ -24,6 +24,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QPixmap>
 #include <QCoreApplication>
 
@@ -352,6 +354,15 @@ protected:
     );
     void addGeneratedAutoConstraints(
         const std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
+    );
+    /// Studio (POLISH #91, #94): solves the sketch; each Coincident from the constraint numbered
+    /// `first` on (zero-based) that holds a point of new geometry (`isNew`) and that the solver
+    /// names redundant becomes that point on the other curve, or goes when that is redundant too
+    /// (or the other is a point). Runs in the caller's command.
+    static void loosenRedundantCoincidents(
+        Sketcher::SketchObject* sketch,
+        int first,
+        const std::function<bool(int)>& isNew
     );
 
     void setAngleSnapping(bool enable, Base::Vector2d referencePoint = Base::Vector2d(0., 0.));

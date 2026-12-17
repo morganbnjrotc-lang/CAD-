@@ -109,10 +109,25 @@ public:
         Gui::Selection().rmvSelectionGate();
     }
 
+    // Studio (docs/CORE_PATCHES.md): Trim takes away the piece of curve under the pointer, so the pointer
+    // isn't snapped. A snap onto a crossing or a quadrant near the pointer put the pick right on a cut, and
+    // FreeCAD then took the piece on the other side of it (engine batch 6, the rod's ends, POLISH #92).
+    void mouseMove(SnapManager::SnapHandle snapHandle) override
+    {
+        pointer = snapHandle.compute(SnapType::None);
+        pointerKnown = true;
+        if (!mousePressed) {
+            trimmedThisPress = false;
+        }
+        DrawSketchControllableHandler::mouseMove(SnapManager::SnapHandle(nullptr, pointer));
+    }
+
     bool pressButton(Base::Vector2d onSketchPos) override
     {
         mousePressed = true;
-        return DrawSketchControllableHandler::pressButton(onSketchPos);
+        trimmedThisPress = false;
+        // the press comes snapped: where the pointer last moved to instead (a click doesn't move it)
+        return DrawSketchControllableHandler::pressButton(pointerKnown ? pointer : onSketchPos);
     }
 
     bool releaseButton(Base::Vector2d onSketchPos) override
@@ -125,6 +140,10 @@ public:
     {
         trimPos = onSketchPos;
         geoIdToTrim = getPreselectCurve();
+        if (geoIdToTrim < 0 && !trimmedThisPress) {
+            // a trim clears the preselection so that the press's next update trims nothing more
+            geoIdToTrim = curveNear(onSketchPos);
+        }
 
         // Hold-and-drag trim
         if (mousePressed) {
@@ -196,6 +215,11 @@ public:
         Gui::Selection().rmvPreselect();
 
         try {
+            auto* sketch = sketchgui->getObject<Sketcher::SketchObject>();
+            sketch->solve();  // Studio: what was redundant before is left as it was
+            const bool redundantBefore = !sketch->getLastRedundant().empty();
+            const int trimmed = geoIdToTrim;
+            const int secondPiece = sketch->getHighestCurveIndex() + 1;  // if the trim splits the curve
             openCommand(QT_TRANSLATE_NOOP("Command", "Trim edge"));
             Gui::cmdAppObjectArgs(
                 sketchgui->getObject(),
@@ -205,7 +229,11 @@ public:
                 trimPos.y,
                 includeAxes ? "True" : "False"
             );
+            if (!redundantBefore) {
+                holdTrimmedEndsWithoutRedundancy(sketch, trimmed, secondPiece);
+            }
             commitCommand();
+            trimmedThisPress = true;
             tryAutoRecompute(sketchgui->getObject<Sketcher::SketchObject>());
         }
         catch (const Base::Exception&) {
@@ -219,6 +247,44 @@ public:
     }
 
 private:
+    // Studio (docs/CORE_PATCHES.md): FreeCAD's trim holds each new end of the curve to the curve it met,
+    // with a Coincident where it met that curve's end. When that end is already placed (a mirrored line's,
+    // by Mirror's Symmetric constraints) the Coincident is redundant: "Redundant constraints", and the
+    // sketch kept its old shape (engine batch 6, the rod's ends, POLISH #91). Such a Coincident becomes
+    // the trimmed end held on that curve (one condition, not two); one still redundant goes. In the trim's
+    // own undo step.
+    static void holdTrimmedEndsWithoutRedundancy(Sketcher::SketchObject* sketch, int trimmed, int secondPiece)
+    {
+        loosenRedundantCoincidents(sketch, 0, [=](int geoId) {
+            return geoId == trimmed || geoId == secondPiece;
+        });
+    }
+
+    // Studio (docs/CORE_PATCHES.md, POLISH #93): a constraint's icon drawn over a curve takes the pointer,
+    // and Trim's gate turns icons away, so nothing was picked and the click did nothing (the rod's second
+    // trim, on the icon of what the first held). With no curve picked, the sketch's own curve nearest the
+    // pointer, within the snaps' reach, is the one to trim; -1 when none is that near.
+    int curveNear(Base::Vector2d at) const
+    {
+        const auto& geometry = sketchgui->getSketchObject()->getInternalGeometry();
+        const Base::Vector3d point(at.x, at.y, 0);
+        double best = 0.5 * sketchgui->getScaleFactor();  // as SnapManager::snapDistance
+        int found = -1;
+        for (int geoId = 0; geoId < static_cast<int>(geometry.size()); ++geoId) {
+            const auto* curve = dynamic_cast<const Part::GeomCurve*>(geometry[geoId]);
+            double u = 0;
+            if (!curve || !curve->closestParameter(point, u)) {
+                continue;
+            }
+            const double distance = (curve->value(u) - point).Length();
+            if (distance < best) {
+                best = distance;
+                found = geoId;
+            }
+        }
+        return found;
+    }
+
     std::string getToolName() const override
     {
         return "DSH_Trimming";
@@ -254,6 +320,9 @@ private:
 private:
     std::vector<Base::Vector2d> EditMarkers;
     bool mousePressed = false;
+    Base::Vector2d pointer;  // Studio: the pointer as it is, not snapped
+    bool pointerKnown = false;
+    bool trimmedThisPress = false;  // Studio: no curveNear after a trim, until the next press
     Base::Vector2d trimPos;
     int geoIdToTrim = Sketcher::GeoEnum::GeoUndef;
     bool includeAxes = false;

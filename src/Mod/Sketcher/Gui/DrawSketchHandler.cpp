@@ -1699,6 +1699,65 @@ bool DrawSketchHandler::filterRedundantAutoConstraints(
     return true;
 }
 
+// Studio (POLISH #91, #94): a Coincident joining new geometry's point to another curve's can repeat
+// what the sketch already says, and only where the sketch has solved: an Arc from a line's end round
+// to its mirror's end (Mirror holds the two ends equally far from the middle line, so from a center
+// on it), or a circle trimmed between them. The check before adding (filterRedundantAutoConstraints)
+// looks at the geometry as drawn, a pixel off that symmetry, and finds nothing; once solved, the
+// sketch has a redundant constraint and won't recompute. Of the Coincident's two equations only one
+// repeats: the point kept on the other curve is still held there (the curve's own size settles where
+// along it), so that is what replaces it.
+void DrawSketchHandler::loosenRedundantCoincidents(
+    Sketcher::SketchObject* sketch,
+    int first,
+    const std::function<bool(int)>& isNew
+)
+{
+    sketch->solve();  // a solve diagnoses before it moves the geometry: the next one sees it settled
+    for (int guard = 0; guard < 8; ++guard) {
+        sketch->solve();
+        const auto& constraints = sketch->Constraints.getValues();
+        int found = -1;
+        for (int oneBased : sketch->getLastRedundant()) {
+            const int index = oneBased - 1;
+            if (index < first || index >= static_cast<int>(constraints.size())) {
+                continue;
+            }
+            const Sketcher::Constraint* c = constraints[index];
+            if (c->Type == Sketcher::Coincident && (isNew(c->First) || isNew(c->Second))) {
+                found = index;
+                break;
+            }
+        }
+        if (found < 0) {
+            return;
+        }
+        const Sketcher::Constraint* c = constraints[found];
+        const bool firstIsNew = isNew(c->First);
+        const int point = firstIsNew ? c->First : c->Second;
+        const int pointPos = static_cast<int>(firstIsNew ? c->FirstPos : c->SecondPos);
+        const int other = firstIsNew ? c->Second : c->First;
+        const bool otherIsCurve = !sketch->getGeometry(other)->is<Part::GeomPoint>();
+        Gui::cmdAppObjectArgs(sketch, "delConstraint(%d)", found);
+        if (!otherIsCurve) {
+            continue;
+        }
+        Gui::cmdAppObjectArgs(
+            sketch,
+            "addConstraint(Sketcher.Constraint('PointOnObject',%d,%d,%d))",
+            point,
+            pointPos,
+            other
+        );
+        sketch->solve();
+        const auto& still = sketch->getLastRedundant();
+        const int added = sketch->Constraints.getSize();  // one-based, as the solver counts
+        if (std::find(still.begin(), still.end(), added) != still.end()) {
+            Gui::cmdAppObjectArgs(sketch, "delConstraint(%d)", added - 1);
+        }
+    }
+}
+
 void DrawSketchHandler::addGeneratedAutoConstraints(
     const std::vector<std::unique_ptr<Sketcher::Constraint>>& autoConstraints
 )
