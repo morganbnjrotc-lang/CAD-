@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include <Inventor/events/SoKeyboardEvent.h>
 
 #include <Base/Exception.h>
@@ -717,7 +719,22 @@ protected:
                 openCommand(QT_TRANSLATE_NOOP("Command", "Add Auto-Constraints"));
             }
 
+            auto* sketch = getSketchObject();
+            const int first = sketch->Constraints.getSize();
+            std::vector<int> drawn;  // each autoconstraint's first is the tool's new geometry
+            for (const auto& c : AutoConstraints) {
+                drawn.push_back(c->First);
+            }
+
             tryAddAutoConstraints();
+
+            // Studio (POLISH #94): a snap's Coincident can be redundant once the sketch solves, which
+            // the check before adding them can't see (see loosenRedundantCoincidents).
+            if (!AutoConstraints.empty()) {
+                loosenRedundantCoincidents(sketch, first, [&drawn](int geoId) {
+                    return std::find(drawn.begin(), drawn.end(), geoId) != drawn.end();
+                });
+            }
 
             if (owncommand) {
                 commitCommand();
