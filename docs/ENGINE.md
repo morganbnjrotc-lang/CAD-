@@ -54,10 +54,10 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 3 | 11–15 | Cylinder: barrel and bore, square flange, fins, held down | **Revolve, sketch Fillet, Equal, Vertical and Horizontal Distance, Rectangular Pattern, Library (screws through several parts)** |
 | 4 | 16–20 | Cylinder head: the cylinder's top flange, body, chamber, spark plug boss, fins, screws | **Carbon Copy (the top flange from the bottom one's sketch), Plane, sketch Fillet typed, Polygon (circumscribed), Slot, Revolve Cut, Hole (threaded, metric), Chamfer Hole, Multi-Transform, Draft; Line going on, Enter, picking in the view** |
 | 5 | 21–25 | Crankshaft: webs and counterweights, the journal, the crank pin, the flywheel's seat | **Lock Position and its dimensions double-clicked, Tangent (a line on a circle), Angle, Extend, Trim, Revolve about the sketch's axis, Thread (a Length), Cut Symmetric (a keyway); millimeters typed in an inch design** |
-| 6 | 26–30 | Connecting rod and piston | **Parabola, Mirror (sketch), Rotate, Scale, Copy, Move (sketch), Groove ring grooves (Revolve Cut), Shell (skirt), Driving or Reference, Perpendicular, Parallel, Fix** |
+| 6 | 26–30 | Connecting rod and piston | **Copy, Scale, Mirror (sketch), Parabola, Driving or Reference, the sketch's Rectangular Pattern (Elements typed), Make Vertical (two points), Revolve Cut ring grooves, Shell (the skirt), Mirror (a feature)** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
-| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Split, Join** |
-| 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off** |
+| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Split, Join, Rotate and Move (sketch), Fix** |
+| 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel** |
 | 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
 Sketch tools not in a batch above are worked in where they fit (Chamfer in a sketch, Validate, Section View in a
@@ -259,3 +259,52 @@ The user's try, read with the journal: "other than that it worked well". Fixed b
   picked that a sketch can go on asks for a face, as with nothing picked.
 - Also in the journal: FreeCAD's "Recursive calling of recompute" when Output Cut was picked (steps 23 and 25),
   harmless and not reproduced since (#86, open).
+
+## Batch 6: the connecting rod and the piston (steps 26–30)
+
+Each step done in the app with these clicks and keys first (32 checks), on the user's engine from batch 5. Both
+parts are built in place at the top of the stroke (the crank pin straight up, as batch 5 left it), and checked through a
+full turn of the crank in the user's engine: nothing touches; the closest spots are the piston in the bore (0.005 in)
+and the rod under the deck at 320° (0.025 in).
+
+26. **The rod's ends**: Space on the Cylinder and the Head (hidden: the rod goes inside them). New Part, F2,
+    Connecting Rod; a sketch on its XZ plane. The big end: a Circle typed at 0, 3/4, 1 across; its hole, a Circle
+    clicked on its center, 1/2. Both picked, Copy, a click about 3 in straight up: the copies, held to the end of a
+    dashed line from the big end's center (its length and angle dimensioned); the length double-clicked, 3. The copies
+    picked, Scale: a click on their center, a click on the bigger one's edge, 0.5: the small end, 1/2 across, its hole
+    1/4. Fully Constrain holds the small end's center to the line's end again.
+27. **The beam**: a Line from the big end's circle up to the small end's (its ends on them, upright: it snaps); Mirror
+    about the vertical axis; Horizontal Dimension 3/8 between the two bottom ends. Trim the big end's top and the small
+    end's bottom between the lines (zoomed in), a click each side of Copy's dashed line (it cuts them too): one
+    outline, two holes, fully constrained. Extrude, Symmetric, 3/8.
+28. **The lightening pockets**: Sketch with nothing picked, a click on the beam's front face (its edges come
+    projected). A construction Line through the two holes' centers; a Line inside the beam's right side (upright),
+    Distance 1/16 from it; Mirror about the middle line; an Arc on each hole's center joining the two lines' ends,
+    Radius 9/16 and 5/16. Extrude, Output Cut, 1/16; Mirror (Pattern) of the cut across the rod's XZ plane: the same
+    pocket at the back.
+29. **The piston**: New Part, F2, Piston; a sketch on its XZ plane: Line typed from 0, 3 1/8 (0.745 at 0°, 1 1/16 at
+    90°), a Line up the axis (1 7/16 at 90°). Parabolic Arc: its focus clicked on the axis, its vertex on the axis's
+    top, its start just below, its end on the side's top. Driving or Reference, Vertical Dimension from the side's top
+    to the axis's top: the dome's height shown, 3/8. Revolve. Space on the crankcase, the crankshaft and the rod; the
+    view orbited to look up at the piston; Shell on the bottom face, 1/8 typed, Finish.
+30. **Ring grooves and the wrist pin's hole**: a sketch on XZ, a Rectangle typed (corner 11/16, 4 1/16; 1/8 by
+    1/16); its four sides picked, Rectangular Pattern, Elements 2: a click on its corner, 1/8 at -90° typed. Make
+    Vertical on the two top left corners, Vertical Dimension 1/8: fully constrained. Revolve Cut: two grooves. A
+    sketch on XZ, a Circle typed at 0, 3 3/4, 1/4 across; Extrude, Output Cut, Symmetric, 1 1/2: the wrist pin's hole
+    through both sides, in line with the rod's. Space on the Cylinder and the Head: back.
+
+Moved: Rotate and Move (sketch) to batch 8 (the flywheel's spokes), Fix to batch 8 (holding a spline's ends),
+Perpendicular and Parallel to batch 9 (the valve train's rocker and tappet guide): the rod's beam was to narrow
+toward the small end, but a lean under 5° snaps upright (#89), so it is straight and needs neither.
+
+Found while checking, and fixed before the user got it: Finish right after a size typed into a panel's box used the
+old size (the Shell came out FreeCAD's 0.05 in; #87); Scale on circles just made by Copy failed with FreeCAD's
+"Illegal storage access" (its Scale read past the end of the constraints when one held a scaled curve to one not
+scaled; #88, a core edit); Trim between a line and its mirror left a redundant Coincident, and the sketch kept its old
+shape (#91); Trim's pick was snapped onto a crossing and took away the wrong piece (#92); a constraint's icon over a curve
+took Trim's click (#93); an Arc from a line's end to its mirror's end left a redundant Coincident too, so the Radius
+didn't go in (#94; FreeCAD checks a tool's snaps at the shape as drawn, a pixel off the mirror's symmetry). #91–#94 are
+core edits. Output Cut on an extrude from a face's sketch kept the extrude's way, out of the face, and cut nothing
+(#95; batch 5's cuts were all Symmetric). Logged for later: FreeCAD's "Reference" box when a sketch's face click lands on another part (#90).
+
+The user's try (2026-12-16): "Everything worked", no notes.
