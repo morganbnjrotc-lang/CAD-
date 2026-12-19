@@ -85,6 +85,7 @@ from StudioTests.test_assembly import Kept as AssemblyKept  # noqa: F401
 from StudioTests.test_assembly import NewPart as AssemblyNewPart  # noqa: F401
 from StudioTests.test_insert import Copy as InsertCopy  # noqa: F401
 from StudioTests.test_blocks import Found as BlocksFound  # noqa: F401
+from StudioTests.test_blocks import OnOneAxis as BlocksOnOneAxis  # noqa: F401
 from StudioTests.test_library import Fastening as LibraryFastening  # noqa: F401
 from StudioTests.test_library import Holes as LibraryHoles  # noqa: F401
 from StudioTests.test_library import Parts as LibraryParts  # noqa: F401
@@ -97,9 +98,11 @@ from StudioTests.test_interactions import Cam as InteractionCam  # noqa: F401
 from StudioTests.test_interactions import Contact as InteractionContact  # noqa: F401
 from StudioTests.test_interactions import Gears as InteractionGears  # noqa: F401
 from StudioTests.test_snap import AfterASnap as SnapAfterASnap  # noqa: F401
+from StudioTests.test_snap import Centered as SnapCentered  # noqa: F401
 from StudioTests.test_snap import Fits as SnapFits  # noqa: F401
 from StudioTests.test_motion import HowItMoves as MotionHowItMoves  # noqa: F401
 from StudioTests.test_snap import Snapping as SnapSnapping  # noqa: F401
+from StudioTests.test_snap import Seats as SnapSeats  # noqa: F401
 from StudioTests.test_blocks import Placed as BlocksPlaced  # noqa: F401
 from StudioTests.test_blocks import ThreadedCopies as BlocksThreadedCopies  # noqa: F401
 from StudioTests.test_construction import LeftOut as ConstructionLeftOut  # noqa: F401
@@ -110,6 +113,7 @@ from StudioTests.test_tidy import CatchUp as TidyCatchUp  # noqa: F401
 from StudioTests.test_explode import Kept as ExplodeKept  # noqa: F401
 from StudioTests.test_explode import Mistakes as ExplodeMistakes  # noqa: F401
 from StudioTests.test_explode import Spread as ExplodeSpread  # noqa: F401
+from StudioTests.test_joints import AsBuilt as JointAsBuilt  # noqa: F401
 from StudioTests.test_joints import FaceToFace as JointFaceToFace  # noqa: F401
 from StudioTests.test_joints import Grounded as JointGrounded  # noqa: F401
 from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401

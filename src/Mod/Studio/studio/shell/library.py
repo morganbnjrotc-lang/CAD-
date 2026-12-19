@@ -57,9 +57,9 @@ def start():
     return panel
 
 
-def spots():
+def spots(faces=False):
     """Where the picks say to put parts: [(origin, inward, the part picked on)] — each point of a picked sketch,
-    or each picked face's spot (where it was clicked, else its middle)."""
+    or each picked face's spot (where it was clicked, else its middle); with `faces`, whether each is a face's too."""
     found = []
     for pick in FreeCADGui.Selection.getSelectionEx("", 0):
         obj = pick.Object
@@ -67,7 +67,7 @@ def spots():
             leaf = obj.getSubObject(sub, retType=1) if sub else obj
             if leaf is not None and leaf.TypeId == "Sketcher::SketchObject":
                 points, normal = service.sketch_points(leaf)
-                found += [(p, normal * -1, assembly.part_of(leaf)) for p in points]
+                found += [(p, normal * -1, assembly.part_of(leaf), False) for p in points]
                 continue
             element = sub.split(".")[-1] if sub else ""
             if element.startswith("Face"):
@@ -75,8 +75,8 @@ def spots():
                 u0, u1, v0, v1 = face.ParameterRange
                 at = point if point is not None else face.CenterOfMass
                 u, v = face.Surface.parameter(at) if point is not None else ((u0 + u1) / 2, (v0 + v1) / 2)
-                found.append((at, face.normalAt(u, v) * -1, assembly.part_of(leaf)))
-    return found
+                found.append((at, face.normalAt(u, v) * -1, assembly.part_of(leaf), True))
+    return found if faces else [spot[:3] for spot in found]
 
 
 class Panel:
@@ -269,11 +269,14 @@ class Panel:
         screws = screws_picked(self.doc) if item in fasten.ONTO else []
         if screws:  # each its own screw's size, unless the user chose one
             return [fasten.onto(screw, item, None if size == self._auto_size else size) for screw in screws]
-        found = spots()
+        found = spots(faces=True)
         if how is None or not found:
-            return service.insert(self.doc, item, size, length, teeth, at=[(at, inward) for at, inward, _ in found])
+            # a face clicked: into a fitting point on that part (a bearing on its seat's floor); a sketch's point:
+            # right there
+            return service.insert(self.doc, item, size, length, teeth,
+                                  at=[(at, inward, body) if face else (at, inward) for at, inward, body, face in found])
         made = []
-        for at, inward, body in found:
+        for at, inward, body, _face in found:
             part = service.make(self.doc, item, size, length, teeth)
             holes_for.make(body, part, at, inward, how=how, flush=self.flush.isChecked())
             made.append(part)

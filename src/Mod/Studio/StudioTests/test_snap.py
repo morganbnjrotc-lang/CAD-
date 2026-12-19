@@ -167,6 +167,82 @@ class Snapping(_Snap, unittest.TestCase):
         snap.snap(self.pin)
         self.assertIsNone(snap.snap(self.pin), "joined to it already")
 
+    def test_a_hole_already_filled_takes_no_other(self):
+        """Engine batch 7 (POLISH #105): Snap Together on the spark plug, from beside the engine, put its terminal into
+        the piston's wrist pin hole, which the wrist pin fills."""
+        (through,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
+                      and abs(p.origin.x - 10) < 1e-6]
+        self.near(self.pin, through.origin)
+        self.assertIsNotNone(snap.snap(self.pin))
+        second = assembly.new_part(self.doc)
+        rod = second.newObject("PartDesign::AdditiveCylinder", "Rod")
+        rod.Radius, rod.Height = 3, 20
+        second.Placement.Base = V(250, 0, 0)
+        self.doc.recompute()
+        self.near(second, through.origin + V(0, 0, 25))  # over the filled hole, and the pin in it
+        self.assertIsNotNone(snap.snap(second, near=0))
+        joint = self.joint_between(second, self.plate)
+        self.assertIsNotNone(joint, "into the plate's free hole, not onto the pin")
+        box = second.Shape.BoundBox
+        self.assertAlmostEqual(box.Center.x, 20, places=4, msg="the blind hole")
+        self.assertAlmostEqual(box.Center.y, 10, places=4)
+
+    def loose_block(self):
+        """A block with a 1/4 in hole (6.35 mm: loose for the 6 mm pin) at (100, 50), beside the pin."""
+        loose = assembly.new_part(self.doc)
+        block = loose.newObject("PartDesign::AdditiveBox", "Box")
+        block.Length, block.Width, block.Height = 20, 20, 10
+        bore = loose.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 3.175, 10
+        bore.Placement.Base = V(10, 10, 0)
+        loose.Placement.Base = V(90, 40, 0)
+        self.doc.recompute()
+        (mouth,) = [p for p in blocks.found(loose) if p.kind == "hole" and p.origin.z > 9]
+        return loose, mouth
+
+    def test_from_any_distance_a_fit_of_its_size_first(self):
+        """Engine batch 7 (POLISH #111): Snap Together on the spark plug put its 6 mm terminal into the rod's free
+        1/4 in wrist pin hole, nearer than the head's thread it is made for. From any distance (Snap Together), a
+        point of its own size comes before a looser one."""
+        loose, mouth = self.loose_block()
+        self.near(self.pin, mouth.origin, V(0, 0, 30))  # 30 mm over the loose hole, 70 from the plate's
+        self.assertIsNotNone(snap.snap(self.pin, near=0))
+        self.assertIsNone(self.joint_between(self.pin, loose), "not the looser hole, though nearer")
+        self.assertIsNotNone(self.joint_between(self.pin, self.plate), "a hole of its size")
+
+    def test_let_go_over_a_looser_hole_it_goes_there(self):
+        """A drag: where it was let go wins (a 6 mm pin in a 1/4 in hole turns in it)."""
+        loose, mouth = self.loose_block()
+        self.near(self.pin, mouth.origin)
+        self.assertIsNotNone(snap.snap(self.pin))
+        self.assertIsNotNone(self.joint_between(self.pin, loose))
+
+    def test_only_where_it_can_come_from(self):
+        """Engine batch 7 (POLISH #106): Snap Together on the spark plug, beside and below the head, put it in from the
+        combustion chamber, up through the head; the piston is in the way there. A mouth whose way out is blocked
+        by a part shown takes nothing; a part hidden isn't in the way (the cylinder hidden to reach the piston)."""
+        slab = assembly.new_part(self.doc)
+        box = slab.newObject("PartDesign::AdditiveBox", "Box")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        slab.Placement.Base = V(0, 0, -30)  # under the plate, 20 mm below its bottom
+        self.doc.recompute()
+        start = FreeCAD.Placement(V(10, 20, -100), FreeCAD.Rotation())  # below, pointing up at the through hole
+        self.pin.Placement = start
+        self.doc.recompute()
+        self.assertIsNotNone(snap.snap(self.pin, near=0))
+        self.doc.recompute()
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMax, 10, places=4, msg="in from the top: the slab is in the bottom's way")
+        self.assertAlmostEqual(box.Center.x, 10, places=4)
+        for joint in [j for j in assembly.joint_group(assembly.assembly_of(self.doc)).Group if self.pin in joints._joins(j)]:
+            self.doc.removeObject(joint.Name)
+        slab.Visibility = False
+        self.pin.Placement = start
+        self.doc.recompute()
+        self.assertIsNotNone(snap.snap(self.pin, near=0))
+        self.doc.recompute()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 0, places=4, msg="hidden: in from below, flush")
+
     def test_the_nearest_fitting_point(self):
         blind = next(p for p in blocks.found(self.plate) if p.kind == "hole" and abs(p.origin.x - 20) < 1e-6)
         self.near(self.pin, blind.origin, offset=V(1, 0, 6))
@@ -244,6 +320,121 @@ class AfterASnap(_Snap, unittest.TestCase):
         box = self.tongue.Shape.BoundBox
         self.assertAlmostEqual(box.ZMin, 7, places=4, msg="2 mm less deep in the slot")
         self.assertAlmostEqual(box.Center.y, 20, places=4)
+
+
+class Seats(_Snap, unittest.TestCase):
+    """Engine batch 7: a bearing pressed into its seat is held there, a shaft turning in its bore (POLISH #99); a flat
+    end sits on the face of a chamfered hole, as a spark plug's seat on the head, and a countersunk head nests in the
+    countersink (#103); a pin through a hole can sit in the middle of it (#102, the piston's wrist pin)."""
+
+    def setUp(self):
+        super().setUp()
+        self.block = assembly.new_part(self.doc)
+        self.primitive(self.block, "AdditiveBox", V(300, 0, 0), Length=60, Width=40, Height=20)
+        self.primitive(self.block, "SubtractiveCylinder", V(315, 20, 12), Radius=14, Height=8)  # the seat
+        self.primitive(self.block, "SubtractiveCylinder", V(315, 20, 0), Radius=6.35, Height=20)
+        self.primitive(self.block, "SubtractiveCylinder", V(345, 20, 0), Radius=3, Height=20)
+        self.primitive(self.block, "SubtractiveCone", V(345, 20, 19), Radius1=3, Radius2=4, Height=1)  # its chamfer
+        assembly.set_grounded(self.block, True)  # held, as the crankcase is: the parts come to it
+
+    def primitive(self, body, kind, at, **values):
+        made = body.newObject(f"PartDesign::{kind}", kind)
+        for name, value in values.items():
+            setattr(made, name, value)
+        made.Placement.Base = at
+        self.doc.recompute()
+        self.assertTrue(made.isValid(), made.getStatusString())
+        return made
+
+    def top_of(self, x, size):
+        (point,) = [p for p in blocks.found(self.block) if abs(p.origin.x - x) < 1e-6 and abs(p.size - size) < 1e-6
+                    and p.direction.z > 0.5 and p.origin.z > 15]
+        return point
+
+    def test_a_flat_end_sits_on_a_chamfered_holes_face(self):
+        self.near(self.pin, self.top_of(345, 6).origin)
+        joint = snap.snap(self.pin)
+        self.assertEqual(joint.JointType, "Revolute")
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 20, places=4, msg="on the face, not down in the chamfer")
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.Center.x, 345, places=4)
+
+    def test_a_countersunk_head_nests_in_the_countersink(self):
+        screw = assembly.new_part(self.doc)
+        self.primitive(screw, "AdditiveCylinder", V(0, 0, 0), Radius=3, Height=8)
+        self.primitive(screw, "AdditiveCone", V(0, 0, 8), Radius1=3, Radius2=4, Height=1)
+        screw.Placement.Base = V(250, 0, 0)
+        self.doc.recompute()
+        self.near(screw, self.top_of(345, 6).origin)
+        self.assertIsNotNone(snap.snap(screw))
+        box = screw.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMax, 20, places=4, msg="its head's top flush with the face")
+        self.assertAlmostEqual(box.ZMin, 11, places=4)
+
+    def test_a_bearing_pressed_into_its_seat_is_held(self):
+        from studio.services import library
+
+        bearing = library.make(self.doc, "Ball bearing", "6001")
+        self.near(bearing, self.top_of(315, 28).origin)
+        self.assertIsNotNone(snap.snap(bearing))
+        self.assertEqual(self.joint_between(bearing, self.block).JointType, "Fixed", "pressed in: held")
+        box = bearing.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 12, places=4)
+        self.assertAlmostEqual(box.ZMax, 20, places=4)
+        shaft = assembly.new_part(self.doc)
+        self.primitive(shaft, "AdditiveCylinder", V(0, 0, 0), Radius=6, Height=30)
+        shaft.Placement.Base = V(400, 0, 0)
+        self.doc.recompute()
+        (bore,) = [p for p in blocks.found(bearing) if p.kind == "hole" and p.direction.z > 0.5]
+        self.near(shaft, bore.origin)
+        self.assertIsNotNone(snap.snap(shaft))
+        self.assertEqual(self.joint_between(shaft, bearing).JointType, "Revolute", "a shaft turns in its bore")
+
+
+class Centered(_Snap, unittest.TestCase):
+    """A pin through a hole put in its middle (POLISH #102): the piston's wrist pin, through both sides of its skirt."""
+
+    def test_in_the_middle_of_a_through_hole(self):
+        (hole,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
+                   and abs(p.origin.x - 10) < 1e-6]
+        self.near(self.pin, hole.origin)
+        joint = snap.snap(self.pin)
+        self.assertTrue(snap.can_center(joint))
+        snap.adjust(joint, snap.centered(joint))
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMax, 15, places=4, msg="20 long, its middle in the 10 mm plate's")
+        self.assertAlmostEqual(box.ZMin, -5, places=4)
+        self.assertAlmostEqual(snap.offset_of(joint), 5, places=6)
+
+    def test_through_both_sides_of_a_skirt(self):
+        tube = assembly.new_part(self.doc)
+        outer = tube.newObject("PartDesign::AdditiveCylinder", "Outer")
+        outer.Radius, outer.Height = 20, 30
+        inner = tube.newObject("PartDesign::SubtractiveCylinder", "Inner")
+        inner.Radius, inner.Height = 17, 30
+        cross = tube.newObject("PartDesign::SubtractiveCylinder", "Cross")
+        cross.Radius, cross.Height = 3, 50
+        cross.Placement = FreeCAD.Placement(V(0, -25, 15), FreeCAD.Rotation(V(1, 0, 0), -90))
+        tube.Placement.Base = V(0, 200, 0)
+        assembly.set_grounded(tube, True)  # held, as the piston is in its bore: the pin comes to it
+        pin = assembly.new_part(self.doc)
+        rod = pin.newObject("PartDesign::AdditiveCylinder", "Rod")
+        rod.Radius, rod.Height = 3, 36
+        pin.Placement = FreeCAD.Placement(V(0, 160, 15), FreeCAD.Rotation(V(1, 0, 0), -90))
+        self.doc.recompute()
+        joint = snap.snap(pin, near=0)
+        self.assertIsNotNone(joint, "into the skirt's hole: its ends aren't circles (#101)")
+        self.assertEqual(self.joint_between(pin, tube).JointType, "Revolute")
+        self.assertTrue(snap.can_center(joint))
+        snap.adjust(joint, snap.centered(joint))
+        box = pin.Shape.BoundBox
+        self.assertAlmostEqual(box.YMin, 182, places=3, msg="its middle on the skirt's axis")
+        self.assertAlmostEqual(box.YMax, 218, places=3)
+        self.assertAlmostEqual(box.Center.z, 15, places=4)
+
+    def test_a_blind_hole_has_no_middle_to_go_to(self):
+        blind = next(p for p in blocks.found(self.plate) if p.kind == "hole" and abs(p.origin.x - 20) < 1e-6)
+        self.near(self.pin, blind.origin, offset=V(1, 0, 6))
+        self.assertFalse(snap.can_center(snap.snap(self.pin)))
 
 
 if __name__ == "__main__":

@@ -167,6 +167,129 @@ class Found(_Parts, unittest.TestCase):
             self.assertIs(UtilsAssembly.getMovingPart([part, [sub]]) or part, part)
 
 
+class OnOneAxis(unittest.TestCase):
+    """Round faces of one size on one axis but apart along it are each their own hole or pin (engine batch 7, POLISH
+    #96): the crankcase's two bearing seats, one in each boss, and the crankshaft's journals each side of its webs
+    were taken for one face going round twice, and had no points at all. A chamfer on a pin's tip leaves it open
+    (#97): the crankshaft's threaded flywheel seat, chamfered at its end, had none either; a countersink or a chamfer
+    leaves a hole open (#103), and a hole whose ends aren't circles has its round face for a joint's spot (#101)."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument(f"OneAxis_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(lambda: FreeCAD.closeDocument(self.doc.Name)
+                        if self.doc.Name in FreeCAD.listDocuments() else None)
+
+    def primitive(self, body, kind, z, **values):
+        made = body.newObject(f"PartDesign::{kind}", kind)
+        for name, value in values.items():
+            setattr(made, name, value)
+        made.Placement.Base = z
+        self.doc.recompute()
+        self.assertTrue(made.isValid(), made.getStatusString())
+        return made
+
+    def sized(self, points, size):
+        return sorted((p for p in points if abs(p.size - size) < 1e-6), key=lambda p: p.origin.z)
+
+    def assertPoint(self, point, kind, size, origin, direction, depth):
+        self.assertEqual(point.kind, kind)
+        self.assertAlmostEqual(point.size, size, places=6)
+        self.assertLess((point.origin - origin).Length, 1e-6, f"at {point.origin}, not {origin}")
+        self.assertLess((point.direction - direction).Length, 1e-6, f"facing {point.direction}, not {direction}")
+        self.assertAlmostEqual(point.depth, depth, places=6)
+
+    def test_two_holes_on_one_axis_each_found(self):
+        block = assembly.new_part(self.doc)
+        self.primitive(block, "AdditiveBox", V(-20, -20, 0), Length=40, Width=40, Height=20)
+        self.primitive(block, "SubtractiveCylinder", V(0, 0, 14), Radius=5, Height=6)  # from the top, 6 deep
+        self.primitive(block, "SubtractiveCylinder", V(0, 0, 0), Radius=5, Height=6)  # from the bottom
+        bottom, top = self.sized(blocks.found(block), 10)
+        self.assertPoint(top, "hole", 10, V(0, 0, 20), UP, 6)
+        self.assertPoint(bottom, "hole", 10, V(0, 0, 0), DOWN, 6)
+
+    def test_a_shaft_each_side_of_a_web(self):
+        shaft = assembly.new_part(self.doc)
+        self.primitive(shaft, "AdditiveCylinder", V(0, 0, 0), Radius=6, Height=20)
+        self.primitive(shaft, "AdditiveCylinder", V(0, 0, 20), Radius=15, Height=5)  # the web
+        self.primitive(shaft, "AdditiveCylinder", V(0, 0, 25), Radius=6, Height=20)
+        below, above = self.sized(blocks.found(shaft), 12)
+        self.assertPoint(below, "pin", 12, V(0, 0, 20), DOWN, 20)  # its root on the web, its tip down
+        self.assertPoint(above, "pin", 12, V(0, 0, 25), UP, 20)
+
+    def test_a_chamfered_threaded_tip_is_a_screw(self):
+        shaft = assembly.new_part(self.doc)
+        self.primitive(shaft, "AdditiveCylinder", V(0, 0, 0), Radius=6, Height=20)
+        stub = self.primitive(shaft, "AdditiveCylinder", V(0, 0, 20), Radius=3, Height=10)
+        tip = next(f"Edge{n}" for n, e in enumerate(stub.Shape.Edges, 1)
+                   if blocks.circle_of(e) is not None and abs(e.Curve.Radius - 3) < 1e-6
+                   and abs(e.Curve.Center.z - 30) < 1e-6)
+        chamfer = shaft.newObject("PartDesign::Chamfer", "Chamfer")
+        chamfer.Base = (stub, [tip])
+        chamfer.Size = 0.5
+        self.doc.recompute()
+        self.assertTrue(chamfer.isValid(), chamfer.getStatusString())
+        face = next(f"Face{n}" for n, f in enumerate(chamfer.Shape.Faces, 1)
+                    if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 3) < 1e-6)
+        thread = shaft_threads.make(shaft, chamfer, face, "millimeters")
+        shaft_threads.set_size(thread, "ISOMetricProfile", "M6x1.0")
+        self.doc.recompute()
+        (screw,) = self.sized(blocks.found(shaft), 6)
+        self.assertPoint(screw, "screw", 6, V(0, 0, 20), UP, 9.5)  # its root on the shoulder
+        self.assertEqual(screw.thread, "M6x1.0")
+
+    def test_a_countersunk_holes_mouth_and_how_deep_its_sink(self):
+        block = assembly.new_part(self.doc)
+        self.primitive(block, "AdditiveBox", V(-20, -20, 0), Length=40, Width=40, Height=10)
+        self.primitive(block, "SubtractiveCylinder", V(0, 0, 0), Radius=3, Height=10)
+        self.primitive(block, "SubtractiveCone", V(0, 0, 9), Radius1=3, Radius2=4.5, Height=1)  # widening out
+        bottom, top = self.sized(blocks.found(block), 6)
+        # a countersunk head nests in it, from the round's end; a flat one sits on the face, `sink` above (POLISH
+        # #103: the cylinder head's chamfered spark plug hole had no point at its top)
+        self.assertPoint(top, "hole", 6, V(0, 0, 9), UP, 9)
+        self.assertAlmostEqual(top.sink, 1, places=6)
+        self.assertPoint(bottom, "hole", 6, V(0, 0, 0), DOWN, 9)
+        self.assertAlmostEqual(bottom.sink, 0, places=6)
+
+    def test_a_drill_points_bottom_is_closed(self):
+        block = assembly.new_part(self.doc)
+        self.primitive(block, "AdditiveBox", V(-20, -20, 0), Length=40, Width=40, Height=10)
+        self.primitive(block, "SubtractiveCylinder", V(0, 0, 4), Radius=3, Height=6)
+        self.primitive(block, "SubtractiveCone", V(0, 0, 2), Radius1=0, Radius2=3, Height=2)  # narrowing in
+        (mouth,) = self.sized(blocks.found(block), 6)
+        self.assertPoint(mouth, "hole", 6, V(0, 0, 10), UP, 6)
+
+    def test_a_countersunk_heads_root(self):
+        screw = assembly.new_part(self.doc)
+        self.primitive(screw, "AdditiveCylinder", V(0, 0, 0), Radius=3, Height=10)
+        self.primitive(screw, "AdditiveCone", V(0, 0, 10), Radius1=3, Radius2=6, Height=3)  # its head
+        (shank,) = self.sized(blocks.found(screw), 6)
+        self.assertPoint(shank, "pin", 6, V(0, 0, 10), DOWN, 10)
+        self.assertTrue(shank.countersunk, "its root in a cone widening away from it: a countersunk head")
+        flat = assembly.new_part(self.doc)
+        self.primitive(flat, "AdditiveCylinder", V(0, 0, 0), Radius=3, Height=10)
+        self.primitive(flat, "AdditiveCylinder", V(0, 0, 10), Radius=5, Height=3)
+        (shank,) = self.sized(blocks.found(flat), 6)
+        self.assertFalse(shank.countersunk, "a flat head")
+
+    def test_a_hole_through_a_round_wall_has_its_face_for_a_spot(self):
+        # the piston's wrist pin hole, through its skirt: its ends aren't circles (POLISH #101)
+        tube = assembly.new_part(self.doc)
+        self.primitive(tube, "AdditiveCylinder", V(0, 0, 0), Radius=20, Height=30)
+        self.primitive(tube, "SubtractiveCylinder", V(0, 0, 0), Radius=17, Height=30)
+        cross = self.primitive(tube, "SubtractiveCylinder", V(0, -25, 15), Radius=3, Height=50)
+        cross.Placement = FreeCAD.Placement(V(0, -25, 15), FreeCAD.Rotation(V(1, 0, 0), -90))
+        self.doc.recompute()
+        holes = [p for p in blocks.found(tube) if abs(p.size - 6) < 1e-6]
+        self.assertEqual(len(holes), 4, "each wall's hole open at both ends")
+        for point in holes:
+            self.assertIsNotNone(point.spot, repr(point))
+            part, (sub,) = point.spot
+            face = part.getSubObject(sub)
+            self.assertEqual(face.ShapeType, "Face", sub)
+            self.assertAlmostEqual(face.Surface.Radius, 3, places=6)
+            self.assertLess(blocks._off_axis(face.Surface, point.origin), 1e-6, "on its axis")
+
+
 class _Plate:
     """A part: a plate 60 x 40 x 10 mm, centered, for threaded holes and their copies. Its box is moved to center
     it, so every feature after it is placed off the part's origin, as a part's whose first sketch is off it."""

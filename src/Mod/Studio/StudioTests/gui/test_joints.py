@@ -103,6 +103,8 @@ class JointTool(unittest.TestCase):
     def test_it_shows_fusions_kinds_and_leaves_no_mode_behind(self):
         panel = self.open_tool()
         self.assertEqual([button.toolTip().split(":")[0] for button in panel.kind_buttons], list(joints.KINDS))
+        self.assertEqual([button.objectName() for button in panel.kind_buttons], [f"joint{kind}" for kind in joints.KINDS],
+                         "named, for a check or a how-to to find (engine batch 7)")
         self.assertEqual(panel.jForm.jointType.itemText(0), "Rigid", "FreeCAD's Fixed, by Fusion's name")
         self.assertTrue(self.in_edit(), "the assembly is FreeCAD's 'in edit' while the panel is open")
         panel.reject()
@@ -156,6 +158,99 @@ class JointTool(unittest.TestCase):
         settle(100)
         self.assertTrue(self.block.Placement.isSame(start, 1e-6), "and stays once made")
 
+    def test_a_part_already_lined_up_stays_where_it_was_built(self):
+        """Engine batch 7 (POLISH #100): the crankshaft, made in place through its bearings, moved to put FreeCAD's
+        spots together. Lined up on the joint's axis, it stays; the panel's Offset says how far apart the spots are."""
+        built = FreeCAD.Placement(FreeCAD.Vector(10, 10, 25), FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 37))
+        self.pin.Placement = FreeCAD.Placement(built)
+        self.doc.recompute()
+        panel = self.open_tool()
+        panel.choose("Revolute")
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face2")
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), f"where it was built: {self.pin.Placement}")
+        self.assertAlmostEqual(abs(panel.jForm.offsetSpinbox.property("rawValue")), 5, places=4, msg="5 mm apart")
+        self.assertTrue(panel.accept())
+        settle(100)
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), "and once made")
+
+    def test_a_click_near_a_round_faces_rim_joins_at_its_middle(self):
+        """Engine batch 7 (POLISH #110): a click on the front bearing's face near its rim put the joint's spot on the
+        rim, at the one vertex of its outer circle (where the circle starts, no place anyone means): the crankshaft
+        went to turn about the bearing's edge. Its middle, as a click nearer the middle gives."""
+        built = FreeCAD.Placement(FreeCAD.Vector(10, 10, 25), FreeCAD.Rotation())
+        self.pin.Placement = FreeCAD.Placement(built)
+        self.doc.recompute()
+        panel = self.open_tool()
+        panel.choose("Revolute")
+        self.pick(self.block, "Box.Face6")
+        shape = self.pin.Shape
+        end = max((n for n, f in enumerate(shape.Faces, 1) if f.Surface.TypeId == "Part::GeomPlane"),
+                  key=lambda n: shape.Faces[n - 1].CenterOfMass.z)
+        face = shape.Faces[end - 1]
+        (seam,) = face.Vertexes
+        near_rim = seam.Point + (face.CenterOfMass - seam.Point) * 0.1  # 0.4 mm in from the rim, 3.6 from the middle
+        tip = self.pin.Tip.Name
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.made.Name, f"{self.pin.Name}.{tip}.Face{end}",
+                                          near_rim.x, near_rim.y, near_rim.z)
+        settle(50)
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), f"lined up: where it was built: {self.pin.Placement}")
+        self.assertTrue(panel.accept())
+        settle(100)
+        (joint,) = self.joint_objects()
+        spot = joint.Reference2 if joint.Reference2[0] == self.pin else joint.Reference1
+        self.assertFalse(spot[1][1].split(".")[-1].startswith("Vertex"), f"not the circle's vertex: {spot[1]}")
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), "and once made")
+
+    def test_lined_up_on_another_circle_of_the_face_clicked(self):
+        """Engine batch 7 (POLISH #112): Slider, a click on the cylinder's underside nearer a screw hole than the
+        bore: FreeCAD took the screw hole's center for the spot, and the piston, built in the bore, was thrown over
+        to the screw hole's axis and turned over. Another circle of the face clicked lines up with the part as built:
+        that one, and the part stays."""
+        bore = self.block.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 5, 20
+        bore.Placement.Base = FreeCAD.Vector(10, 10, 0)
+        screw = self.block.newObject("PartDesign::SubtractiveCylinder", "ScrewHole")
+        screw.Radius, screw.Height = 1, 20
+        screw.Placement.Base = FreeCAD.Vector(16, 16, 0)
+        self.doc.recompute()
+        built = FreeCAD.Placement(FreeCAD.Vector(10, 10, 25), FreeCAD.Rotation())
+        self.pin.Placement = FreeCAD.Placement(built)
+        self.doc.recompute()
+        shape = self.block.Shape
+        top = next(n for n, f in enumerate(shape.Faces, 1)
+                   if f.Surface.TypeId == "Part::GeomPlane" and abs(f.CenterOfMass.z - 20) < 1e-6)
+        panel = self.open_tool()
+        panel.choose("Slider")
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.made.Name, f"{self.block.Name}.{self.block.Tip.Name}.Face{top}",
+                                          15, 15, 20)  # 1.4 from the screw hole's center, 7 from the bore's
+        settle(50)
+        self.pick(self.pin, "Cylinder.Face1")
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), f"where it was built: {self.pin.Placement}")
+        self.assertTrue(panel.accept())
+        settle(100)
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), "and once made")
+        (joint,) = self.joint_objects()
+        self.assertTrue(joints.is_met(joint))
+        self.assertTrue(joints.lined_up(joint), "on the bore's axis")
+
+    def test_lined_up_picked_as_rigid_then_made_revolute(self):
+        """The panel starts on Rigid, which brings the spots together; Revolute chosen after the picks puts the part
+        back where it was built."""
+        built = FreeCAD.Placement(FreeCAD.Vector(10, 10, 25), FreeCAD.Rotation())
+        self.pin.Placement = FreeCAD.Placement(built)
+        self.doc.recompute()
+        panel = self.open_tool()
+        self.pick(self.block, "Box.Face6")
+        self.pick(self.pin, "Cylinder.Face2")
+        self.doc.recompute()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg="Rigid: down on the block")
+        panel.choose("Revolute")
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), f"back where it was built: {self.pin.Placement}")
+        self.assertTrue(panel.accept())
+        settle(100)
+        self.assertTrue(self.pin.Placement.isSame(built, 1e-6), "and once made")
+
     def test_a_joint_that_cant_be_met_says_why_and_isnt_kept(self):
         """The user's try (2026-12-01): the pin grounded as well as the base, each try at joining them kept a joint
         that couldn't be met, and the design couldn't be solved any more."""
@@ -198,6 +293,39 @@ class JointTool(unittest.TestCase):
             self.assertTrue(panel.accept())
         settle(100)
         self.assertEqual(len(self.joint_objects()), 1)
+
+    def solver_says(self):
+        """What FreeCAD's Solver messages, over the joint panel, says."""
+        import StudioGui
+        from PySide import QtCore, QtWidgets
+
+        # a design closed before (the test before) has its own, deleted only later, and maybe not yet
+        QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        state = StudioGui.widget_state("labelStatus")
+        self.assertIsNotNone(state, "FreeCAD's Solver messages is shown")
+        return state["text"]
+
+    def test_a_part_held_twice_over_isnt_called_over_constrained(self):
+        """Engine batch 7, step 31 (POLISH #116): the cylinder held to the crankcase by four library screws, each
+        held to both, and the head to the cylinder by four more, every joint met. Each Joint panel after said
+        "Over-constrained: (Rigid, Rigid001, and 14 more)" in red: FreeCAD counted a part held twice over as a
+        conflict, and each hold again in its count of what's left to move. The pin held on the block's top twice,
+        both holds met: nothing wrong, and nothing left to move."""
+        for _ in range(2):
+            joints.make(self.doc, "Rigid", (self.block, ["Box.Face6"]), (self.pin, ["Cylinder.Face2"]))
+        self.doc.recompute()
+        self.assertTrue(all(joints.is_met(j) for j in self.joint_objects()))
+        self.open_tool()
+        self.assertEqual(self.solver_says(), "Fully constrained")
+
+    def test_a_part_held_two_ways_that_disagree_is_still_called_over_constrained(self):
+        """#116's other side: two holds that can't both be met are still FreeCAD's "Over-constrained"."""
+        joints.make(self.doc, "Rigid", (self.block, ["Box.Face6"]), (self.pin, ["Cylinder.Face2"]))  # on its top
+        joints.make(self.doc, "Rigid", (self.block, ["Box.Face1"]), (self.pin, ["Cylinder.Face2"]))  # on a side
+        self.doc.recompute()
+        self.assertFalse(all(joints.is_met(j) for j in self.joint_objects()), "the two can't both be met")
+        self.open_tool()
+        self.assertTrue(self.solver_says().startswith("Over-constrained"), self.solver_says())
 
     def test_the_question_offers_remove_and_keep(self):
         box, remove, keep = joints_shell.problem_question("Base and Pin are both grounded.")

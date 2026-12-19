@@ -45,9 +45,10 @@ def heard(kind, doc_name, assembly_name, sub):
 
 
 def _picked_parts():
+    from studio.shell import assembly as assembly_shell
+
     found = []
-    for obj in FreeCADGui.Selection.getSelection():
-        part = assembly.part_of(obj)
+    for part in assembly_shell.picked_in_design():
         if part is not None and part not in found:
             found.append(part)
     return found

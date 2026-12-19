@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Grounded parts shown in the model tree: a pin on their icon, as Fusion shows them (PLAN 5.4).
+"""Grounded parts shown in the model tree: a pin on their icon, as Fusion shows them (PLAN 5.4). FreeCAD's red
+lock for a grounded part, drawn at its middle in the view, shows only while the part does: hidden (Space) to see
+inside, the crankcase's lock stayed, over the cylinder in front of it, which looked held (engine batch 7, POLISH #109).
 
 The user's try (2026-12-01): a design's first part is grounded by itself (the solver needs one part held still)
 and nothing said so; they grounded a second part, and joining the two couldn't move either. The pin follows
@@ -40,6 +42,8 @@ class Watch:
             badges.put((doc.Name, name), KIND, PIN, TOOLTIP)
         if now:
             self._pinned[doc.Name] = now
+        for part in assembly.parts(doc):  # a part grounded while hidden, a design opened
+            _lock_follows(part)
 
     def pinned(self, doc):
         return set(self._pinned.get(doc.Name, ()))
@@ -74,6 +78,25 @@ class Watch:
     def slotDeletedDocument(self, doc):
         self._pinned.pop(doc.Name, None)
         badges.forget(doc.Name)
+
+    def slotChangedObject(self, obj, prop):
+        if prop == "Visibility" and getattr(obj, "TypeId", "") != "App::FeaturePython":  # not a joint's own
+            names = obj.Document.Name, obj.Name
+            QtCore.QTimer.singleShot(0, lambda: _lock_follows_named(*names))  # not inside FreeCAD's change
+
+
+def _lock_follows_named(doc_name, name):
+    doc = FreeCAD.listDocuments().get(doc_name)
+    part = doc.getObject(name) if doc is not None else None
+    if part is not None:
+        _lock_follows(part)
+
+
+def _lock_follows(part):
+    """The part's red lock in the view shown as the part is."""
+    for joint in assembly.grounding(part):
+        if joint.Visibility != part.Visibility:
+            joint.Visibility = part.Visibility
 
 
 def install_once():

@@ -37,9 +37,27 @@ def how(part):
     """How `part` moves when dragged: "fixed", "turn", "slide", "turn or slide", "swivel", "screw" or "move"."""
     if assembly.is_grounded(part):
         return "fixed"
+    ways = _ways(part)
+    if not ways:
+        return "move"
+    way = min(ways, key=len)
+    if not way:
+        return "fixed"
+    return way[0] if len(way) == 1 else "move"
+
+
+def is_held(part):
+    """Whether `part` is grounded or joined, through joints that hold it, to a grounded part: it moves only as they
+    let it (dragged, it isn't snapped into anything when let go: the engine's crankshaft, turned in its bearings,
+    was snapped into the back one and the crankcase's holes, POLISH #115)."""
+    return assembly.is_grounded(part) or bool(_ways(part))
+
+
+def _ways(part):
+    """What each way from `part` to a grounded part lets it do, a joint at a time (rigid ones left out)."""
     made = assembly.assembly_of(part.Document)
     if made is None:
-        return "move"
+        return []
     links = {}  # part: [(the other part, what the joint lets it do)]
     for joint in assembly.joint_group(made).Group:
         kind = getattr(joint, "JointType", None)
@@ -62,13 +80,7 @@ def how(part):
             if other not in best or len(way) < len(best[other]):
                 best[other] = way
                 frontier.append(other)
-    ways = [way for p, way in best.items() if p != part and assembly.is_grounded(p)]
-    if not ways:
-        return "move"
-    way = min(ways, key=len)
-    if not way:
-        return "fixed"
-    return way[0] if len(way) == 1 else "move"
+    return [way for p, way in best.items() if p != part and assembly.is_grounded(p)]
 
 
 def cue(part):

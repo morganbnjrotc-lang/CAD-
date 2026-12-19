@@ -61,6 +61,38 @@ class GroundedBadge(unittest.TestCase):
         self.assertEqual(self.badge(self.first), "")
         self.assertEqual(self.badge(self.second), grounded.PIN)
 
+    def lock_shown(self, part):
+        """Whether FreeCAD's red lock for `part` (its grounded joint's, drawn at the part's middle) shows in the view."""
+        (joint,) = [j for j in assembly.joint_group(assembly.assembly_of(self.doc)).Group
+                    if getattr(j, "ObjectToGround", None) == part]
+        return joint.ViewObject.Visibility
+
+    def space_on(self, part):
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.doc.Name, part.Name)
+        settle(50)
+        FreeCADGui.runCommand("Std_ToggleVisibility", 0)  # Space
+        settle(100)
+        FreeCADGui.Selection.clearSelection()
+
+    def test_the_lock_in_the_view_goes_with_its_part(self):
+        """Engine batch 7 (POLISH #109): the crankcase hidden (Space) to see inside, FreeCAD's red lock for it stayed
+        in the view, over the cylinder in front of where it was: the cylinder looked held."""
+        self.assertTrue(self.lock_shown(self.first))
+        self.space_on(self.first)
+        self.assertFalse(self.first.Visibility)
+        self.assertFalse(self.lock_shown(self.first), "hidden with its part")
+        self.space_on(self.first)
+        self.assertTrue(self.first.Visibility)
+        self.assertTrue(self.lock_shown(self.first), "shown again with it")
+
+    def test_a_part_grounded_while_hidden_has_no_lock_showing(self):
+        self.space_on(self.second)
+        self.ground(self.second, True)
+        self.assertFalse(self.lock_shown(self.second))
+        self.space_on(self.second)
+        self.assertTrue(self.lock_shown(self.second))
+
     def test_undo_follows(self):
         self.ground(self.second, True)
         self.doc.undo()

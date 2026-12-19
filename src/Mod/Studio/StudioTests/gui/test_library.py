@@ -102,6 +102,29 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertEqual(screw.Label, "Socket head screw M6 x 20 mm")
         self.assertEqual(self.doc.UndoCount, steps + 1)
 
+    def test_close_after_inserting(self):
+        """Engine batch 7, step 31: two bearings inserted, the second with nothing picked; the panel's Close clicked:
+        the Library closes."""
+        panel = self.open_panel()
+        self.choose(panel, "Socket head screw", "M6")
+        panel.insert()
+        settle(300)
+        FreeCADGui.Selection.clearSelection()
+        settle(100)
+        panel.insert()
+        settle(300)
+        close = [b.button(QtWidgets.QDialogButtonBox.Close) for b in FreeCADGui.getMainWindow().findChildren(
+            QtWidgets.QDialogButtonBox)]
+        close = [b for b in close if b is not None and b.isVisible()]
+        self.assertEqual(len(close), 1, "one Close showing")
+        close[0].click()
+        for _ in range(30):
+            settle(100)
+            if not FreeCADGui.Control.activeDialog():
+                break
+        self.assertFalse(FreeCADGui.Control.activeDialog(), "closed")
+        self.assertIsNone(library.current_panel())
+
     def test_one_at_each_point_of_a_picked_sketch(self):
         sketch = self.plate.newObject("Sketcher::SketchObject", "Spots")
         sketch.AttachmentSupport = [(self.plate.Origin.OriginFeatures[3], "")]

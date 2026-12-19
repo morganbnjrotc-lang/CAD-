@@ -4,7 +4,9 @@
 Joint (Assemble) opens FreeCAD's joint panel, which already works as Fusion's does: pick a spot on each part (a
 face, an edge, a hole's center; the spot's frame shows as the pointer moves), and the second part comes to the
 first, the spots against each other (Studio's: FreeCAD's could put one part inside the other; its Reverse still
-turns it round). A joint that can't be met (both parts grounded, the parts already joined, or fighting the
+turns it round); parts already lined up on a Revolute's, Cylindrical's or Slider's axis stay where they were built,
+the panel's Offset saying how far apart the spots are (services.joints.as_built), whichever is chosen first, the kind
+or the spots. A joint that can't be met (both parts grounded, the parts already joined, or fighting the
 joints already there: services.joints.problem) says why in red, and OK asks Remove it (the default) or Keep it
 (the user's try, 2026-12-01: every try was kept). Studio adds a row of Fusion's kinds at its top, each with its drawing, a sentence saying how the part
 moves, and Show motion: the joint's motion played (FreeCAD's solver, joints.Drive), there and back, the part
@@ -186,6 +188,7 @@ def _panel_class():
             self._drive, self._frame = None, 0
             self.kind_buttons, self.kind_label, self.motion_button = [], None, None  # the row: after FreeCAD's
             self.problem = None  # why the joint can't be met, said under the kind (services.joints.problem)
+            self._built = None  # where the parts were before the second spot was picked (services.joints.as_built)
             self._timer = QtCore.QTimer()
             self._timer.timeout.connect(self._step)
             super().__init__(JointObject.JointTypes.index("Fixed"), subclass=True)
@@ -204,6 +207,7 @@ def _panel_class():
             self.kind_buttons = []
             for kind in service.KINDS:
                 button = QtWidgets.QToolButton()
+                button.setObjectName(f"joint{kind}")
                 button.setCheckable(True)
                 button.setAutoExclusive(True)
                 button.setIcon(QtGui.QIcon(icons.icon_path(f"joint-{kind.lower()}")))
@@ -261,6 +265,7 @@ def _panel_class():
         def onJointTypeChanged(self, index):
             self.stop()
             super().onJointTypeChanged(index)
+            self._keep_as_built()
             self._snap_screw()
             met = self._check()
             self._sync()
@@ -273,13 +278,28 @@ def _panel_class():
             if service.face_each_other(self.joint):
                 JointObject.solveIfAllowed(self.assembly)
 
+        def _keep_as_built(self):
+            """The parts back where they were built if the spots were lined up there (the kind moving along an
+            axis); the Offset box then says how far apart the spots are. True if so."""
+            if self._built is None or len(self.refs) != 2 or not service.as_built(self.joint, self._built):
+                return False
+            for n, ref in enumerate(self.refs):  # FreeCAD's list of them, given to the joint again later
+                for kept in (self.joint.Reference1, self.joint.Reference2):
+                    if kept[0] == ref[0] and kept[1][0] == ref[1][0]:
+                        self.refs[n] = [kept[0], list(kept[1])]
+            self.updateOffsetWidgets()
+            return True
+
         def addSelection(self, doc_name, obj_name, sub_name, mousePos=None):
             self.stop()
             picked = len(self.refs)
+            before = service.placements(self._made.Document) if picked == 1 else None
             super().addSelection(doc_name, obj_name, sub_name, mousePos)
             self._snap_screw()
             if picked == 1 and len(self.refs) == 2:
-                self._face_each_other()
+                self._built = before
+                if not self._keep_as_built():
+                    self._face_each_other()
             met = self._check()
             self._sync()
             if met:
@@ -288,6 +308,8 @@ def _panel_class():
         def removeSelection(self, doc_name, obj_name, sub_name, mousePos=None):
             self.stop()
             super().removeSelection(doc_name, obj_name, sub_name, mousePos)
+            if len(self.refs) < 2:
+                self._built = None
             self._check()
             self._sync()
 

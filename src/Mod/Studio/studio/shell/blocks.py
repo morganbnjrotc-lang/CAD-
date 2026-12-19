@@ -36,11 +36,9 @@ def icon_path():
 
 
 def picked_part():
-    for obj in FreeCADGui.Selection.getSelection():
-        part = assembly.part_of(obj)
-        if part is not None:
-            return part
-    return None
+    from studio.shell import assembly as assembly_shell
+
+    return next((part for part in assembly_shell.picked_in_design() if part is not None), None)
 
 
 def can_open():

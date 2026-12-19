@@ -456,21 +456,33 @@ def sketch_points(sketch):
 
 
 def insert(doc, item, size, length=None, teeth=None, at=None):
-    """Parts from the library put in the design: one per place in `at` — [(origin, inward)] — or one beside the
-    design when `at` is empty. Each snaps to a building block point it fits there (its joint made). Returns
-    the parts."""
+    """Parts from the library put in the design: one per place in `at` — [(origin, inward)], or [(origin, inward,
+    the part picked on)] — or one beside the design (past it along X) when `at` is empty. Each snaps to a building block point it fits
+    there (its joint made): on the part picked on, as far off as its own size (a bearing put where its seat's floor
+    was clicked goes into the seat, engine batch 7, POLISH #98); else one right there. Returns the parts."""
     from studio.services import snap
 
     places = list(at or [])
+    existing = assembly.parts(doc)
     made = []
     for spot in places or [None]:
         part = make(doc, item, size, length, teeth)
         if spot is not None:
-            origin, inward = spot
+            origin, inward, on = (tuple(spot) + (None,))[:3]
             place_at(part, origin, inward)
-            snap.snap(part, near=max(2.0, 0.5 * _size_of(part)), by="root")
+            if on is not None:
+                snap.snap(part, near=max(2.0, _reach(part)), by="root", among=[on])
+            else:
+                snap.snap(part, near=max(2.0, 0.5 * _size_of(part)), by="root")
         made.append(part)
+    if not places:  # in sight, not inside the design at the origin (engine batch 7, POLISH #107)
+        assembly.beside(doc, existing, made)
     return made
+
+
+def _reach(part):
+    box = part.Shape.BoundBox
+    return max(box.XLength, box.YLength, box.ZLength)
 
 
 def _size_of(part):

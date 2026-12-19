@@ -12,7 +12,10 @@ Fusion's order, each made of FreeCAD's joint of the same motion (FreeCAD's "Fixe
 
 The second part moves to the first (FreeCAD's joint brings the spots together, then the assembly is solved),
 the spots against each other as Fusion puts them: the parts side by side, not one inside the other
-(face_each_other). No GUI here: the joint's view provider is added when the GUI is up.
+(face_each_other). Parts already lined up on a Revolute's, Cylindrical's or Slider's axis stay where they were built
+(`as_built`: Fusion's As-built Joint; the engine's crankshaft, made in place through its bearings, moved to put the
+spots together, POLISH #100): the joint's offset takes up how far apart the spots are. No GUI here: the joint's view
+provider is added when the GUI is up.
 """
 
 import FreeCAD
@@ -28,6 +31,8 @@ KINDS = {  # Fusion's kind: FreeCAD's joint type
     "Screw": "Screw",
 }
 PITCH = 1.0  # mm per turn, a screw's until set
+ALONG_AN_AXIS = ("Revolute", "Cylindrical", "Slider")  # FreeCAD's kinds whose parts may stay as built
+LINED_UP = 1e-4  # mm, and radians: on one axis
 PREVIEW_SECONDS = 2.0
 
 
@@ -270,6 +275,95 @@ def problem(joint):
     return None
 
 
+def placements(doc):
+    """Where each part of `doc` is now, to put them back (`as_built`)."""
+    return {part.Name: FreeCAD.Placement(part.Placement) for part in assembly.parts(doc)}
+
+
+def _put(doc, where):
+    for name, placement in where.items():
+        part = doc.getObject(name)
+        if part is not None and not part.Placement.isSame(placement, 1e-12):
+            part.Placement = placement
+
+
+def lined_up(joint):
+    """Whether the joint's two spots, as the parts are now, are on one axis: their Z's along one line."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
+    second = UtilsAssembly.getJcsGlobalPlc(joint.Placement2, joint.Reference2)
+    z = FreeCAD.Vector(0, 0, 1)
+    axis, other = first.Rotation.multVec(z), second.Rotation.multVec(z)
+    return axis.cross(other).Length < LINED_UP and (second.Base - first.Base).cross(axis).Length < LINED_UP
+
+
+def _spots(ref):
+    """The spots a pick of `ref`'s element could mean: the one FreeCAD took (nearest the click) first, then, on a
+    face, its middle and the middle of each circle round it."""
+    import Part
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    found = [ref]
+    element = UtilsAssembly.getElementName(ref[1][0])
+    obj = UtilsAssembly.getObject(ref)
+    if not element.startswith("Face") or obj is None:
+        return found
+    face = Part.getShape(obj, noElementMap=True).getElement(element)
+    names = [element] + [f"Edge{n}" for n, edge in enumerate(face.Edges, 1) if edge.Curve.TypeId == "Part::GeomCircle"]
+    for name in names:  # "EdgeN": the face's own Nth edge, as FreeCAD names a circle's middle on a face
+        spot = UtilsAssembly.swapElNameInSubname(ref[1][0], name)
+        if spot != (ref[1][1] if len(ref[1]) > 1 else None):
+            found.append([ref[0], [ref[1][0], spot]])
+    return found
+
+
+def _line_up_spots(joint):
+    """Other spots on the elements picked that are on one axis as the parts are, the joint's then: FreeCAD takes
+    the spot nearest the click, and a click on the cylinder's underside nearer a screw hole than the bore put the
+    slider on the screw hole's axis, throwing the piston built in the bore over to it (engine batch 7, POLISH #112).
+    True if found."""
+    import itertools
+
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    z = FreeCAD.Vector(0, 0, 1)
+    for first, second in itertools.islice(itertools.product(_spots(joint.Reference1), _spots(joint.Reference2)), 1,
+                                          None):
+        one = UtilsAssembly.getJcsGlobalPlc(joint.Proxy.findPlacement(joint, first, 0), first)
+        two = UtilsAssembly.getJcsGlobalPlc(joint.Proxy.findPlacement(joint, second, 1), second)
+        axis = one.Rotation.multVec(z)
+        if axis.cross(two.Rotation.multVec(z)).Length < LINED_UP and (two.Base - one.Base).cross(axis).Length < LINED_UP:
+            joint.Reference1, joint.Reference2 = first, second
+            joint.Proxy.updateJCSPlacements(joint)
+            return True
+    return False
+
+
+def as_built(joint, before):
+    """The parts put back where they were (`before`, from `placements`, ahead of FreeCAD bringing the spots
+    together) if the spots were lined up there, or other spots on the elements picked were (`_line_up_spots`),
+    and the joint's kind moves along an axis; the second spot's offset then meets the first where it is. True if
+    so (the joint is met as the parts are)."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    if joint.JointType not in ALONG_AN_AXIS or not joint.Reference1 or not joint.Reference2:
+        return False
+    doc = joint.Document
+    now = placements(doc)
+    _put(doc, before)
+    if not lined_up(joint) and not _line_up_spots(joint):
+        _put(doc, now)
+        return False
+    first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
+    second = UtilsAssembly.getJcsGlobalPlc(joint.Placement2, joint.Reference2)
+    joint.Offset2 = joint.Offset2.multiply(second.inverse().multiply(first))
+    # solved keeping these places as the ones FreeCAD goes back to: it had kept those before it brought the spots
+    # together, and the next joint started put the crankshaft back there (turned a quarter, 5/16 in along)
+    assembly.assembly_of(doc).solve(True)
+    return True
+
+
 def make(doc, kind, first, second, pitch=None):
     """A `kind` joint holding `second` to `first`, each (a part, [the spot: its element]); returns it."""
     if kind not in KINDS:
@@ -285,7 +379,10 @@ def make(doc, kind, first, second, pitch=None):
     joint.Label = kind
     if kind == "Screw":
         joint.Distance = PITCH if pitch is None else pitch
+    before = placements(doc)
     joint.Proxy.setJointConnectors(joint, [_reference(first), _reference(second)])
+    if as_built(joint, before):
+        return joint
     if kind == "Screw":  # FreeCAD brings the spots together for its other kinds
         joint.Proxy.preSolve(joint)
     if face_each_other(joint) or kind == "Screw":

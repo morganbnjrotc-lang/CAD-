@@ -44,6 +44,15 @@ def _is_part(obj):
     return False
 
 
+def placement_of(part):
+    """Where `part` is in the design (its global placement); a linked part's too: an App::Link has no
+    getGlobalPlacement (the engine's spark plug couldn't snap, POLISH #104)."""
+    if hasattr(part, "getGlobalPlacement"):
+        return part.getGlobalPlacement()
+    parent = part.getParentGeoFeatureGroup()
+    return (placement_of(parent) if parent is not None else FreeCAD.Placement()).multiply(part.Placement)
+
+
 def assembly_of(doc):
     """The design's assembly, or None while it is one part (or none)."""
     for obj in doc.Objects:
@@ -77,6 +86,18 @@ def part_of(obj):
             found = current
         current = current.getParentGeoFeatureGroup()
     return found
+
+
+def picked_part(top, sub=""):
+    """The design's part a pick is on: `top` and `sub` as FreeCAD's selection gives them, unresolved. A click on a
+    part inserted linked lands on a feature in the part's own file, whose part there is in no assembly: the part
+    picked is the link (the spark plug, engine batch 7, POLISH #108). None for the assembly itself, its joints, or
+    anything in no part."""
+    path = top.getSubObjectList(sub) if sub else [top]
+    for above, obj in zip(path, path[1:]):
+        if above.TypeId == ASSEMBLY:
+            return obj if _is_part(obj) else None
+    return part_of(path[-1])
 
 
 def _move_in(made, obj):
@@ -152,7 +173,7 @@ def _shape_box(objs):
     return box
 
 
-def _beside(doc, existing, new):
+def beside(doc, existing, new):
     """`new` moved past `existing` along X, a gap between, keeping their places to each other."""
     doc.recompute()
     there, coming = _shape_box(existing), _shape_box(new)
@@ -311,7 +332,7 @@ def insert(doc, path, link=True):
     else:
         raise ValueError(f"Insert Part takes a design (.FCStd), a STEP file (.step, .stp) or an IGES file (.iges, "
                          f".igs), not {os.path.basename(path)}")
-    _beside(doc, existing, new)
+    beside(doc, existing, new)
     _join(doc, existing, new)
     doc.recompute()
     return new
@@ -325,6 +346,12 @@ def _grounds(part):
     if joints is None:
         return None
     return joints, [joint for joint in joints.Group if getattr(joint, "ObjectToGround", None) == part]
+
+
+def grounding(part):
+    """The joints holding `part` still (FreeCAD's grounded joints, each drawn as a red lock at the part's middle)."""
+    found = _grounds(part)
+    return found[1] if found else []
 
 
 def is_grounded(part):

@@ -153,6 +153,67 @@ class Link(_Files, unittest.TestCase):
         self.assertEqual(FreeCAD.ActiveDocument, doc)
 
 
+    def test_a_pick_through_a_link_is_the_link(self):
+        """Engine batch 7 (POLISH #108): a click on the linked spark plug picks a face of the feature in the plug's own
+        file, and the part it belongs to there is in no assembly: Snap Together, Ground and Building Block Point were
+        greyed out for it. The part picked is the link in the design."""
+        source = self.source()
+        doc = self.design()
+        (part,) = assembly.insert(doc, source, link=True)
+        doc.recompute()
+        made = assembly.assembly_of(doc)
+        first = doc.getObject("Body")
+        tip = part.LinkedObject.Tip.Name
+        for sub in (f"{part.Name}.{tip}.Face1", f"{part.Name}.Face1", f"{part.Name}."):
+            self.assertIs(assembly.picked_part(made, sub), part, f"a click on it in the view: {sub}")
+        self.assertIs(assembly.picked_part(made, "Body.Cylinder.Face1"), first, "a part of the design's own")
+        self.assertIs(assembly.picked_part(part), part, "picked in the Model tree")
+        self.assertIs(assembly.picked_part(first.getObject("Cylinder")), first, "a feature picked in the tree")
+        self.assertIsNone(assembly.picked_part(made), "the assembly itself is no part")
+
+    def test_a_pick_in_a_design_of_one_part(self):
+        doc = self.design()
+        body = doc.getObject("Body")
+        self.assertIsNone(assembly.assembly_of(doc))
+        self.assertIs(assembly.picked_part(body, "Cylinder.Face1"), body)
+
+    def test_a_linked_part_snaps_into_a_hole(self):
+        """Engine batch 7 (POLISH #104): the spark plug, inserted linked, couldn't snap into the head: a link has no
+        getGlobalPlacement, and snapping asked for it ("'App.DocumentObject' object has no attribute")."""
+        from studio.services import joints, snap
+
+        source = FreeCAD.newDocument("Peg")
+        body = source.addObject("PartDesign::Body", "Body")
+        rod = body.newObject("PartDesign::AdditiveCylinder", "Rod")
+        rod.Radius, rod.Height = 3, 20
+        source.recompute()
+        source_path = self.path("Peg.FCStd")
+        source.saveAs(source_path)
+        FreeCAD.closeDocument(source.Name)
+        doc = FreeCAD.newDocument(f"Insert_{uuid.uuid4().hex[:8]}")
+        plate = doc.addObject("PartDesign::Body", "Plate")
+        box = plate.newObject("PartDesign::AdditiveBox", "Box")
+        box.Length, box.Width, box.Height = 40, 40, 10
+        hole = plate.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height = 3, 10
+        hole.Placement.Base = V(20, 20, 0)
+        doc.recompute()
+        doc.saveAs(self.path(doc.Name + ".FCStd"))
+        (part,) = assembly.insert(doc, source_path, link=True)
+        # turned over, its end 3 mm over the plate's top
+        part.Placement = FreeCAD.Placement(V(21, 19, 33), FreeCAD.Rotation(V(1, 0, 0), 180))
+        doc.recompute()
+        joint = snap.snap(part)
+        self.assertIsNotNone(joint, "snapped")
+        self.assertEqual(joint.JointType, "Revolute")
+        self.assertTrue(joints.is_met(joint))
+        doc.recompute()
+        box = part.Shape.BoundBox
+        self.assertAlmostEqual(box.Center.x, 20, places=4)
+        self.assertAlmostEqual(box.Center.y, 20, places=4)
+        self.assertAlmostEqual(box.ZMax, 10, places=4, msg="flush with the plate's top")
+
+
 class Copy(_Files, unittest.TestCase):
     def test_a_copy_is_the_designs_own(self):
         source = self.source()

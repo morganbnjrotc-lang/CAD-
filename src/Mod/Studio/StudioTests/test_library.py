@@ -198,9 +198,39 @@ class Placing(_Design, unittest.TestCase):
         (screw,) = library.insert(self.doc, "Socket head screw", "M6", length=12, at=[(mouth.origin, DOWN)])
         self.assertEqual([j.JointType for j in self.joined(screw, nut)], ["Fixed"])
 
+    def seat(self):
+        """A bearing's seat in the plate's top: 28 across, 8 deep, at (30, 20), a 12.7 hole on through."""
+        for radius, height, z in ((14, 8, 2), (6.35, 10, 0)):
+            cut = self.plate.newObject("PartDesign::SubtractiveCylinder", "Seat")
+            cut.Radius, cut.Height = radius, height
+            cut.Placement.Base = V(30, 20, z)
+        self.doc.recompute()
+
+    def test_a_bearing_on_its_seats_floor_goes_into_the_seat(self):
+        # engine batch 7 (POLISH #98): the bearing went where the seat's floor was clicked, into the metal
+        self.seat()
+        (bearing,) = library.insert(self.doc, "Ball bearing", "6001", at=[(V(40, 20, 2), DOWN, self.plate)])
+        box = bearing.Shape.BoundBox
+        self.assertAlmostEqual(box.Center.x, 30, places=4, msg="on the seat's axis")
+        self.assertAlmostEqual(box.Center.y, 20, places=4)
+        self.assertAlmostEqual(box.ZMin, 2, places=4, msg="down on the floor")
+        self.assertAlmostEqual(box.ZMax, 10, places=4, msg="flush with the top")
+        self.assertEqual([j.JointType for j in self.joined(bearing, self.plate)], ["Fixed"], "pressed in")
+
+    def test_a_bearing_on_the_face_beside_its_seat_goes_into_it(self):
+        self.seat()
+        (bearing,) = library.insert(self.doc, "Ball bearing", "6001", at=[(V(48, 20, 10), DOWN, self.plate)])
+        self.assertAlmostEqual(bearing.Shape.BoundBox.Center.x, 30, places=4)
+        self.assertAlmostEqual(bearing.Shape.BoundBox.ZMin, 2, places=4)
+
     def test_beside_the_design_with_nowhere_given(self):
         (washer,) = library.insert(self.doc, "Washer", "M8")
         self.assertTrue(library.is_library_part(washer))
+        # engine batch 7 (POLISH #107): the back bearing, put in with nothing picked, was at the origin inside the
+        # crankcase, where nobody could see it, let alone click it for its joint
+        self.assertGreater(washer.Shape.BoundBox.XMin, self.plate.Shape.BoundBox.XMax, "past the design, as it says")
+        (pin,) = library.insert(self.doc, "Dowel pin", "4 mm", length=8)
+        self.assertGreater(pin.Shape.BoundBox.XMin, washer.Shape.BoundBox.XMax, "and the next past that")
 
     def test_the_users_own(self):
         folder = tempfile.mkdtemp()

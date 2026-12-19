@@ -187,11 +187,20 @@ def new_part():
     return body
 
 
+def picked_in_design():
+    """The design's part each pick is on (None for a pick on no part), in the tree or the view: a part inserted
+    linked is the link, not the part in its own file a click lands on (POLISH #108)."""
+    found = []
+    for pick in FreeCADGui.Selection.getSelectionEx("", 0):
+        for sub in pick.SubElementNames or ("",):
+            found.append(assembly_service.picked_part(pick.Object, sub))
+    return found
+
+
 def picked_parts():
     """The parts of an assembly picked (in the tree or the view); empty if anything else is picked."""
     found = []
-    for pick in FreeCADGui.Selection.getSelectionEx():
-        part = assembly_service.part_of(pick.Object)
+    for part in picked_in_design():
         holder = part.getParentGeoFeatureGroup() if part is not None else None
         if holder is None or holder.TypeId != assembly_service.ASSEMBLY:
             return []

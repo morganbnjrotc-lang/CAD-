@@ -33,8 +33,9 @@ def icon_path():
 
 
 def picked_part():
-    for obj in FreeCADGui.Selection.getSelection():
-        part = assembly.part_of(obj)
+    from studio.shell import assembly as assembly_shell
+
+    for part in assembly_shell.picked_in_design():
         if part is not None and part.getParentGeoFeatureGroup() is not None:
             return part
     return None
@@ -104,7 +105,7 @@ def keep_box(*_):
 
 
 class SnapBox(QtWidgets.QFrame):
-    """The box after a snap: Flush or Offset, Flip, Keep or Undo."""
+    """The box after a snap: Flush, Offset or Centered, Flip, Keep or Undo."""
 
     def __init__(self, part, other, joint, kind):
         super().__init__(FreeCADGui.getMainWindow())
@@ -131,9 +132,14 @@ class SnapBox(QtWidgets.QFrame):
         self.distance.setProperty("rawValue", 0.0)
         self.distance.setEnabled(False)
         self.distance.setToolTip("How far it stands out of the face (less than 0: deeper in)")
+        self.centered = QtWidgets.QRadioButton("Centered", objectName="snapCentered")
+        self.centered.setToolTip("In the middle of its hole, sticking out the same each side (a pin through both "
+                                 "sides of a piston)")
+        self._can_center()
         where.addWidget(self.flush)
         where.addWidget(self.offset)
         where.addWidget(self.distance)
+        where.addWidget(self.centered)
         rows.addLayout(where)
         buttons = QtWidgets.QHBoxLayout()
         self.flip_button = QtWidgets.QPushButton("Flip", objectName="snapFlip")
@@ -152,7 +158,8 @@ class SnapBox(QtWidgets.QFrame):
         hint = QtWidgets.QLabel("Enter keeps it, Esc undoes the snap", objectName="snapHint")
         hint.setEnabled(False)
         rows.addWidget(hint)
-        self.flush.toggled.connect(self._flush_toggled)
+        for button in (self.flush, self.offset, self.centered):
+            button.toggled.connect(self._where_toggled)
         self.distance.valueChanged.connect(self._distance_changed)
         self.flip_button.clicked.connect(self.flip)
         self.keep_button.clicked.connect(self.keep)
@@ -184,14 +191,36 @@ class SnapBox(QtWidgets.QFrame):
     # -- what the box changes ------------------------------------------------------------------------------------
 
     def offset_now(self):
-        return 0.0 if self.flush.isChecked() else float(self.distance.property("rawValue"))
+        if self.flush.isChecked():
+            return 0.0
+        if self.centered.isChecked():
+            middle = service.centered(self.joint)
+            if middle is not None:
+                return middle
+        return float(self.distance.property("rawValue"))
 
-    def _flush_toggled(self, flush):
-        self.distance.setEnabled(not flush)
+    def _can_center(self):
+        """Centered only for a pin in a hole that has a middle (POLISH #102)."""
+        can = service.can_center(self.joint)
+        self.centered.setEnabled(can)
+        if not can and self.centered.isChecked():
+            self.flush.setChecked(True)
+
+    def _where_toggled(self, on):
+        if not on:  # the button that went off: the one going on does the work
+            return
+        self.distance.setEnabled(self.offset.isChecked())
+        if self.centered.isChecked():
+            self._show_distance(self.offset_now())  # how far out the middle is, for Offset to start from
         self._apply()
 
+    def _show_distance(self, value):
+        self.distance.blockSignals(True)
+        self.distance.setProperty("rawValue", float(value))
+        self.distance.blockSignals(False)
+
     def _distance_changed(self, *_):
-        if not self.flush.isChecked():
+        if self.offset.isChecked():
             self._apply()
 
     def _apply(self):
@@ -207,6 +236,9 @@ class SnapBox(QtWidgets.QFrame):
             return
         try:
             self.joint = service.flip(self.joint)
+            self._can_center()
+            if self.centered.isChecked():
+                self._apply()  # the middle from the other side
         except Exception as e:  # noqa: BLE001
             say(f"Couldn't flip {self.part.Label}: {e}")
 
@@ -333,7 +365,9 @@ def _dragged(doc_name, assembly_name, sub):
         return
     grabbed = made.getSubObject(sub, retType=1)
     part = assembly.part_of(grabbed) if grabbed is not None else None
-    if part is not None:
+    from studio.services import motion
+
+    if part is not None and not motion.is_held(part):  # one its joints hold only moved as they let it (#115)
         run(part)
 
 

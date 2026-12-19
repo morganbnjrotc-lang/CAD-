@@ -42,6 +42,26 @@ class InsertPart(unittest.TestCase):
                 FreeCAD.closeDocument(name)
         settle(50)
 
+    def test_a_linked_part_picked_in_the_view_is_picked(self):
+        """Engine batch 7 (POLISH #108): with the linked spark plug clicked in the view, Snap Together, Ground and
+        Building Block Point were greyed out: the click picks a face of the plug's own file."""
+        self.doc.saveAs(os.path.join(self.folder, self.doc.Name + ".FCStd"))
+        parts, problem = assembly_shell.insert_file(self.source, link=True)
+        self.assertEqual(problem, "")
+        (link,) = parts
+        made = assembly.assembly_of(self.doc)
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{link.Name}.Box.Face1")
+        settle(100)
+        for command in ("Studio_SnapTogether", "Studio_Ground", "Studio_BlockPoint"):
+            self.assertTrue(FreeCADGui.Command.get(command).isActive(), command)
+        from studio.shell import blocks as blocks_shell, snap as snap_shell
+
+        self.assertIs(snap_shell.picked_part(), link)
+        self.assertIs(blocks_shell.picked_part(), link)
+        self.assertEqual(assembly_shell.picked_parts(), [link])
+        FreeCADGui.Selection.clearSelection()
+
     def test_it_is_in_assemble_and_active_with_a_design(self):
         self.assertTrue(FreeCADGui.Command.get("Studio_InsertPart").isActive())
 

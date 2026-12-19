@@ -172,6 +172,76 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         settle(200)
         self.assertIsNone(self.joint_between(self.pin, self.plate), "Ctrl+Z undoes the snap")
 
+    def test_centered(self):
+        """Engine batch 7 (POLISH #102): the wrist pin through both sides of the piston's skirt, in the middle."""
+        box = self.snapped()
+        self.assertTrue(box.centered.isEnabled(), "a hole through the plate")
+        box.centered.setChecked(True)
+        settle()
+        bound = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(bound.ZMax, 15, places=4, msg="20 long, its middle in the plate's middle")
+        self.assertAlmostEqual(bound.ZMin, -5, places=4)
+        self.assertAlmostEqual(box.distance.property("rawValue"), 5, places=4, msg="the box says how far out")
+        self.assertFalse(box.distance.isEnabled(), "worked out, not typed")
+        box.flush.setChecked(True)
+        settle()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 10, places=4, msg="flush again")
+        box.centered.setChecked(True)
+        settle()
+        box.keep()
+        settle()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 15, places=4, msg="kept in the middle")
+
+    def start_a_joint(self):
+        """The Joint tool, its first spot picked: a face of another part (FreeCAD's panel then undoes its last
+        solve)."""
+        from studio.shell import joints as joints_shell
+
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.runCommand("Studio_Joint", 0)
+        settle(100)
+        panel = joints_shell.current_panel()
+        self.assertIsNotNone(panel, "the Joint tool opened")
+        self.addCleanup(lambda: joints_shell.current_panel() and joints_shell.current_panel().reject())
+        rod = next(o for o in self.small.Group if o.TypeId == "PartDesign::AdditiveCylinder")
+        middle = self.small.getSubObject(f"{rod.Name}.Face1").CenterOfMass
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.made.Name, f"{self.small.Name}.{rod.Name}.Face1",
+                                          middle.x, middle.y, middle.z)
+        settle(200)
+        return panel
+
+    def test_centered_stays_when_a_joint_is_started(self):
+        """Engine batch 7, step 34 (POLISH #113): the wrist pin, centered and kept, jumped back flush with the piston's
+        side (and turned over) at the first pick of the next joint, and the rod went after it."""
+        box = self.snapped()
+        box.centered.setChecked(True)
+        settle()
+        box.keep()
+        settle()
+        kept = FreeCAD.Placement(self.pin.Placement)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMax, 15, places=4)
+        self.start_a_joint()
+        self.assertTrue(self.pin.Placement.isSame(kept, 1e-6), f"where it was kept: {self.pin.Placement}")
+
+    def test_a_snap_stays_when_a_joint_is_started(self):
+        box = self.snapped()
+        box.keep()
+        settle()
+        kept = FreeCAD.Placement(self.pin.Placement)
+        self.start_a_joint()
+        self.assertTrue(self.pin.Placement.isSame(kept, 1e-6), f"where it was kept: {self.pin.Placement}")
+
+    def test_flipped_stays_when_a_joint_is_started(self):
+        box = self.snapped()
+        box.flip_button.click()
+        settle()
+        box.keep()
+        settle()
+        kept = FreeCAD.Placement(self.pin.Placement)
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 0, places=4, msg="in from below")
+        self.start_a_joint()
+        self.assertTrue(self.pin.Placement.isSame(kept, 1e-6), f"where it was kept: {self.pin.Placement}")
+
     def test_flip(self):
         box = self.snapped()
         box.flip_button.click()

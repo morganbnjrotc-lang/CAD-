@@ -49,6 +49,9 @@ class Point:
     along: FreeCAD.Vector = None  # a slot's or tongue's long way
     length: float = 0.0  # a slot's or tongue's overall length
     thread: str = ""  # a thread's size name ("M6x1.0", "1/4-20")
+    sink: float = 0.0  # a hole's countersink or chamfer: how far its face is out from the point (a flat head sits there)
+    countersunk: bool = False  # a pin's or screw's root in a cone widening away from it: it nests in a countersink
+    pressed: bool = False  # a bearing's outside: pressed into its seat, held there
     placed: int = -1  # its place among the part's placed points; -1 when found
 
     def __eq__(self, other):
@@ -81,38 +84,68 @@ def found(part):
     for surface, faces, low, high in rounds:
         result += _round_points(part, shape, surface, faces, low, high, threads)
     result += _slots(part, shape, halves)
+    if _is_bearing(part):  # its outside pressed into a seat, a shaft turning in its bore (POLISH #99)
+        for point in result:
+            point.pressed = point.kind == "pin"
     return result
 
 
+def _is_bearing(part):
+    from studio.services import library
+
+    return getattr(part, library.ITEM, "") == "Ball bearing"
+
+
 def _round_faces(shape):
-    """Round faces grouped by their cylinder (one going round in pieces counts once): [(a cylinder, its faces, its
-    span along the axis)] going all the way round, and the half-round ones [(face, cylinder)]."""
+    """Round faces grouped by their cylinder, a stretch along its axis going all the way round each (one going round
+    in pieces counts once): [(a cylinder, its faces, its span along the axis)]; and the half-round ones [(face,
+    cylinder)]. Stretches of one cylinder apart along it are each their own: the crankcase's two bearing seats, one
+    in each boss, were taken for one face going round twice (engine batch 7, POLISH #96)."""
     groups = []
     halves = []
     for face in shape.Faces:
         surface = face.Surface
         if surface.TypeId != "Part::GeomCylinder":
             continue
-        u0, u1, v0, v1 = face.ParameterRange
         for group in groups:
             other = group[0]
             if (abs(other.Radius - surface.Radius) < TOLERANCE and other.Axis.cross(surface.Axis).Length < TOLERANCE
                     and _off_axis(other, surface.Center) < TOLERANCE):
                 group[1].append(face)
-                group[2] += u1 - u0
                 break
         else:
-            groups.append([surface, [face], u1 - u0])
+            groups.append([surface, [face]])
+        u0, u1, v0, v1 = face.ParameterRange
         if abs((u1 - u0) - math.pi) < 1e-6:
             halves.append((face, surface))
     rounds = []
-    for surface, faces, turned in groups:
-        if abs(turned - 2 * math.pi) > 1e-6:
-            continue
-        axis = V(surface.Axis).normalize()
-        along = [(_param(surface, v)) for f in faces for v in f.ParameterRange[2:]]
-        rounds.append((surface, faces, min(along), max(along)))
+    for surface, faces in groups:
+        rounds += _stretches(surface, faces)
     return rounds, halves
+
+
+def _stretches(surface, faces):
+    """`faces` of one cylinder (`surface`) as the stretches along its axis they go all the way round: [(surface, the
+    faces, low, high)], low and high along `surface`'s axis from its center."""
+    axis = V(surface.Axis).normalize()
+    spans = []
+    for face in faces:
+        u0, u1, v0, v1 = face.ParameterRange
+        own = face.Surface
+        ends = [(own.Center + V(own.Axis).normalize() * _param(own, v) - surface.Center).dot(axis) for v in (v0, v1)]
+        spans.append((min(ends), max(ends), u1 - u0, face))
+    cuts = sorted({round(end, 9) for low, high, _turn, _face in spans for end in (low, high)})
+    result = []
+    for low, high in zip(cuts, cuts[1:]):
+        covering = [s for s in spans if s[0] <= low + TOLERANCE and s[1] >= high - TOLERANCE]
+        if abs(sum(s[2] for s in covering) - 2 * math.pi) > 1e-6:
+            continue  # not all the way round here: none of it, or a slot's half
+        if result and abs(result[-1][3] - low) < TOLERANCE:  # going on from the stretch before
+            result[-1][1].extend(s[3] for s in covering if s[3] not in result[-1][1])
+            result[-1][3] = high
+        else:
+            result.append([surface, [s[3] for s in covering], low, high])
+    return [tuple(r) for r in result]
 
 
 def _param(surface, v):
@@ -155,35 +188,61 @@ def _inside(shape, point):
     return any(solid.isInside(point, TOLERANCE, False) for solid in shape.Solids)
 
 
-def _open(shape, at, out, radius, inward=False):
-    """Whether a round face's end opens out of the part, read from the face beyond its round edge there: a flat
-    face facing out is an opening (a top, a counterbore's floor); one facing back is a bottom; a hole's cone
-    widening out is a countersink (open), narrowing is a drill point (closed). Otherwise, whether it is clear just
-    past the end."""
+def _beyond(shape, at, radius):
+    """The faces beyond a round face's end at `at`: those on its round edge there but itself."""
     import Part
 
-    edge = None
     for candidate in shape.Edges:
         curve = circle_of(candidate)
         if curve is not None and abs(curve.Radius - radius) < TOLERANCE and (curve.Center - at).Length < TOLERANCE:
-            edge = candidate
-            break
-    if edge is not None:
-        for face in shape.ancestorsOfType(edge, Part.Face):
-            surface = face.Surface
-            if surface.TypeId == "Part::GeomCylinder" and abs(surface.Radius - radius) < TOLERANCE:
-                continue  # the round face itself
-            if surface.TypeId == "Part::GeomPlane":
-                u0, u1, v0, v1 = face.ParameterRange
-                facing = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2).dot(out)
-                if facing > 0.99:
-                    return True
-                if facing < -0.99:
-                    return False
-            elif surface.TypeId == "Part::GeomCone" and inward:
-                offset = face.CenterOfMass - at
-                across = (offset - out * offset.dot(out)).Length
-                return across > radius  # a countersink widens out; a drill point narrows
+            for face in shape.ancestorsOfType(candidate, Part.Face):
+                surface = face.Surface
+                if not (surface.TypeId == "Part::GeomCylinder" and abs(surface.Radius - radius) < TOLERANCE):
+                    yield face
+            return
+
+
+def _cone(face, at, out):
+    """(how far from the axis a cone beyond a round end gets, how far out along it): read from its corners, as a
+    whole cone's middle is on its axis."""
+    widest = reach = 0.0
+    for vertex in face.Vertexes:
+        offset = vertex.Point - at
+        along = offset.dot(out)
+        widest = max(widest, (offset - out * along).Length)
+        reach = max(reach, along)
+    return widest, reach
+
+
+def _widening(shape, at, out, radius):
+    """How far out a cone widening beyond a round face's end at `at` reaches (a countersink, a chamfered mouth, a
+    countersunk head); 0 if there is none."""
+    for face in _beyond(shape, at, radius):
+        if face.Surface.TypeId == "Part::GeomCone":
+            widest, reach = _cone(face, at, out)
+            return reach if widest > radius + TOLERANCE else 0.0
+    return 0.0
+
+
+def _open(shape, at, out, radius, inward=False):
+    """Whether a round face's end opens out of the part, read from the face beyond its round edge there: a flat
+    face facing out is an opening (a top, a counterbore's floor); one facing back is a bottom; a hole's cone
+    widening out is a countersink (open), narrowing is a drill point (closed); a pin's narrowing is a chamfered tip
+    (open: the crankshaft's flywheel seat, POLISH #97), widening it stands on. Otherwise, whether it is clear just
+    past the end."""
+    for face in _beyond(shape, at, radius):
+        surface = face.Surface
+        if surface.TypeId == "Part::GeomPlane":
+            u0, u1, v0, v1 = face.ParameterRange
+            facing = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2).dot(out)
+            if facing > 0.99:
+                return True
+            if facing < -0.99:
+                return False
+        elif surface.TypeId == "Part::GeomCone":
+            widest, _reach = _cone(face, at, out)
+            widens = widest > radius + TOLERANCE
+            return widens if inward else not widens
     return not _inside(shape, at + out * PROBE)
 
 
@@ -197,14 +256,16 @@ def _round_points(part, shape, surface, faces, low, high, threads):
     result = []
     if inward:  # a hole: a point at each mouth, facing out of it
         for at, out in open_ends:
-            result.append(Point("hole", size, at, out, depth, _spot(part, shape, at, surface.Radius)))
+            result.append(Point("hole", size, at, out, depth, _spot(part, shape, at, surface.Radius, faces),
+                                sink=_widening(shape, at, out, surface.Radius)))
     elif len(open_ends) == 1:  # a pin standing on the part: its root is the other end
         (tip, out), = open_ends
         root = next(at for at, _ in ends if (at - tip).Length > TOLERANCE)
-        result.append(Point("pin", size, root, out, depth, _spot(part, shape, root, surface.Radius)))
+        result.append(Point("pin", size, root, out, depth, _spot(part, shape, root, surface.Radius, faces),
+                            countersunk=_widening(shape, root, out * -1, surface.Radius) > 0))
     elif len(open_ends) == 2:  # a loose pin: either end first
         for at, out in ends:
-            result.append(Point("pin", size, at, out * -1, depth, _spot(part, shape, at, surface.Radius)))
+            result.append(Point("pin", size, at, out * -1, depth, _spot(part, shape, at, surface.Radius, faces)))
     for point in result:
         for thread in threads:
             if thread["kind"] != ("threaded hole" if inward else "screw"):
@@ -217,12 +278,17 @@ def _round_points(part, shape, surface, faces, low, high, threads):
     return result
 
 
-def _spot(part, shape, center, radius):
-    """(part, [element]): the round edge centered at `center`, as a joint takes it."""
+def _spot(part, shape, center, radius, faces=()):
+    """(part, [element]): the round edge centered at `center`, as a joint takes it; else the round face itself (a
+    hole through a round wall, its ends no circles: the piston's wrist pin hole, POLISH #101)."""
     for n, edge in enumerate(shape.Edges, 1):
         curve = circle_of(edge)
         if curve is not None and abs(curve.Radius - radius) < TOLERANCE and (curve.Center - center).Length < TOLERANCE:
             return part, [_sub(part, f"Edge{n}")]
+    for face in faces:
+        for n, candidate in enumerate(shape.Faces, 1):
+            if candidate.isSame(face):
+                return part, [_sub(part, f"Face{n}")]
     return None
 
 
@@ -237,7 +303,7 @@ def _threads(part):
     from studio.services import holes, shaft_threads, threads
 
     found_threads = []
-    place = part.getGlobalPlacement() if hasattr(part, "getGlobalPlacement") else part.Placement
+    place = assembly.placement_of(part)
     for obj in getattr(part, "Group", []):
         if obj.TypeId == "PartDesign::Hole" and obj.Threaded and obj.Profile:
             centers, _start, normal = holes._centers_and_plane(obj)  # its sketch's circles and points

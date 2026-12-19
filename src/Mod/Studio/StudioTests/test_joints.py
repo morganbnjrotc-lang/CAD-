@@ -254,6 +254,64 @@ class FaceToFace(_Joined, unittest.TestCase):
         self.assertGreater(self.overlap(), 1, "and it stays so")
 
 
+class AsBuilt(_Joined, unittest.TestCase):
+    """Parts already lined up on the joint's axis stay where they were built (engine batch 7, POLISH #100): the
+    crankshaft, made in place through its bearings, moved 1/16 in when joined by the journal's end, 5/16 in by its
+    face, to put FreeCAD's spots together. Fusion's As-built Joint; a Rigid one, or parts not lined up, still come
+    together."""
+
+    BUILT = FreeCAD.Placement(V(10, 10, 25), FreeCAD.Rotation(Z, 37))  # 5 mm over the block's top, on its middle
+
+    def built(self, placement=None):
+        self.pin.Placement = FreeCAD.Placement(placement or self.BUILT)
+        self.doc.recompute()
+
+    def test_a_part_already_on_the_axis_stays_where_it_is(self):
+        for kind in ("Revolute", "Cylindrical", "Slider"):
+            with self.subTest(kind):
+                self.built()
+                joint = self.join(kind)
+                self.assertSame(self.pin.Placement, self.BUILT, f"{kind}: where it was built")
+                self.assertTrue(joints.is_met(joint), kind)
+                self.tearDown_joint()
+
+    def test_it_still_moves_as_its_kind_says(self):
+        self.built()
+        self.join("Revolute")
+        self.assertSame(self.nudged(turn(30)), turn(30), "turned")
+        self.assertSame(self.nudged(slide(5)), FreeCAD.Placement(), "slid: back")
+        self.assertOnTheAxis(self.nudged(ACROSS))
+
+    def test_the_next_joint_leaves_it_where_it_was_built(self):
+        """FreeCAD keeps where the parts were before it brought the spots together, and puts them back there when a
+        joint is started: the crankshaft, joined as built, went back to that, turned a quarter and 5/16 in along, as
+        the connecting rod's joint began."""
+        self.built()
+        self.join("Revolute")
+        wheel = assembly.new_part(self.doc)
+        ring = wheel.newObject("PartDesign::AdditiveCylinder", "Ring")
+        ring.Radius, ring.Height = 8, 4
+        wheel.Placement = FreeCAD.Placement(V(10, 10, 40), FreeCAD.Rotation())  # on the pin's axis, above its top
+        self.doc.recompute()
+        joints.make(self.doc, "Cylindrical", (self.pin, ["Cylinder.Face3"]), (wheel, ["Ring.Face2"]))
+        self.assertSame(self.pin.Placement, self.BUILT, "the pin where it was built")
+        self.assertSame(wheel.Placement, FreeCAD.Placement(V(10, 10, 40), FreeCAD.Rotation()), "and the wheel")
+
+    def test_rigid_still_brings_it_together(self):
+        self.built()
+        self.join("Rigid")
+        self.doc.recompute()
+        self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg="down on the block")
+
+    def test_a_part_off_the_axis_comes_to_it(self):
+        self.built(FreeCAD.Placement(V(13, 10, 25), FreeCAD.Rotation()))
+        self.join("Revolute")
+        self.doc.recompute()
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.Center.x, 10, places=4)
+        self.assertAlmostEqual(box.ZMin, 20, places=4)
+
+
 class _Practice:
     """The user's practice design (2026-12-01): a base block (grounded, the first part), a pin and a wheel."""
 

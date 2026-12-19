@@ -4,7 +4,8 @@
 A part brought near another snaps where their building block points (studio.services.blocks) fit, and the joint
 is made for it:
 
-- a pin into a hole of its size: Revolute, the pin turning in its hole;
+- a pin into a hole of its size: Revolute, the pin turning in its hole; a bearing's outside into its seat: Rigid,
+  pressed in (a shaft turns in its bore);
 - a screw into a threaded hole of its size: Rigid, fastened, its head flush on the face (the screw's point is where
   its threads start, under its head);
 - a screw through a plain hole of its size: Revolute;
@@ -13,15 +14,20 @@ is made for it:
 "Of its size": within half a millimeter or a tenth of the hole's size, whichever is more (a screw and a threaded
 hole: the same thread size); a screw goes through any plain hole from its own size to a coarse clearance (a quarter
 more and half a millimeter: ISO 273's, and an inch screw's 1/32 in, which the tenth missed, so an inch screw in its
-clearance hole was never joined). The pin's (screw's, tongue's) point goes to the hole's mouth, the pin pointing in.
+clearance hole was never joined). The pin's (screw's, tongue's) point goes to the hole's mouth, the pin pointing in;
+a countersunk head into its countersink, any other end onto the face above a countersink or chamfer (a spark plug's
+seat on the head).
 A part goes in from the side it is on, its end flush with that face (the user, 2026-12-04: a pin let go over a
 plate went in from below and stood up through it; "it should remain flush with the plate unless stated
 otherwise"); then the nearest fitting pair wins, within `near` (20 mm, or three times their size). Parts already
-joined to each other aren't snapped again.
+joined to each other aren't snapped again, and a hole with a part already in it takes no other (the spark plug's
+terminal went into the piston's wrist pin hole, the pin in it: POLISH #105), nor one whose way out a part shown is in,
+as far as the part coming is long (the plug went in from the combustion chamber, the piston below it: #106).
 
 After a snap (the box the app shows, studio.shell.snap): `adjust` sets how far the part stands out of the face
 (0: flush; less than 0: deeper in), `flip` puts it in from the other side of a hole that goes through (`can_flip`).
-A snap remembers on its joint what it was made from (hidden properties) for these. The joint is FreeCAD's, its frames set exactly through FreeCAD's joint offsets (on the
+`centered` is where a pin through a hole sits in the middle of it (`can_center`: the piston's wrist pin through
+both sides of its skirt). A snap remembers on its joint what it was made from (hidden properties) for these. The joint is FreeCAD's, its frames set exactly through FreeCAD's joint offsets (on the
 spots' own frames), so it follows the parts as they change.
 """
 
@@ -56,7 +62,9 @@ def joint_for(a, b):
     if male.kind == "screw" and female.kind == "hole":
         return "Revolute" if _passes(male.size, female.size) else None
     if male.kind == "pin" and female.kind == "hole":
-        return "Revolute" if _fits(male.size, female.size) else None
+        if not _fits(male.size, female.size):
+            return None
+        return "Rigid" if male.pressed else "Revolute"
     if male.kind == "tongue" and female.kind in ("slot", "groove"):
         return "Slider" if _fits(male.size, female.size) else None
     return None
@@ -64,7 +72,8 @@ def joint_for(a, b):
 
 def nearest(part, near=None, by="tip", among=None):
     """(distance, kind, the part's point, the other part, its point) for the nearest fitting pair, or None.
-    `near`: how far apart they may be (None: `NEAR` or `NEAR_SIZES` times their size; 0: any distance). `by`:
+    `near`: how far apart they may be (None: `NEAR` or `NEAR_SIZES` times their size; 0: any distance, and then a
+    point of the part's own size before a looser one). `by`:
     "tip", a pin's (screw's, tongue's) end that goes in first is measured to the hole's mouth, as when a part is
     let go over a hole; "root", where it would sit, as when it was put at the hole. `among`: only these parts (a
     screw seated in the part it was put on, not one it goes on through)."""
@@ -75,6 +84,7 @@ def nearest(part, near=None, by="tip", among=None):
     joined = _joined_to(made, part)
     own = [p for p in blocks.points(part) if p.spot is not None]
     middles = {}
+    shapes = _Lazy(lambda: _shapes(doc))
     best = None
     for other in assembly.parts(doc) if among is None else among:
         if other == part or other in joined:
@@ -93,10 +103,73 @@ def nearest(part, near=None, by="tip", among=None):
                 male_part = part if mine.kind in MALE else other
                 if male_part not in middles:
                     middles[male_part] = male_part.Shape.BoundBox.Center
-                rank = (_side(middles[male_part], mine, theirs),) + _rank(apart, kind, mine, theirs)
-                if best is None or rank < best[0]:
-                    best = (rank, apart, kind, mine, other, theirs)
+                # from any distance (Snap Together) a point of its own size before a looser one: the spark plug's
+                # 6 mm terminal went into the rod's free 1/4 in hole, not the head's thread (POLISH #111)
+                loose = 1 if near == 0 and abs(mine.size - theirs.size) > 1e-3 else 0
+                rank = (_side(middles[male_part], mine, theirs), loose) + _rank(apart, kind, mine, theirs)
+                if best is not None and rank >= best[0]:
+                    continue
+                female, owner = (theirs, other) if theirs.kind in FEMALE else (mine, part)
+                size = (mine if mine.kind in MALE else theirs).size
+                if _filled(female, owner, male_part, size, shapes) or _blocked(female, owner, male_part, size, shapes):
+                    continue
+                best = (rank, apart, kind, mine, other, theirs)
     return None if best is None else best[1:]
+
+
+def _shapes(doc):
+    """Each part's shape and box, looked up once a snap (`_filled`, `_blocked`): [(part, shape, box)]."""
+    import Part
+
+    found = []
+    for part in assembly.parts(doc):
+        shape = Part.getShape(part)
+        if not shape.isNull() and shape.Solids:
+            found.append((part, shape, shape.BoundBox))
+    return found
+
+
+class _Lazy:
+    def __init__(self, make):
+        self._make, self._value = make, None
+
+    def __call__(self):
+        if self._value is None:
+            self._value = self._make()
+        return self._value
+
+
+def _filled(point, owner, coming, size, shapes):
+    """Whether `owner`'s hole or slot at `point` has a part in it already, just inside its mouth (not `coming`): looked
+    for where the pin (`size` across) coming would be, so a shaft through a bearing's seat doesn't fill the seat."""
+    out = V(point.direction)
+    across = _across(out) * (0.45 * size)
+    inside = point.origin - out * min(1.0, max(point.depth, 0.2) / 2)
+    probes = (inside + across, inside - across)
+    for part, shape, box in shapes():
+        if part in (owner, coming):
+            continue
+        for probe in probes:
+            if box.isInside(probe) and any(solid.isInside(probe, 1e-6, True) for solid in shape.Solids):
+                return True
+    return False
+
+
+def _blocked(point, owner, coming, size, shapes):
+    """Whether a part shown, but `owner` and `coming`, is in the way out of `owner`'s hole or slot at `point`, as far as
+    `coming` is long: looked for at the edge of the pin (`size` across) coming in, so a shaft through a bearing's seat
+    isn't in a bearing's way."""
+    out = V(point.direction)
+    across = _across(out) * (0.45 * size)
+    reach = coming.Shape.BoundBox.DiagonalLength
+    spots = [point.origin + out * (reach * f) + side for f in (0.05, 0.25, 0.5, 0.75, 1.0) for side in (across, -across)]
+    for part, shape, box in shapes():
+        if part in (owner, coming) or not getattr(part, "Visibility", True):
+            continue
+        for spot in spots:
+            if box.isInside(spot) and any(solid.isInside(spot, 1e-6, True) for solid in shape.Solids):
+                return True
+    return False
 
 
 def _rank(apart, kind, mine, theirs):
@@ -141,10 +214,10 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     import UtilsAssembly
 
     made = assembly.mark(assembly.assembly_of(fixed_part.Document))
-    before = (fixed_part.getGlobalPlacement(), moving_part.getGlobalPlacement())  # where the points were found
+    before = (assembly.placement_of(fixed_part), assembly.placement_of(moving_part))  # where the points were found
     refs = {fixed_part.Name: joints._reference(fixed.spot), moving_part.Name: joints._reference(moving.spot)}
-    offsets = {fixed_part.Name: _offset(refs[fixed_part.Name], _frame(kind, fixed)),
-               moving_part.Name: _offset(refs[moving_part.Name], _frame(kind, moving))}
+    offsets = {fixed_part.Name: _offset(refs[fixed_part.Name], _frame(kind, fixed, _lift(fixed, moving))),
+               moving_part.Name: _offset(refs[moving_part.Name], _frame(kind, moving, _lift(moving, fixed)))}
     joint = assembly.joint_group(made).newObject("App::FeaturePython", kind)
     JointObject.Joint(joint, JointObject.JointTypes.index(joints.KINDS[kind]))
     joint.Label = kind
@@ -160,9 +233,17 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     if not _pointing_in(moving_part, was, moving, fixed):  # FreeCAD's solve may turn a symmetric joint round
         joint.Proxy.flipOnePart(joint)
         made.solve()
+    _settled(made)
     _remember(joint, kind, before, fixed, moving, offsets[fixed_part.Name])
     joint.StudioSnapFixed = fixed_part.Name
     return joint
+
+
+def _settled(made):
+    """The parts' places now the ones FreeCAD's assembly goes back to (its undo of its last solve, run at the next
+    joint's first pick): it had kept them before the snap turned the part round or moved it out, and the wrist pin,
+    centered, went back flush with the piston's side and turned over (engine batch 7, POLISH #113)."""
+    made.solve(True)
 
 
 SNAP = (  # on a snap's joint: what it was made from (hidden)
@@ -216,7 +297,9 @@ def adjust(joint, offset):
     else:
         joint.Offset2 = placed
     joint.StudioSnapOffset = float(offset)
-    assembly.assembly_of(joint.Document).solve()
+    made = assembly.assembly_of(joint.Document)
+    made.solve()
+    _settled(made)
 
 
 def can_flip(joint):
@@ -238,6 +321,29 @@ def flip(joint):
     if offset:
         adjust(made, offset)
     return made
+
+
+def can_center(joint):
+    """Whether the snapped part is a pin in a hole with a middle to go to: one going through (or more of its size on
+    its line, as through both sides of a piston's skirt)."""
+    return centered(joint) is not None
+
+
+def centered(joint):
+    """How far out of the face (as `adjust` takes it) the snapped pin sits in the middle of its hole's line through
+    the part: the middle of its mouths furthest apart (POLISH #102); None for a hole with one way in, or not a pin."""
+    fixed, hole, _moving, end = _made_from(joint)
+    if hole is None or end is None or end.kind != "pin" or hole.kind != "hole":
+        return None
+    out = V(hole.direction)
+    along = [(p.origin - hole.origin).dot(out) for p in blocks.points(fixed)
+             if p.kind == hole.kind and abs(p.size - hole.size) < 1e-6 and p.direction.cross(out).Length < 1e-4
+             and (p.origin - hole.origin).cross(out).Length < 1e-4]
+    if len(along) < 2:
+        return None
+    middle = (min(along) + max(along)) / 2  # along the hole's way out, from its mouth
+    face = _lift(hole, end)
+    return end.depth / 2 + middle - face  # the pin's root half its length out from the middle
 
 
 def take_off(part):
@@ -286,7 +392,7 @@ def point_along(part, origin, direction):
     exact = _point_at(part, origin, direction)
     if exact is not None:
         return exact
-    place = part.getGlobalPlacement()
+    place = assembly.placement_of(part)
     at, way = place.multVec(origin), place.Rotation.multVec(direction)
     for point in blocks.points(part):
         if point.spot is not None and (point.direction - way).Length < 1e-4 and                 (at - point.origin).cross(way).Length < 1e-4:
@@ -304,7 +410,7 @@ def _made_from(joint):
 
 
 def _point_at(part, origin, direction):
-    place = part.getGlobalPlacement()
+    place = assembly.placement_of(part)
     at, way = place.multVec(origin), place.Rotation.multVec(direction)
     for point in blocks.points(part):
         if point.spot is not None and (point.origin - at).Length < 1e-4 and (point.direction - way).Length < 1e-4:
@@ -332,9 +438,16 @@ def _pointing_in(part, was, point, other):
     return moved.Rotation.multVec(point.direction).dot(other.direction) < -0.9
 
 
-def _frame(kind, point):
-    """Where the joint's frame goes on a point, in the design: at the point; its Z out of a hole (into a pin, so the
-    two line up with the pin pointing in), or along a slot for a slider (its X then out of the slot)."""
+def _lift(point, other):
+    """How far out of `point` (a hole's) the joint's frame goes to meet `other`: onto the face above a countersink or
+    chamfer, unless `other` is a countersunk head, which nests in it (POLISH #103); 0 for a pin."""
+    return point.sink if point.kind in FEMALE and not other.countersunk else 0.0
+
+
+def _frame(kind, point, lift=0.0):
+    """Where the joint's frame goes on a point, in the design: at the point (`lift` out of a hole's); its Z out of a
+    hole (into a pin, so the two line up with the pin pointing in), or along a slot for a slider (its X then out of
+    the slot)."""
     out = V(point.direction) if point.kind in FEMALE else V(point.direction) * -1
     if kind == "Slider" and point.along is not None:
         z = V(point.along).normalize()
@@ -344,7 +457,8 @@ def _frame(kind, point):
         x = _across(z)
     y = z.cross(x)
     rotation = FreeCAD.Rotation(x, y, z, "ZXY")
-    return FreeCAD.Placement(point.origin, rotation)
+    origin = point.origin + V(point.direction) * lift if lift else point.origin
+    return FreeCAD.Placement(origin, rotation)
 
 
 def _across(z):

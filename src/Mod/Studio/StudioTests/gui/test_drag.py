@@ -371,5 +371,144 @@ class Clamped(unittest.TestCase):
         self.assertEqual(self.doc.UndoCount, steps, "no undo step for nothing: Ctrl+Z takes the nut")
 
 
+class SliderCrank(unittest.TestCase):
+    """A crank, a rod and a piston in a loop, as the engine's (engine batch 7, step 35; POLISH #114), seen from the
+    top: a crank disc turning on a grounded base's top, the rod's big end on its pin (Cylindrical), its small end on
+    the piston's pin (Revolute), the piston sliding along the base's right side. All built in place, so the joints
+    leave them there. The crank dragged round: it turns, and the rod and the piston follow; the engine's crankshaft
+    didn't turn at all."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument("SliderCrank" + uuid.uuid4().hex[:8])
+        self.addCleanup(self.close)
+        self.base = assembly.new_part(self.doc)  # the first part: grounded
+        box = self.base.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 100, 60, 20
+        self.crank = assembly.new_part(self.doc)
+        disc = self.crank.newObject("PartDesign::AdditiveCylinder", "Disc")
+        disc.Radius, disc.Height = 15, 5
+        pin = self.crank.newObject("PartDesign::AdditiveCylinder", "Pin")
+        pin.Radius, pin.Height = 3, 5
+        pin.Placement.Base = V(10, 0, 5)
+        self.rod = assembly.new_part(self.doc)
+        beam = self.rod.newObject("PartDesign::AdditiveBox", "Beam")
+        beam.Length, beam.Width, beam.Height = 60, 6, 5
+        beam.Placement.Base = V(0, -3, 0)
+        for x, name in ((0, "BigEnd"), (60, "SmallEnd")):
+            end = self.rod.newObject("PartDesign::AdditiveCylinder", name)
+            end.Radius, end.Height = 6, 5
+            end.Placement.Base = V(x, 0, 0)
+        self.piston = assembly.new_part(self.doc)
+        block = self.piston.newObject("PartDesign::AdditiveBox", "Block")
+        block.Length, block.Width, block.Height = 40, 20, 20
+        wrist = self.piston.newObject("PartDesign::AdditiveCylinder", "Wrist")
+        wrist.Radius, wrist.Height = 3, 10
+        wrist.Placement.Base = V(20, 10, 20)
+        self.doc.recompute()
+        self.crank.Placement.Base = V(50, 30, 20)  # on the base's top, turning about its middle
+        self.rod.Placement.Base = V(60, 30, 25)  # on the crank's pin, above the disc
+        self.piston.Placement.Base = V(100, 20, 0)  # its pin under the rod's small end (120, 30)
+        self.doc.recompute()
+        self.joints = [
+            joints.make(self.doc, "Revolute", (self.base, ["Shape.Face6"]), (self.crank, ["Disc.Face3"])),
+            joints.make(self.doc, "Cylindrical", (self.crank, [self.round(self.crank, 3)]),
+                        (self.rod, [self.round(self.rod, 6, 0)])),
+            joints.make(self.doc, "Revolute", (self.piston, [self.round(self.piston, 3)]),
+                        (self.rod, [self.round(self.rod, 6, 60)])),
+            joints.make(self.doc, "Slider", (self.base, ["Shape.Face2"]), (self.piston, ["Block.Face1"])),
+        ]
+        self.doc.recompute()
+        self.was = {p.Name: FreeCAD.Placement(p.Placement) for p in (self.crank, self.rod, self.piston)}
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.setActiveDocument(self.doc.Name)
+        view = FreeCADGui.ActiveDocument.ActiveView
+        view.setCameraType("Orthographic")
+        view.viewTop()
+        self.assertTrue(camera_still(view))
+        camera = view.getCameraNode()
+        camera.height.setValue(HEIGHT)
+        camera.position.setValue(70, 30, 300)
+        self.assertTrue(camera_still(view))
+
+    def round(self, part, radius, x=None):
+        """`part`'s round face of `radius` (on the axis at `x` in the part), as the joints take it."""
+        for n, face in enumerate(part.Shape.Faces, 1):
+            surface = face.Surface
+            if surface.TypeId == "Part::GeomCylinder" and abs(surface.Radius - radius) < 1e-6:
+                at = part.Placement.inverse().multVec(surface.Center)
+                if x is None or abs(at.x - x) < 1e-6:
+                    tip = part.Tip.Name
+                    return f"{tip}.Face{n}"
+        raise AssertionError(f"no round face of radius {radius} on {part.Label}")
+
+    def close(self):
+        if FreeCADGui.Control.activeDialog():
+            FreeCADGui.Control.closeDialog()
+            settle(100)
+        FreeCAD.closeDocument(self.doc.Name)
+        settle(50)
+
+    def test_built_in_place_nothing_moved(self):
+        for part in (self.crank, self.rod, self.piston):
+            self.assertTrue(part.Placement.isSame(self.was[part.Name], 1e-6), f"{part.Label}: {part.Placement}")
+        self.assertTrue(all(joints.is_met(j) for j in self.joints), [j.Label for j in self.joints])
+        self.assertEqual(assembly.assembly_of(self.doc).solve(), 0)
+
+    def test_the_crank_dragged_round_moves_the_piston(self):
+        middle = V(50, 30, 25)
+        path = [middle + V(12 * math.sin(math.radians(a)), -12 * math.cos(math.radians(a)), 0) for a in range(0, 91, 5)]
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        StudioGui.view_mouse("move", *pixels[0])
+        settle(100)
+        StudioGui.view_mouse("press", *pixels[0])
+        settle()
+        for px in pixels[1:]:
+            StudioGui.view_mouse("move", *px)
+            settle(30)
+        StudioGui.view_mouse("release", *pixels[-1])
+        settle(150)
+        start = self.was[self.crank.Name].Rotation.multVec(V(1, 0, 0))
+        now = self.crank.Placement.Rotation.multVec(V(1, 0, 0))
+        turned = math.degrees(math.atan2(start.cross(now).z, start.dot(now)))
+        self.assertAlmostEqual(abs(turned), 90, delta=15, msg=f"the crank turned {turned:.1f}")
+        self.assertGreater(abs(self.piston.Placement.Base.x - 100), 3, f"the piston moved: {self.piston.Placement}")
+        self.assertTrue(all(joints.is_met(j) for j in self.joints), "the joints still hold")
+
+    def turn_the_crank(self):
+        middle = V(50, 30, 25)
+        path = [middle + V(12 * math.sin(math.radians(a)), -12 * math.cos(math.radians(a)), 0) for a in range(0, 91, 5)]
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        StudioGui.view_mouse("move", *pixels[0])
+        settle(100)
+        StudioGui.view_mouse("press", *pixels[0])
+        settle()
+        for px in pixels[1:]:
+            StudioGui.view_mouse("move", *px)
+            settle(30)
+        StudioGui.view_mouse("release", *pixels[-1])
+        settle(400)
+
+    def test_turned_on_its_joints_it_isnt_snapped_when_let_go(self):
+        """The engine's crankshaft, turned and let go, was snapped into the back bearing and then the crankcase's
+        holes, its journal on their axis: two more joints, and it turned no more (POLISH #115). A part its joints hold
+        moves only as they let it; only a loose part snaps when let go."""
+        ring = assembly.new_part(self.doc)  # loose, round the disc's top: a hole of the disc's size
+        outside = ring.newObject("PartDesign::AdditiveCylinder", "Outside")
+        outside.Radius, outside.Height = 20, 5
+        bore = ring.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 15, 5
+        self.doc.recompute()
+        ring.Placement.Base = V(50, 30, 25)
+        self.doc.recompute()
+        made = assembly.assembly_of(self.doc)
+        before = {j.Name for j in assembly.joint_group(made).Group}
+        self.turn_the_crank()
+        added = [j.Label for j in assembly.joint_group(made).Group if j.Name not in before]
+        self.assertEqual(added, [], "no joint made by letting go")
+        from studio.shell import snap as snap_shell
+
+        self.assertIsNone(snap_shell.current_box(), "no snap box")
+
+
 if __name__ == "__main__":
     unittest.main()
