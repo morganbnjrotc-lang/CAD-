@@ -308,3 +308,51 @@ core edits. Output Cut on an extrude from a face's sketch kept the extrude's way
 (#95; batch 5's cuts were all Symmetric). Logged for later: FreeCAD's "Reference" box when a sketch's face click lands on another part (#90).
 
 The user's try (2026-12-16): "Everything worked", no notes.
+
+## Batch 7: putting it together (steps 31–35)
+
+Each step done in the app with these clicks and keys first (24 checks), on the user's engine from batch 6. The
+parts were built in place, so joints between parts already on one axis leave them there; a drag on the crankshaft then
+moves the rod and the piston through the full 1 1/2 in stroke.
+
+31. **The bearings**: Library, Ball bearing, 6001 (the journal's 12 mm bore); a click on the front seat's floor,
+    Insert: into the seat, held there (Rigid). A click on the background (nothing picked), Insert: a second one
+    beside the design; Close. Joint, Rigid: a click on the back seat's floor (seen from the back), a click on the
+    bearing's flat face: into the seat. OK.
+32. **The crankshaft turns**: Space on the Crankcase. Joint, Revolute: the front bearing's face, the crankshaft's
+    journal behind it: nothing moves (built on the bearing's axis), it turns there. OK. Ground on the crankshaft holds
+    it (the red lock); Ground again frees it. Building Block Point on it: its points listed.
+33. **The rod on the crank pin**: Space on the Cylinder. Joint, Cylindrical: the crank web's round face around the
+    pin, the rod's big end: nothing moves. OK.
+34. **The piston and its wrist pin**: Joint, Slider, seen from below: the cylinder's underside, the piston skirt's
+    bottom: nothing moves. OK. Library: Dowel pin, 1/4 in, Length 1.375, Insert: beside the design; Close. Space on
+    the Cylinder; the pin dragged over (from the top), then up beside the piston's hole (from the front): it snaps in.
+    Centered: through both sides of the skirt, its ends just inside the piston's round side. Keep. Space on the Piston
+    and the Head; Joint, Revolute: the rod's small end, the pin: nothing moves. OK. All four shown again.
+35. **The spark plug, and it moves**: Insert Part, Spark Plug.FCStd, Link: beside the design. A click on it, Snap
+    Together: into the head's threaded hole, its seat on the boss, fastened. Keep. Space on the Crankcase and the
+    Cylinder; the crankshaft dragged half round by its web (seen from the front): the piston 1 1/2 in down; on round:
+    back at the top.
+
+Found while checking, and fixed before the user got it (POLISH #96–#116):
+
+- Joints between parts built in place: Revolute, Cylindrical and Slider between parts already lined up on one axis
+  leave them where they are (#100; FreeCAD put the two picked spots together, and the crankshaft moved 5/16 in). A
+  click near a round face's rim joined at the rim's one vertex (#110, a core edit), a click nearer a screw hole than
+  the bore on the screw hole's axis (#112): both now join on the axis the parts are on.
+- Building block points: two seats (two journals) on one axis were one point (#96); a chamfered end, a chamfered or
+  countersunk hole, and a hole through a round wall (the piston's pin hole) had none (#97, #101, #103).
+- The Library: a bearing put on its seat's floor went half into the metal, not into the seat (#98); with nothing
+  picked a part went inside the design at the origin, not beside it (#107).
+- Snap Together: a bearing's outside is pressed in, Rigid, not Revolute (#99); Centered for a pin through both sides
+  of a hole (#102); a linked part couldn't snap or be picked for Ground and Building Block Point (#104, #108); the plug
+  went into a filled hole, a looser hole, and up from the combustion chamber (#105, #111, #106); a pin centered or
+  flipped went back at the next joint's first pick (#113: FreeCAD's joint panel undoes the assembly's last solve).
+- The view: a hidden grounded part's red lock stayed in the view, over the parts in front (#109).
+- The Joint panel: FreeCAD's "Over-constrained" in red over every one, on an engine with nothing wrong: each
+  library screw holds its two parts, so the cylinder and the head are held four times over, every hold met. A
+  hold one too many that's met is no conflict now; one that isn't is still "Over-constrained" (#116, a core edit).
+- The drag: the crankshaft dragged round didn't turn: FreeCAD's solver weighs a dragged part's place, not its turn,
+  and turned it back at each step; held where the pointer puts it now, the rod and the piston follow (#114, a core
+  edit); let go, it was snapped into the back bearing and the crankcase's holes, two more joints that locked it: only
+  a loose part snaps when let go (#115).
