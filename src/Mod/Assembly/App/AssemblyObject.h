@@ -268,6 +268,8 @@ private:
     void syncActiveRigidGroupPlacements();
     void updateRigidPlacementCache();
     void prepareMbdForIslandDrag(std::vector<App::DocumentObject*> dragParts);
+    // Studio (docs/CORE_PATCHES.md): a dragged part held where the pointer puts it (doDragStep)
+    bool holdDragged(const std::vector<std::pair<App::DocumentObject*, Base::Placement>>& targets);
 
     std::shared_ptr<MbD::ASMTAssembly> mbdAssembly;
 
@@ -277,6 +279,11 @@ private:
     std::unordered_map<App::DocumentObject*, Base::Placement> rigidPlacementCache;
     std::vector<std::pair<App::DocumentObject*, double>> objMasses;
     std::vector<App::DocumentObject*> draggedParts;
+    // Studio (docs/CORE_PATCHES.md): parts fixed as grounded ones are for one solve (holdDragged); whether this drag
+    // holds its parts; where they were held last
+    std::vector<App::DocumentObject*> heldParts;
+    bool holdingDrag {false};
+    std::vector<std::pair<App::DocumentObject*, Base::Placement>> lastHeld;
     std::vector<App::DocumentObject*> motions;
 
     std::vector<std::pair<App::DocumentObject*, Base::Placement>> previousPositions;

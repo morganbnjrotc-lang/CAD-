@@ -570,9 +570,14 @@ def findElementClosestVertex(ref, mousePos):
 
         # Handle the face vertexes
         face_points = []
+        # Studio (docs/CORE_PATCHES.md): a closed curve's one vertex is only where the curve starts, no spot
+        # anyone means: a click near a bearing's rim put the joint on the rim (engine batch 7, POLISH #110).
+        # Its center is offered above.
+        seams = [e.Vertexes[0] for e in edges if e.isClosed() and len(e.Vertexes) == 1]
+        face_vertexes = [v for v in face.Vertexes if not any(v.isSame(seam) for seam in seams)]
 
         if _type != "Part::GeomCylinder" and _type != "Part::GeomCone":
-            face_points = getPointsFromVertexes(face.Vertexes)
+            face_points = getPointsFromVertexes(face_vertexes)
 
         # We also allow users to select the center of gravity.
         if _type == "Part::GeomCylinder" or _type == "Part::GeomCone":
@@ -596,11 +601,11 @@ def findElementClosestVertex(ref, mousePos):
         if _type == "Part::GeomCylinder" or _type == "Part::GeomCone":
             return element_name
 
-        if closest_vertex_index == len(face.Vertexes):
+        if closest_vertex_index == len(face_vertexes):
             # If center of gravity then we have no vertex name to set so we put element name
             return element_name
 
-        vertex_name = findVertexNameInObject(face.Vertexes[closest_vertex_index], obj, shape)
+        vertex_name = findVertexNameInObject(face_vertexes[closest_vertex_index], obj, shape)
 
         return vertex_name
 

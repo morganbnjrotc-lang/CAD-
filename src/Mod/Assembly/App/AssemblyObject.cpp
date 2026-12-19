@@ -79,6 +79,7 @@
 #include <OndselSolver/ASMTTime.h>
 #include <OndselSolver/ASMTConstantGravity.h>
 #include <OndselSolver/ExternalSystem.h>
+#include <OndselSolver/RedundantConstraint.h>  // Studio (docs/CORE_PATCHES.md): see isRedundantMet
 #include <OndselSolver/enum.h>
 
 #include "AssemblyLink.h"
@@ -97,6 +98,22 @@ namespace PartApp = Part;
 
 namespace
 {
+
+// Studio (docs/CORE_PATCHES.md): whether the parts, as solved, meet `con`, a constraint the solver set aside as
+// redundant. It solves without it, so one that conflicts with the rest is left unmet; one met (a part held twice
+// over, as by each of a flange's screws) holds nothing more (engine batch 7, POLISH #116).
+bool isRedundantMet(const std::shared_ptr<MbD::Constraint>& con)
+{
+    if (!con->isRedundant()) {
+        return false;
+    }
+    auto& wrapped = std::static_pointer_cast<MbD::RedundantConstraint>(con)->constraint;
+    if (!wrapped) {
+        return false;
+    }
+    wrapped->postPosICIteration();  // its error where the solve left the parts, as each step of the solve updates it
+    return std::abs(wrapped->aG) < 1e-6;  // the solver's own error tolerance
+}
 
 struct RotationJointSide
 {
@@ -435,6 +452,12 @@ void AssemblyObject::updateSolveStatus()
             std::string spec = con->constraintSpec();
             // A constraint is redundant if its spec starts with "Redundant"
             if (spec.rfind("Redundant", 0) == 0) {
+                // Studio (docs/CORE_PATCHES.md): one the solved parts meet is no conflict, and takes nothing off
+                // what's left to move; FreeCAD said "Over-constrained" for a cylinder held by four screws, each
+                // held to it and to the crankcase (engine batch 7, POLISH #116)
+                if (isRedundantMet(con)) {
+                    return;
+                }
                 isJointRedundant = true;
             }
             // Base::Console().warning("    - {}\n", spec);
@@ -551,6 +574,8 @@ bool AssemblyObject::requiresRigidSolveForMove(const std::vector<App::DocumentOb
 
 void AssemblyObject::preDrag(std::vector<App::DocumentObject*> dragParts)
 {
+    holdingDrag = false;  // Studio (docs/CORE_PATCHES.md): see doDragStep
+    lastHeld.clear();
     bundleFixed = true;
     bool hasUnconnectedDragPart = std::ranges::any_of(dragParts, [this](App::DocumentObject* part) {
         return part && !isPartConnected(part);
@@ -655,6 +680,22 @@ void AssemblyObject::doDragStep()
         return;
     }
 
+    // Studio (docs/CORE_PATCHES.md): the solver's drag step weighs where a dragged part is, not how it is turned. A
+    // part turned about its own origin (the engine's crankshaft, dragged round) in a loop of parts (the rod, the piston
+    // on its slider) was turned back by the step, nearly all the way, and the others stayed (engine batch 7, POLISH
+    // #114). A part the step leaves short of where the pointer put it is held there, the rest solved round it, as
+    // a grounded part is; and so for the rest of the drag.
+    std::vector<std::pair<App::DocumentObject*, Base::Placement>> targets;
+    for (auto* part : draggedParts) {
+        if (part && part->getPlacementProperty() && !getRigidRepresentative(part)) {
+            targets.emplace_back(part, getPlacementFromProp(part, "Placement"));
+        }
+    }
+    if (holdingDrag) {
+        holdDragged(targets);
+        return;
+    }
+
     try {
         std::vector<std::shared_ptr<MbD::ASMTPart>> dragMbdParts;
         std::unordered_set<ASMTPart*> seenMbdParts;
@@ -715,6 +756,47 @@ void AssemblyObject::doDragStep()
     catch (...) {
         // We do nothing if a solve step fails.
     }
+
+    // Studio (docs/CORE_PATCHES.md): short of where the pointer put it (see above)
+    bool isShort = false;
+    for (auto& [part, target] : targets) {
+        Base::Placement now = getPlacementFromProp(part, "Placement");
+        Base::Vector3d axis;
+        double angle = 0.0;
+        (now.getRotation().inverse() * target.getRotation()).getValue(axis, angle);
+        if ((now.getPosition() - target.getPosition()).Length() > 1e-3 || std::abs(angle) > 1e-4) {
+            isShort = true;
+        }
+    }
+    if (isShort) {
+        lastHeld.clear();
+        for (auto& [part, target] : targets) {
+            lastHeld.emplace_back(part, getPlacementFromProp(part, "Placement"));
+        }
+        holdingDrag = holdDragged(targets);
+    }
+}
+
+// Studio (docs/CORE_PATCHES.md): `targets` (dragged parts) held where they are put, fixed as grounded parts are, and
+// the assembly solved round them; if it can't be, they go back where they were last held (or the solver's drag step
+// left them) and nothing else moves. Whether it could.
+bool AssemblyObject::holdDragged(const std::vector<std::pair<App::DocumentObject*, Base::Placement>>& targets)
+{
+    heldParts.clear();
+    for (auto& [part, target] : targets) {
+        part->getPlacementProperty()->setValue(target);
+        heldParts.push_back(part);
+    }
+    int result = solve();
+    heldParts.clear();
+    if (result != 0) {
+        for (auto& [part, placement] : lastHeld) {
+            part->getPlacementProperty()->setValue(placement);
+        }
+        return false;
+    }
+    lastHeld = targets;
+    return true;
 }
 
 Base::Placement AssemblyObject::getMbdPlacement(std::shared_ptr<ASMTPart> mbdPart)
@@ -1520,6 +1602,9 @@ std::unordered_set<App::DocumentObject*> AssemblyObject::getGroundedParts()
 std::unordered_set<App::DocumentObject*> AssemblyObject::fixGroundedParts()
 {
     auto groundedParts = getGroundedParts();
+    for (auto* part : heldParts) {  // Studio (docs/CORE_PATCHES.md): a dragged part held (holdDragged)
+        groundedParts.insert(part);
+    }
 
     for (auto obj : groundedParts) {
         if (!obj) {
