@@ -509,6 +509,80 @@ class SliderCrank(unittest.TestCase):
 
         self.assertIsNone(snap_shell.current_box(), "no snap box")
 
+    def test_the_rod_dragged_moves_the_crank_and_the_piston(self):
+        """The user's batch 7 drags (POLISH #118): the connecting rod dragged moved off its joints (the crank and the
+        piston stayed), the head tipped 2.6 degrees, and "Ignoring bad solve, a grounded object moved" twice. A rod
+        can't go wherever the pointer goes, as a crank can turn wherever it's turned: held there (#114), the design was
+        solved round a place it can't be. Dragged, it takes the crank and the piston along as far as they let it."""
+        from StudioTests import console
+        from StudioTests.test_joints import screwed_down
+
+        plate, where = screwed_down(self, self.base, (5, 15, 20), (25, 30, 3))
+        made = assembly.assembly_of(self.doc)
+        self.assertEqual(made.solve(), 0)
+        base = FreeCAD.Placement(self.base.Placement)
+        grab = V(90, 30, 30)  # on the rod's top, between its ends
+        path = [grab + V(0, -2 * n, 0) for n in range(10)]  # across the piston's way: the crank turns
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        broken, moved = [], []
+
+        def drag():
+            StudioGui.view_mouse("move", *pixels[0])
+            settle(100)
+            StudioGui.view_mouse("press", *pixels[0])
+            settle()
+            for step, px in enumerate(pixels[1:], 1):
+                StudioGui.view_mouse("move", *px)
+                settle(30)
+                broken.extend((step, j.Label) for j in self.joints if not joints.is_met(j))
+                moved.extend((step, part.Label) for part, placement in where.items()
+                             if not part.Placement.isSame(placement, 1e-6))
+                if not self.base.Placement.isSame(base, 1e-9):
+                    moved.append((step, self.base.Label))
+            StudioGui.view_mouse("release", *pixels[-1])
+            settle(150)
+
+        said = console.said_during(drag)
+        self.assertEqual(broken, [], "every joint holds at every step")
+        self.assertEqual(moved, [], "nothing held to the base moves")
+        self.assertNotIn("Ignoring bad solve", said)
+        self.assertGreater(abs(self.piston.Placement.Base.x - 100), 1, f"the piston moved: {self.piston.Placement}")
+        self.assertFalse(self.crank.Placement.isSame(self.was[self.crank.Name], 1e-3), "the crank turned")
+
+    def test_a_part_screwed_down_isnt_dragged(self):
+        """A part held rigidly to the grounded one (the engine's head, screwed to the cylinder as the cylinder is to
+        the crankcase), dragged, moves no more than it does, and FreeCAD says nothing."""
+        from StudioTests import console
+        from StudioTests.test_joints import screwed_down
+
+        plate, where = screwed_down(self, self.base, (5, 15, 20), (25, 30, 3))
+        made = assembly.assembly_of(self.doc)
+        self.assertEqual(made.solve(), 0)
+        base = FreeCAD.Placement(self.base.Placement)
+        grab = V(17, 22, 23)  # on the plate's top, between its screws
+        path = [grab + V(3 * n, 2 * n, 0) for n in range(12)]
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        moved = []
+
+        def drag():
+            StudioGui.view_mouse("move", *pixels[0])
+            settle(100)
+            StudioGui.view_mouse("press", *pixels[0])
+            settle()
+            for step, px in enumerate(pixels[1:], 1):
+                StudioGui.view_mouse("move", *px)
+                settle(30)
+                moved.extend((step, part.Label) for part, placement in where.items()
+                             if not part.Placement.isSame(placement, 1e-6))
+                if not self.base.Placement.isSame(base, 1e-9):
+                    moved.append((step, self.base.Label))
+            StudioGui.view_mouse("release", *pixels[-1])
+            settle(150)
+
+        said = console.said_during(drag)
+        self.assertEqual(moved, [], "nothing screwed down moves")
+        self.assertNotIn("Ignoring bad solve", said)
+
 
 if __name__ == "__main__":
     unittest.main()

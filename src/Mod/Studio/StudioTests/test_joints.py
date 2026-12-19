@@ -33,6 +33,39 @@ ACROSS = FreeCAD.Placement(V(5, 0, 0), FreeCAD.Rotation())
 TILT = FreeCAD.Placement(V(), FreeCAD.Rotation(V(1, 0, 0), 20))
 
 
+def screwed_down(test, below, at, size):
+    """A plate of `size` (x, y, z) at `at` on `below`, held by four screws at its corners, each held Rigid to both, as
+    the engine's cylinder and head are by their library screws: the plate held four times over, every hold met. Each
+    screw's head on the plate's top. Returns the plate, and where it and each screw are."""
+    doc = below.Document
+    plate = assembly.new_part(doc)
+    box = plate.newObject("PartDesign::AdditiveBox", "Box")
+    box.Length, box.Width, box.Height = size
+    doc.recompute()
+    at = V(*at)
+    where = {plate: FreeCAD.Placement(at, FreeCAD.Rotation())}
+    holds = []
+    inset = 4
+    for x, y in ((inset, inset), (size[0] - inset, inset), (size[0] - inset, size[1] - inset), (inset, size[1] - inset)):
+        screw = assembly.new_part(doc)
+        shank = screw.newObject("PartDesign::AdditiveCylinder", "Cylinder")
+        shank.Radius, shank.Height = 1, 8
+        doc.recompute()
+        where[screw] = FreeCAD.Placement(at + V(x, y, size[2]), FreeCAD.Rotation())
+        for part in (below, plate):
+            face = "Box.Face6" if part is plate else f"{part.Tip.Name}.Face6"
+            holds.append((joints.make(doc, "Rigid", (part, [face]), (screw, ["Cylinder.Face2"])), screw))
+    for part, placement in where.items():  # each part where it belongs, every hold as they are: all met
+        part.Placement = placement
+    for held, screw in holds:
+        held.Detach1 = held.Detach2 = True  # kept as set, not worked out again from the faces
+        # the spot on each side: the screw's origin, in that side's part (FreeCAD may have swapped the sides)
+        held.Placement1 = held.Reference1[0].Placement.inverse().multiply(screw.Placement)
+        held.Placement2 = held.Reference2[0].Placement.inverse().multiply(screw.Placement)
+    test.assertTrue(all(joints.is_met(held) for held, _ in holds), "every hold met")
+    return plate, where
+
+
 class _Joined:
     def setUp(self):
         self.addCleanup(self.close)
@@ -200,6 +233,26 @@ class Preview(_Joined, unittest.TestCase):
                     self.assertTrue(self.pin.Placement.isSame(self.start, 1e-3), "and comes back")
                 finally:
                     drive.close()
+
+    def test_parts_held_several_times_over_dont_stop_it(self):
+        """The engine (batch 7, POLISH #117): the cylinder held to the crankcase by four library screws, each screw
+        held to both parts; every Joint panel's preview failed ("Generation of simulation failed" in red, nothing
+        moved). Here a plate on the block, held by four screws, each held to both; the pin stands on the plate and
+        turns there. (Their heads on the plate's top, where the pin stands, made OndselSolver's velocity step singular;
+        elsewhere it got by: it depends on where the redundant holds are.)"""
+        plate, where = screwed_down(self, self.block, (0, 0, 20), (20, 20, 3))
+        self.assertEqual(self.made.solve(), 0, "held several times over, every hold met")
+        for part, placement in where.items():
+            self.assertTrue(part.Placement.isSame(placement, 1e-6), f"{part.Label} stays where it is")
+        joint = joints.make(self.doc, "Revolute", (plate, ["Box.Face6"]), (self.pin, ["Cylinder.Face3"]))
+        self.start = FreeCAD.Placement(self.pin.Placement)
+        drive = joints.Drive(joint, seconds=joints.PREVIEW_SECONDS, **joints.preview_motion("Revolute", 10.0))
+        try:
+            self.assertGreater(len(drive), 1, "the preview's frames")
+            drive.show(len(drive) // 4)
+            self.assertFalse(self.pin.Placement.isSame(self.start, 1e-3), "it turns")
+        finally:
+            drive.close()
 
 
 class FaceToFace(_Joined, unittest.TestCase):

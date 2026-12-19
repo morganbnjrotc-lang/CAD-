@@ -356,3 +356,19 @@ Found while checking, and fixed before the user got it (POLISH #96–#116):
   and turned it back at each step; held where the pointer puts it now, the rod and the piston follow (#114, a core
   edit); let go, it was snapped into the back bearing and the crankcase's holes, two more joints that locked it: only
   a loose part snaps when let go (#115).
+
+### Batch 7's notes (2026-12-19)
+
+The user's try: "it worked". Read with the journal, three things it showed, fixed before batch 8 (POLISH #117–#119):
+
+- Each Joint panel printed "Generation of simulation failed" in red and its preview showed nothing: the cylinder and
+  the head held by four screws each, each screw held to both parts, left FreeCAD's solver unable to work out the
+  motion. The preview takes parts held rigidly together as one, as a drag does (a core edit, the user's OK).
+- The connecting rod, dragged, came off its joints, the head tipped 2.6° for a step, and FreeCAD said "Ignoring bad
+  solve" twice: #114 held any dragged part right under the pointer, and a rod can't go wherever the pointer goes. Only a
+  part put where it was dragged but not turned as it was (the crankshaft) is held now; the rod drags the crank and the
+  piston along (a core edit, the user's OK).
+- Snapping the spark plug, a Link to its own file, printed FreeCAD's "hasher mismatch" 1564 times: its building block
+  points read each face with its name from the other file. They're found by the faces and their numbers now.
+- The Joint panels' "2 Degrees of Freedom" at the end, not the mechanism's 1: the wrist pin turns in the piston and the
+  rod turns on the pin, so the pin can spin on its own axis. A real freedom, nothing wrong.

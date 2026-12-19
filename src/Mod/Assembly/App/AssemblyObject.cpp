@@ -493,6 +493,10 @@ void AssemblyObject::updateSolveStatus()
 
 int AssemblyObject::generateSimulation(App::DocumentObject* sim)
 {
+    // Studio (docs/CORE_PATCHES.md): parts held rigidly together are one body, as in a drag's solve (preDrag). Held
+    // several times over (a cylinder held by four screws, each screw held to both parts), their fixed joints left the
+    // solver's velocity step singular, and the simulation failed (engine batch 7, POLISH #117).
+    Base::StateLocker bundle(bundleFixed);
     mbdAssembly = makeMbdAssembly();
     objectPartMap.clear();
 
@@ -683,8 +687,10 @@ void AssemblyObject::doDragStep()
     // Studio (docs/CORE_PATCHES.md): the solver's drag step weighs where a dragged part is, not how it is turned. A
     // part turned about its own origin (the engine's crankshaft, dragged round) in a loop of parts (the rod, the piston
     // on its slider) was turned back by the step, nearly all the way, and the others stayed (engine batch 7, POLISH
-    // #114). A part the step leaves short of where the pointer put it is held there, the rest solved round it, as
-    // a grounded part is; and so for the rest of the drag.
+    // #114). A part the step puts where the pointer put it but not turned as it was is held there, the rest solved
+    // round it, as a grounded part is; and so for the rest of the drag. One the step leaves short of where it was put
+    // (a rod dragged, which can't go wherever the pointer goes) is left to the step: held, the design was solved round
+    // a place it can't be, and parts came off their joints (POLISH #118).
     std::vector<std::pair<App::DocumentObject*, Base::Placement>> targets;
     for (auto* part : draggedParts) {
         if (part && part->getPlacementProperty() && !getRigidRepresentative(part)) {
@@ -757,14 +763,18 @@ void AssemblyObject::doDragStep()
         // We do nothing if a solve step fails.
     }
 
-    // Studio (docs/CORE_PATCHES.md): short of where the pointer put it (see above)
+    // Studio (docs/CORE_PATCHES.md): where the pointer put it, but not turned as it was (see above)
     bool isShort = false;
     for (auto& [part, target] : targets) {
         Base::Placement now = getPlacementFromProp(part, "Placement");
         Base::Vector3d axis;
         double angle = 0.0;
         (now.getRotation().inverse() * target.getRotation()).getValue(axis, angle);
-        if ((now.getPosition() - target.getPosition()).Length() > 1e-3 || std::abs(angle) > 1e-4) {
+        if ((now.getPosition() - target.getPosition()).Length() > 1e-3) {
+            isShort = false;  // short of where it was put: the step's
+            break;
+        }
+        if (std::abs(angle) > 1e-4) {
             isShort = true;
         }
     }

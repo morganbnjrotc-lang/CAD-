@@ -75,7 +75,9 @@ def found(part):
     """The holes, pins, threads and slots `part`'s shape has (module docstring)."""
     import Part
 
-    shape = Part.getShape(part)
+    # by its faces and their numbers, never their names: a part linked from another file (the spark plug) had each
+    # face's name mapped again from that file's, FreeCAD's "hasher mismatch" printed hundreds of times (POLISH #119)
+    shape = Part.getShape(part, noElementMap=True)
     if shape.isNull() or not shape.Solids:
         return []
     rounds, halves = _round_faces(shape)

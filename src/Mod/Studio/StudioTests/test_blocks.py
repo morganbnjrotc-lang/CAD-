@@ -166,6 +166,27 @@ class Found(_Parts, unittest.TestCase):
             self.assertLess((element.Curve.Center - point.origin).Length, 1e-6, f"{point.kind}: {sub}")
             self.assertIs(UtilsAssembly.getMovingPart([part, [sub]]) or part, part)
 
+    def test_a_part_linked_from_another_file_quietly(self):
+        """The spark plug inserted as a Link (engine batch 7, step 35, POLISH #119): finding its points printed
+        FreeCAD's "hasher mismatch" over 500 times (its faces' names were made in the other file), popped up for the
+        user. The points are found by the shape's faces and their numbers, not their names."""
+        from StudioTests import console
+
+        folder = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        self.doc.saveAs(os.path.join(folder, "plate.FCStd"))
+        design = FreeCAD.newDocument(f"Linking_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(lambda: FreeCAD.closeDocument(design.Name) if design.Name in FreeCAD.listDocuments() else None)
+        assembly.new_part(design)
+        design.saveAs(os.path.join(folder, "design.FCStd"))
+        (link,) = assembly.insert(design, os.path.join(folder, "plate.FCStd"), link=True)
+        design.recompute()
+        found = []
+        said = console.said_during(lambda: found.extend(blocks.found(link)))
+        self.assertNotIn("hasher mismatch", said)
+        self.assertEqual(len(found), len(blocks.found(self.plate)) + len(blocks.found(self.pin))
+                         + len(blocks.found(self.rod)), "the linked design's points: each of its parts'")
+
 
 class OnOneAxis(unittest.TestCase):
     """Round faces of one size on one axis but apart along it are each their own hole or pin (engine batch 7, POLISH
