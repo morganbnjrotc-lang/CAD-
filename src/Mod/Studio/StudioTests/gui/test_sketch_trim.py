@@ -134,3 +134,72 @@ class TrimTool(SketchInput):
         self.doc.recompute()
         self.assertEqual(self.sketch.Geometry[ring].TypeId, "Part::GeomCircle")
         self.assertEqual(len(self.sketch.Constraints), constraints)
+
+
+WINDOW = (1.5, 0.8)  # the flywheel's spoke window (engine batch 8, step 37), moved into the view
+WINDOW_IN, WINDOW_OUT = 0.625, 1.375
+
+
+def _round(radius, degrees):
+    a = math.radians(degrees)
+    return WINDOW[0] + radius * math.cos(a), WINDOW[1] + radius * math.sin(a)
+
+
+class TrimAtASpline(SketchInput):
+    """Engine batch 8, step 37: a window between two circles and two Splines, the circles trimmed outside it. A Spline
+    shows its control points as little circles (FreeCAD's internal geometry), and Trim cut the circles where they
+    crossed those, 1 mm short of the Spline: the window's outline didn't close and Extrude cut something else."""
+
+    def window(self):
+        """The two circles on one center, a Spline (three points, as the Spline tool fits them) from the small one out
+        to the big one and a copy of it turned -40 degrees, each Fixed where it is, its control points shown."""
+        s = self.sketch
+        rings = []
+        for radius in (WINDOW_IN, WINDOW_OUT):
+            ring = s.addGeometry(Part.Circle(_v(*WINDOW), FreeCAD.Vector(0, 0, 1), radius * INCH))
+            s.addConstraint(Sketcher.Constraint("DistanceX", ring, 3, WINDOW[0] * INCH))
+            s.addConstraint(Sketcher.Constraint("DistanceY", ring, 3, WINDOW[1] * INCH))
+            s.addConstraint(Sketcher.Constraint("Diameter", ring, 2 * radius * INCH))
+            rings.append(ring)
+        sides = []
+        for turn in (0, -40):
+            curve = Part.BSplineCurve()
+            curve.interpolate([_v(*_round(WINDOW_IN, 100 + turn)), _v(*_round(1.0, 88 + turn)),
+                               _v(*_round(WINDOW_OUT, 70 + turn))])
+            side = s.addGeometry(curve)
+            s.exposeInternalGeometry(side)
+            # its ends' points on the circles, as the Spline tool holds the points clicked on them; then Fix
+            for end, ring in ((curve.StartPoint, rings[0]), (curve.EndPoint, rings[1])):
+                dot = next(i for i, g in enumerate(s.Geometry) if g.TypeId == "Part::GeomPoint"
+                           and (FreeCAD.Vector(g.X, g.Y, 0) - end).Length < 1e-9)
+                s.addConstraint(Sketcher.Constraint("PointOnObject", dot, 1, ring))
+            s.addConstraint(Sketcher.Constraint("Block", side))
+            sides.append(side)
+        self.doc.recompute()
+        self.assertEqual(s.solve(), 0)
+        self.assertEqual((s.DoF, list(s.RedundantConstraints)), (0, []), "not placed before the trim")
+        self.assertTrue(any(s.getConstruction(i) and g.TypeId == "Part::GeomCircle" for i, g in enumerate(s.Geometry)),
+                        "no control points shown")
+        return rings, sides
+
+    def test_the_circles_trimmed_meet_the_splines(self):
+        rings, sides = self.window()
+        self.tool("Sketcher_Trimming")
+        for radius in (WINDOW_IN, WINDOW_OUT):
+            self.click(*_round(radius, 250))  # each circle outside the window
+            settle(400)
+        self.finish()
+        self.doc.recompute()
+        s = self.sketch
+        self.assertEqual([s.Geometry[r].TypeId for r in rings], ["Part::GeomArcOfCircle"] * 2, "not trimmed")
+        ends = sorted(self.point(r, pos) for r in rings for pos in (1, 2))
+        splines = sorted(self.point(side, pos) for side in sides for pos in (1, 2))
+        self.assertEqual(ends, splines, "the arcs don't end where the Splines do")
+        s.solve()
+        # the ends' points held on the circles, and now the arcs' ends on the Splines' ends: once too many
+        self.assertEqual((s.DoF, list(s.RedundantConstraints), list(s.ConflictingConstraints)), (0, [], []),
+                         self.kinds())
+        wires = [w for w in s.Shape.Wires]
+        self.assertEqual([(len(w.Edges), w.isClosed()) for w in wires], [(4, True)], "the window isn't closed")
+
+    point = TrimTool.point

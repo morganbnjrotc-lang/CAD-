@@ -554,6 +554,17 @@ bool SketchObject::seekTrimPoints(
     // remove the axes since they aren't infinite lines and not all intersections will count
     geos.resize(geos.size() - 2);
 
+    // Studio (docs/CORE_PATCHES.md): a B-spline's control points show as little circles, its internal
+    // geometry; a trim stopped where it crossed them, short of the curve itself. A point in their place
+    // (not a curve: the search passes over it) keeps the other indices as they are.
+    Part::GeomPoint notACut;
+    for (int id = 0; id <= getHighestCurveIndex() && id < static_cast<int>(geos.size()); id++) {
+        if (id != GeoId
+            && GeometryFacade::getInternalType(geos[id]) == InternalType::BSplineControlPoint) {
+            geos[id] = &notACut;
+        }
+    }
+
     Part::GeomLine hAxis;
     Part::GeomLine vAxis;
     int hAxisIndex = -1;

@@ -255,9 +255,39 @@ private:
     // own undo step.
     static void holdTrimmedEndsWithoutRedundancy(Sketcher::SketchObject* sketch, int trimmed, int secondPiece)
     {
-        loosenRedundantCoincidents(sketch, 0, [=](int geoId) {
+        auto isPiece = [=](int geoId) {
             return geoId == trimmed || geoId == secondPiece;
-        });
+        };
+        loosenRedundantCoincidents(sketch, 0, isPiece);
+        dropRedundantPointsOn(sketch, isPiece);
+    }
+
+    // Studio (docs/CORE_PATCHES.md): a point held on the curve before the trim (a Spline's end, clicked on
+    // the circle) is held on the piece left; where the trim now ends that piece on the Spline's end, the
+    // point is placed twice and the solver names the older one redundant (engine batch 8, the flywheel's
+    // spoke windows). The piece keeps its end; the point on it goes, one at a time.
+    static void dropRedundantPointsOn(Sketcher::SketchObject* sketch, const std::function<bool(int)>& isPiece)
+    {
+        for (int guard = 0; guard < sketch->Constraints.getSize(); ++guard) {
+            sketch->solve();
+            const auto& constraints = sketch->Constraints.getValues();
+            int found = -1;
+            for (int oneBased : sketch->getLastRedundant()) {
+                const int index = oneBased - 1;
+                if (index < 0 || index >= static_cast<int>(constraints.size())) {
+                    continue;
+                }
+                const Sketcher::Constraint* c = constraints[index];
+                if (c->Type == Sketcher::PointOnObject && isPiece(c->Second)) {
+                    found = index;
+                    break;
+                }
+            }
+            if (found < 0) {
+                return;
+            }
+            Gui::cmdAppObjectArgs(sketch, "delConstraint(%d)", found);
+        }
     }
 
     // Studio (docs/CORE_PATCHES.md, POLISH #93): a constraint's icon drawn over a curve takes the pointer,
