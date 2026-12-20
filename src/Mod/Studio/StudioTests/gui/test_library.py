@@ -396,6 +396,23 @@ class LibraryPanel(_Design, unittest.TestCase):
         for nut in nuts:
             self.assertAlmostEqual(nut.Shape.BoundBox.ZMax, 0, places=4, msg="tight under the plate")
 
+    def test_a_nut_goes_on_a_picked_parts_own_thread(self):
+        """Engine batch 8: the flywheel's nut on the crankshaft's threaded end, a part of the design's own. Its round
+        face picked, Hex nut: the thread's size, said to go on it, run down tight against the wheel on it."""
+        shaft, hub = self.threaded_shaft()
+        face = next(f"Shaft.Face{n}" for n, f in enumerate(shaft.Group[0].Shape.Faces, 1)
+                    if f.Surface.TypeId == "Part::GeomCylinder")
+        FreeCADGui.Selection.addSelection(self.doc.Name, shaft.Name, face)
+        settle()
+        panel = self.open_panel()
+        panel.item.setCurrentText("Hex nut")
+        settle(200)
+        self.assertEqual(panel.size.currentText(), "3/8", "the thread's size")
+        self.assertEqual(panel.where.text(), f"Goes on {shaft.Label}'s thread, run down tight")
+        nuts = panel.insert()
+        self.assertEqual(len(nuts), 1, panel.said.text())
+        self.assertAlmostEqual(nuts[0].Shape.BoundBox.ZMin, 12.7 + 0.5 * service.IN, places=4, msg="on the wheel")
+
     def test_a_panel_closed_without_close_says_nothing_wrong(self):
         """The clamp try's log (2026-12-06): "Internal C++ object (QComboBox) already deleted", from the Library's
         watchers after its panel was closed other than by its Close button (FreeCAD can close a task's panel without

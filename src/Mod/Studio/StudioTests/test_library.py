@@ -28,6 +28,8 @@ UP, DOWN = V(0, 0, 1), V(0, 0, -1)
 
 
 class _Design:
+    AT = V(25.4, 25.4, 12.7)  # 1 in in from a corner, on the user's practice plate's top
+
     def setUp(self):
         self.addCleanup(self.close)
         self.doc = FreeCAD.newDocument(f"Library_{uuid.uuid4().hex[:8]}")
@@ -54,6 +56,32 @@ class _Design:
         box.Length, box.Width, box.Height = 4 * library.IN, 2.5 * library.IN, 0.5 * library.IN
         self.doc.recompute()
         return self.plate
+
+    def threaded_shaft(self, wheel=0.5):
+        """A shaft of the design's own, not the library's: 3/8 in across, 1 in long, standing on the plate's top at AT,
+        its top 3/8 in threaded 3/8-24 (UNF), as the engine's crankshaft's end (batch 8); a wheel `wheel` in thick on
+        it against the plate, as the flywheel. Returns the shaft and the wheel."""
+        from studio.services import shaft_threads
+
+        self.inch_plate()
+        shaft = assembly.new_part(self.doc)
+        rod = shaft.newObject("PartDesign::AdditiveCylinder", "Shaft")
+        rod.Radius, rod.Height = 0.1875 * library.IN, 1.0 * library.IN
+        self.doc.recompute()
+        face = next(f"Face{n}" for n, f in enumerate(rod.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomCylinder")
+        thread = shaft_threads.make(shaft, rod, face, "inches")
+        shaft_threads.set_size(thread, "UNF", "3/8")
+        thread.FullLength, thread.Length = False, 0.375 * library.IN
+        thread.Reversed = True  # at the top: a plain pin's starts at the end its face lists last, here the bottom
+        shaft.Placement.Base = _Design.AT
+        hub = assembly.new_part(self.doc)
+        ring = hub.newObject("PartDesign::AdditiveCylinder", "Ring")
+        ring.Radius, ring.Height = 0.75 * library.IN, wheel * library.IN
+        bore = hub.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = 0.1875 * library.IN, wheel * library.IN
+        hub.Placement.Base = _Design.AT
+        self.doc.recompute()
+        return shaft, hub
 
 
 class Parts(_Design, unittest.TestCase):
@@ -661,6 +689,33 @@ class Fastening(_Design, unittest.TestCase):
             fasten.onto(screw, "Hex nut")
         with self.assertRaisesRegex(ValueError, "is a hex nut or a washer"):
             fasten.onto(screw, "Dowel pin")
+
+    def test_a_nut_goes_on_a_parts_own_thread(self):
+        """The engine's flywheel nut (batch 8): the crankshaft's threaded end is no library screw. The nut goes on in
+        its size, its thread the shaft's (3/8-24, fine), run down tight against the wheel on it, fastened on the
+        shaft, the wheel held fast."""
+        shaft, hub = self.threaded_shaft()
+        self.assertTrue(fasten.is_screw(shaft), "a part with a thread of its own takes a nut")
+        nut = fasten.onto(shaft, "Hex nut")
+        self.assertEqual(library.describe(nut), "Hex nut 3/8", "the thread's size")
+        hole = next(f for f in nut.Group if f.TypeId == "PartDesign::Hole")
+        self.assertEqual((hole.ThreadType, hole.ThreadSize), ("UNF", "3/8"), "the shaft's thread")
+        box = nut.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 12.7 + 0.5 * self.IN, places=4, msg="run down tight against the wheel")
+        self.assertAlmostEqual(box.ZMax, 12.7 + (0.5 + 0.328) * self.IN, places=4)
+        self.assertAround(nut, 25.4, 25.4, "on the shaft")
+        self.assertEqual(self.types(nut, shaft), ["Fixed"], "fastened on the shaft")
+        self.assertEqual(self.types(hub, shaft), ["Fixed"], "the wheel clamped on it")
+
+    def test_a_parts_thread_too_short_for_a_nut_says_so(self):
+        shaft, _hub = self.threaded_shaft(wheel=0.8)  # 0.2 in left; the nut is 0.328 in thick
+        with self.assertRaisesRegex(ValueError, r"comes 0\.2 in out of .*too short for a 0\.328 in nut"):
+            fasten.onto(shaft, "Hex nut")
+
+    def test_the_parts_thread_at_a_spot(self):
+        shaft, _hub = self.threaded_shaft()
+        self.assertEqual(fasten.screw_at(self.doc, self.AT + V(0, 0, 0.9 * self.IN), DOWN), shaft, "on its axis")
+        self.assertIsNone(fasten.screw_at(self.doc, self.AT + V(0, 0, 0.9 * self.IN), V(1, 0, 0)), "across it")
 
     def test_the_screw_at_a_spot(self):
         screw = self.screw_through()

@@ -6,8 +6,9 @@ by size and length, and the user's own (My Parts). Insert puts them in the desig
 - at each point of the picked sketch (one per point), or at the picked face's spot, pointing in, snapped to a
   building block point they fit there; with **Make its hole** (a screw or pin; cutting it is the start, the user's
   pick 2026-12-05), each cuts its own hole there, threaded or clearance, its head flush unless Flush is off;
-- a hex nut or washer on the picked screws (a screw picked, or one at a picked spot), in their size to start with,
-  run down tight, clamping what they go through (studio.services.fasten);
+- a hex nut or washer on the picked screws (a screw picked, or one at a picked spot), or on a picked part's own
+  thread (the crankshaft's end), in their size to start with, run down tight, clamping what they go through
+  (studio.services.fasten);
 - with nothing picked, beside the design.
 Everything inserted is one undo step; anything going wrong part way leaves nothing behind and says what.
 The panel says where the parts will go, following the picks (Ctrl+Z can drop them). A screw's or pin's length
@@ -196,7 +197,10 @@ class Panel:
         screws = screws_picked(self.doc) if self.item.currentText() in fasten.ONTO else []
         if screws:
             self._follow(screws)
-            self.where.setText(f"Goes on {len(screws)} screw{'s' if len(screws) != 1 else ''}, run down tight")
+            if len(screws) == 1 and not fasten.is_library_screw(screws[0]):
+                self.where.setText(f"Goes on {screws[0].Label}'s thread, run down tight")
+            else:
+                self.where.setText(f"Goes on {len(screws)} screw{'s' if len(screws) != 1 else ''}, run down tight")
             return
         found = spots()
         self.where.setText(f"Goes at {len(found)} picked spot{'s' if len(found) != 1 else ''}" if found else
@@ -210,7 +214,7 @@ class Panel:
         if key == self._followed:
             return
         self._followed = key
-        size = getattr(screws[0], service.SIZE)
+        size = fasten.size_of(screws[0])
         if self.size.findText(size) >= 0:
             self.size.setCurrentText(size)
             self._auto_size = size
@@ -307,8 +311,8 @@ def _in_short(parts):
 
 
 def screws_picked(doc):
-    """The library screws picked (whole, or a face of one), then those at the picked spots (a sketch's point a screw
-    was put at): each once, in pick order."""
+    """The library screws picked (whole, or a face of one), or parts with a thread of their own, then those at the
+    picked spots (a sketch's point a screw was put at): each once, in pick order."""
     found = []
     for pick in FreeCADGui.Selection.getSelectionEx("", 0):
         for sub in pick.SubElementNames or [""]:
