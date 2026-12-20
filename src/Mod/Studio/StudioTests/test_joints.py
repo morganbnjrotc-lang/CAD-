@@ -310,8 +310,9 @@ class FaceToFace(_Joined, unittest.TestCase):
 class AsBuilt(_Joined, unittest.TestCase):
     """Parts already lined up on the joint's axis stay where they were built (engine batch 7, POLISH #100): the
     crankshaft, made in place through its bearings, moved 1/16 in when joined by the journal's end, 5/16 in by its
-    face, to put FreeCAD's spots together. Fusion's As-built Joint; a Rigid one, or parts not lined up, still come
-    together."""
+    face, to put FreeCAD's spots together. Fusion's As-built Joint; parts not lined up still come together. A Rigid
+    one keeps parts built in place that touch (engine batch 8: a key built in its keyway, the flywheel round the
+    crankshaft's end: their faces that meet are hidden inside); parts apart or one inside the other come together."""
 
     BUILT = FreeCAD.Placement(V(10, 10, 25), FreeCAD.Rotation(Z, 37))  # 5 mm over the block's top, on its middle
 
@@ -356,6 +357,84 @@ class AsBuilt(_Joined, unittest.TestCase):
         self.doc.recompute()
         self.assertAlmostEqual(self.pin.Shape.BoundBox.ZMin, 20, places=4, msg="down on the block")
 
+    def test_rigid_keeps_parts_that_touch_where_they_are(self):
+        on_top = FreeCAD.Placement(V(13, 7, 20), FreeCAD.Rotation(Z, 37))  # on the block, off its middle, turned
+        beside = FreeCAD.Placement(V(24, 10, 0), FreeCAD.Rotation(Z, 37))  # against its side: not where picked
+        for name, placement in (("on top", on_top), ("beside", beside)):
+            with self.subTest(name):
+                self.built(placement)
+                joint = self.join("Rigid")
+                self.assertSame(self.pin.Placement, placement, f"{name}: where it was built")
+                self.assertTrue(joints.is_met(joint), name)
+                self.assertSame(self.nudged(ACROSS), FreeCAD.Placement(), f"{name}: held there")
+                self.tearDown_joint()
+
+    def test_rigid_again_between_parts_held_together_brings_its_spots_together(self):
+        """Parts that touch because a Rigid joint between them put them so weren't built in place: a second Rigid,
+        its spots elsewhere, brings them together as picked, so the two disagree (FreeCAD's "Over-constrained",
+        POLISH #116), rather than being kept as they are and met for nothing."""
+        first = self.join("Rigid")  # the pin onto the block's top
+        self.doc.recompute()
+        second = joints.make(self.doc, "Rigid", (self.block, ["Box.Face1"]), (self.pin, ["Cylinder.Face2"]))
+        self.doc.recompute()
+        self.assertFalse(joints.is_met(first) and joints.is_met(second), "the two can't both be met")
+
+    def test_rigid_keeps_a_part_touching_one_held_to_another(self):
+        """A part held to one part keeps where it was built when joined Rigid to another it touches: the flywheel,
+        its key held to the crankshaft, joined to the crankshaft too (engine batch 8)."""
+        self.join("Rigid")  # the pin onto the block's top
+        self.doc.recompute()
+        cap = assembly.new_part(self.doc)
+        top = cap.newObject("PartDesign::AdditiveCylinder", "Top")
+        top.Radius, top.Height = 6, 2
+        built = FreeCAD.Placement(V(12, 9, 50), FreeCAD.Rotation(Z, 20))  # on the pin's top, off its middle, turned
+        cap.Placement = built
+        self.doc.recompute()
+        joint = joints.make(self.doc, "Rigid", (self.pin, ["Cylinder.Face3"]), (cap, ["Top.Face2"]))
+        self.assertSame(cap.Placement, built, "where it was built")
+        self.assertTrue(joints.is_met(joint))
+
+    def test_rigid_keeps_a_lofted_part_by_its_curved_side(self):
+        """A loft's side is curved every way: FreeCAD frames a spot on it square to the design, not to the part, so
+        the frame worked out while FreeCAD had the part moved to the spot is not the one it works out once the part
+        is put back (engine batch 8: the intake runner, lofted against the head's side, flipped and thrown off by
+        its Rigid joint)."""
+        import Part
+
+        runner = assembly.new_part(self.doc)
+        ends = []
+        for name, z, curve in (("Near", 0, Part.Ellipse(V(), 6, 4)), ("Far", 20, Part.Circle(V(), Z, 5))):
+            sketch = runner.newObject("Sketcher::SketchObject", name)
+            sketch.Placement = FreeCAD.Placement(V(0, 0, z), FreeCAD.Rotation())
+            sketch.addGeometry(curve)
+            ends.append(sketch)
+        loft = runner.newObject("PartDesign::AdditiveLoft", "Loft")
+        loft.Profile, loft.Sections = ends[0], [ends[1]]
+        built = FreeCAD.Placement(V(0, 10, 10), FreeCAD.Rotation(V(0, 1, 0), -90))  # against the block's side
+        runner.Placement = built
+        self.doc.recompute()
+        side = next(f"Loft.Face{n}" for n, face in enumerate(loft.Shape.Faces, 1)
+                    if face.Surface.TypeId == "Part::GeomBSplineSurface")
+        for name, first, second in (("the runner first", (runner, [side]), (self.block, ["Box.Face1"])),
+                                    ("the block first", (self.block, ["Box.Face1"]), (runner, [side]))):
+            with self.subTest(name):
+                runner.Placement = built
+                self.made.solve()
+                joint = joints.make(self.doc, "Rigid", first, second)
+                self.assertSame(runner.Placement, built, f"{name}: where it was built")
+                self.doc.recompute()
+                self.assertSame(runner.Placement, built, f"{name}: still, once the design is worked out again")
+                self.assertTrue(joints.is_met(joint), name)
+                self.doc.removeObject(joint.Name)
+
+    def test_rigid_brings_a_part_inside_the_other_out_to_it(self):
+        self.built(FreeCAD.Placement(V(13, 7, 15), FreeCAD.Rotation()))  # 5 mm down into the block
+        self.join("Rigid")
+        self.doc.recompute()
+        box = self.pin.Shape.BoundBox
+        self.assertAlmostEqual(box.ZMin, 20, places=4, msg="on the block")
+        self.assertAlmostEqual(box.Center.x, 10, places=4, msg="on its middle")
+
     def test_a_part_off_the_axis_comes_to_it(self):
         self.built(FreeCAD.Placement(V(13, 10, 25), FreeCAD.Rotation()))
         self.join("Revolute")
@@ -363,6 +442,88 @@ class AsBuilt(_Joined, unittest.TestCase):
         box = self.pin.Shape.BoundBox
         self.assertAlmostEqual(box.Center.x, 10, places=4)
         self.assertAlmostEqual(box.ZMin, 20, places=4)
+
+
+class PutBack(_Joined, unittest.TestCase):
+    """Assemble > Put Back (engine batch 8): parts moved on their joints (dragged, driven) go back where they were
+    when joined, each turning or sliding joint at its start. The user's crankshaft was dragged round 22 degrees, and a
+    flywheel and key built in place on it wouldn't have met its keyway. Parts held by nothing stay where they are."""
+
+    MOVES = {"Revolute": turn(30), "Cylindrical": turn(30).multiply(slide(5)), "Slider": slide(5), "Ball": TILT,
+             "Screw": turn(90)}
+
+    def setUp(self):
+        super().setUp()
+        self.pin.Placement = FreeCAD.Placement(AsBuilt.BUILT)  # on the block's axis, 5 mm over it
+        self.doc.recompute()
+
+    def moved(self, nudge):
+        """The pin moved on its joint by `nudge` (in the joint's frame), as a drag leaves it: solved there."""
+        self.pin.Placement = self.frame.multiply(nudge).multiply(self.frame.inverse()).multiply(self.start)
+        self.made.solve()
+        self.assertFalse(self.pin.Placement.isSame(self.start, 1e-3), "moved")
+
+    def test_each_kind_that_moves_goes_back(self):
+        for kind, nudge in self.MOVES.items():
+            with self.subTest(kind):
+                joint = self.join(kind)
+                start = FreeCAD.Placement(self.pin.Placement)
+                self.moved(nudge)
+                self.assertTrue(joints.put_back(self.doc), kind)
+                self.assertSame(self.pin.Placement, start, f"{kind}: back where it was joined")
+                self.assertEqual((joint.JointType, joint.Label), (joints.KINDS[kind], kind), "its kind and name kept")
+                self.assertTrue(joints.is_met(joint), kind)
+                self.tearDown_joint()
+                self.pin.Placement = FreeCAD.Placement(AsBuilt.BUILT)
+
+    def test_turned_any_way_round(self):
+        """The solver can't turn a part back a quarter turn through its joint held, and takes a half turn as met."""
+        joint = self.join("Revolute")
+        start = FreeCAD.Placement(self.pin.Placement)
+        for degrees in (90, 180, 270, -135):
+            with self.subTest(degrees):
+                self.moved(turn(degrees))
+                joints.put_back(self.doc)
+                self.assertSame(self.pin.Placement, start, f"{degrees}: back")
+                self.assertTrue(joints.is_met(joint))
+
+    def test_it_moves_as_before_after(self):
+        self.join("Revolute")
+        self.moved(turn(30))
+        joints.put_back(self.doc)
+        self.assertSame(self.nudged(turn(45)), turn(45), "turns again")
+        self.assertOnTheAxis(self.nudged(ACROSS))
+
+    def test_a_part_on_a_moved_part_goes_back_with_it(self):
+        self.join("Revolute")
+        wheel = assembly.new_part(self.doc)
+        ring = wheel.newObject("PartDesign::AdditiveCylinder", "Ring")
+        ring.Radius, ring.Height = 8, 4
+        on_pin = FreeCAD.Placement(V(10, 10, 40), FreeCAD.Rotation())  # on the pin's axis, above its top
+        wheel.Placement = on_pin
+        self.doc.recompute()
+        joints.make(self.doc, "Cylindrical", (self.pin, ["Cylinder.Face3"]), (wheel, ["Ring.Face2"]))
+        wheel.Placement = FreeCAD.Placement(V(10, 10, 52), FreeCAD.Rotation(Z, 160))  # slid up its axis and turned
+        self.moved(turn(200))
+        joints.put_back(self.doc)
+        self.assertSame(self.pin.Placement, AsBuilt.BUILT, "the pin back")
+        self.assertSame(wheel.Placement, on_pin, "the wheel back on it")
+
+    def test_a_part_held_by_nothing_stays(self):
+        self.join("Revolute")
+        loose = assembly.new_part(self.doc)
+        loose.newObject("PartDesign::AdditiveBox", "Box")
+        dragged = FreeCAD.Placement(V(-50, 30, 0), FreeCAD.Rotation(Z, 20))
+        loose.Placement = dragged
+        self.doc.recompute()
+        self.moved(turn(30))
+        joints.put_back(self.doc)
+        self.assertSame(loose.Placement, dragged, "where it was dragged")
+
+    def test_nothing_moved_puts_nothing_back(self):
+        self.join("Revolute")
+        self.assertFalse(joints.put_back(self.doc))
+        self.assertSame(self.pin.Placement, AsBuilt.BUILT)
 
 
 class _Practice:

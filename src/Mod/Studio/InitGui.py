@@ -529,6 +529,32 @@ class _Ground:
         assembly.toggle_ground()
 
 
+class _PutBack:
+    """Parts moved on their joints (dragged) back where they were when joined, like Fusion's Revert (engine batch 8)."""
+
+    def GetResources(self):
+        import os
+
+        import FreeCAD
+
+        return {
+            "MenuText": "Put Back",
+            "ToolTip": "Puts the parts you dragged back where they were when you joined them",
+            "Pixmap": os.path.join(FreeCAD.getHomePath(), "Mod", "Studio", "Resources", "icons", "line",
+                                   "put-back.svg"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_put_back()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.put_back()
+
+
 class _ActivatePart:
     """The picked part becomes the one new sketches and features go into (PLAN 5.1)."""
 
@@ -804,6 +830,7 @@ FreeCADGui.addCommand("Studio_NewPart", _NewPart())
 FreeCADGui.addCommand("Studio_InsertPart", _InsertPart())
 FreeCADGui.addCommand("Studio_Joint", _Joint())
 FreeCADGui.addCommand("Studio_Explode", _Explode())
+FreeCADGui.addCommand("Studio_PutBack", _PutBack())
 FreeCADGui.addCommand("Studio_ActivatePart", _ActivatePart())
 FreeCADGui.addCommand("Studio_Ground", _Ground())
 FreeCADGui.addCommand("Studio_ConstructionSolid", _ConstructionSolid())

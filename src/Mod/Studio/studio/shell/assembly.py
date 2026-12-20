@@ -3,7 +3,9 @@
 
 New Part (the toolbar for nothing picked, Create and Assemble) adds a part to the active design, the second
 making it an assembly, as one undo step; the new part becomes the active body, so new sketches go into it.
-Ground (Assemble) holds the picked parts still, or frees them when they all are.
+Ground (Assemble) holds the picked parts still, or frees them when they all are. Put Back (Assemble) puts the parts
+moved on their joints (dragged) back where they were when joined, as one undo step (engine batch 8: a flywheel built
+in place on a crankshaft dragged round wouldn't have met its keyway).
 
 The part new sketches and features go into is the active one (FreeCAD's active body, its name highlighted in
 the model tree). Work on This Part (the toolbar for a part picked, and Assemble) makes the picked part the
@@ -207,6 +209,28 @@ def picked_parts():
         if part not in found:
             found.append(part)
     return found
+
+
+def can_put_back():
+    from studio.services import joints
+
+    doc = FreeCAD.ActiveDocument
+    return doc is not None and not FreeCADGui.Control.activeDialog() and joints.can_put_back(doc)
+
+
+def put_back():
+    """The parts moved on their joints back where they were when joined, as one undo step."""
+    from studio.services import joints
+
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return
+    doc.openTransaction("Put Back")
+    try:
+        joints.put_back(doc)
+        doc.recompute()
+    finally:
+        doc.commitTransaction()
 
 
 def can_ground():

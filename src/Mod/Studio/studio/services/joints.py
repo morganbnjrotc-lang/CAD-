@@ -14,8 +14,11 @@ The second part moves to the first (FreeCAD's joint brings the spots together, t
 the spots against each other as Fusion puts them: the parts side by side, not one inside the other
 (face_each_other). Parts already lined up on a Revolute's, Cylindrical's or Slider's axis stay where they were built
 (`as_built`: Fusion's As-built Joint; the engine's crankshaft, made in place through its bearings, moved to put the
-spots together, POLISH #100): the joint's offset takes up how far apart the spots are. No GUI here: the joint's view
-provider is added when the GUI is up.
+spots together, POLISH #100): the joint's offset takes up how far apart the spots are. So do parts built in place that
+touch, joined Rigid (a key in its keyway, a flywheel round a shaft's end: the faces that meet are hidden inside them).
+
+`put_back`: parts moved on their joints (dragged, driven) go back where they were when joined. No GUI here: the
+joint's view provider is added when the GUI is up.
 """
 
 import FreeCAD
@@ -32,7 +35,10 @@ KINDS = {  # Fusion's kind: FreeCAD's joint type
 }
 PITCH = 1.0  # mm per turn, a screw's until set
 ALONG_AN_AXIS = ("Revolute", "Cylindrical", "Slider")  # FreeCAD's kinds whose parts may stay as built
+MOVING = ("Revolute", "Cylindrical", "Slider", "Ball", "Screw")  # FreeCAD's kinds that let a part move
 LINED_UP = 1e-4  # mm, and radians: on one axis
+TOUCHING = 1e-4  # mm: parts this close touch
+INSIDE = 1e-3  # mm³: parts sharing more than this are one inside the other
 PREVIEW_SECONDS = 2.0
 
 
@@ -340,19 +346,44 @@ def _line_up_spots(joint):
     return False
 
 
+def touching(first, second):
+    """Whether parts `first` and `second`, as they are placed, touch without one being inside the other: built in
+    place together (a key in its keyway, a flywheel's bore round a shaft)."""
+    import Part
+
+    one, other = Part.getShape(first), Part.getShape(second)
+    if one.isNull() or other.isNull():
+        return False
+    reach = FreeCAD.BoundBox(one.BoundBox)
+    reach.enlarge(TOUCHING)
+    if not reach.intersect(other.BoundBox) or one.distToShape(other)[0] > TOUCHING:
+        return False
+    shared = one.common(other)
+    return shared.isNull() or shared.Volume < INSIDE
+
+
 def as_built(joint, before):
     """The parts put back where they were (`before`, from `placements`, ahead of FreeCAD bringing the spots
     together) if the spots were lined up there, or other spots on the elements picked were (`_line_up_spots`),
-    and the joint's kind moves along an axis; the second spot's offset then meets the first where it is. True if
-    so (the joint is met as the parts are)."""
+    and the joint's kind moves along an axis; or, Rigid, if the parts touch there (`touching`). The second spot's
+    offset then meets the first where it is. True if so (the joint is met as the parts are)."""
     import UtilsAssembly  # FreeCAD's Assembly
 
-    if joint.JointType not in ALONG_AN_AXIS or not joint.Reference1 or not joint.Reference2:
+    rigid = joint.JointType == "Fixed"
+    if joint.JointType not in ALONG_AN_AXIS and not rigid or not joint.Reference1 or not joint.Reference2:
         return False
     doc = joint.Document
     now = placements(doc)
     _put(doc, before)
-    if not lined_up(joint) and not _line_up_spots(joint):
+    # the spots worked out again where the parts are: FreeCAD frames a spot on a face curved every way (a loft's
+    # side) square to the design, not the part, so the one worked out with the part brought to the other spot is
+    # turned as the part was; the offset from it turned the intake runner a quarter (engine batch 8)
+    joint.Proxy.updateJCSPlacements(joint)
+    if rigid:  # touching because a Rigid between them put them so isn't built in place: its spots are meant
+        kept = touching(*_parts(joint)) and not _held_to_each_other(joint)
+    else:
+        kept = lined_up(joint) or _line_up_spots(joint)
+    if not kept:
         _put(doc, now)
         return False
     first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
@@ -362,6 +393,96 @@ def as_built(joint, before):
     # together, and the next joint started put the crankshaft back there (turned a quarter, 5/16 in along)
     assembly.assembly_of(doc).solve(True)
     return True
+
+
+def _held_together(held):
+    """{part: the parts held rigidly with it, itself among them} from the joints `held` (Rigid ones)."""
+    together = {}
+    for joint in held:
+        one, other = _parts(joint)
+        group = together.get(one, {one}) | together.get(other, {other})
+        for part in group:
+            together[part] = group
+    return together
+
+
+def _held_to_each_other(joint):
+    """Whether the parts `joint` joins are held rigidly together already, by other Rigid joints (POLISH #116's two
+    holds that disagree, made by joining a part twice)."""
+    one, other = _parts(joint)
+    together = _held_together([j for j in _used(joint.Document) if j.JointType == "Fixed" and j.Name != joint.Name])
+    return other in together.get(one, ())
+
+
+def _spots_meet(moving, together, anchored):
+    """The parts on each of the joints `moving` brought so its two spots meet (their frames one), with the parts held
+    rigidly to them, outward from those `anchored`: the solver can't turn a part back a quarter turn through a joint
+    held, and takes a half turn as met. A joint between parts already brought round (a loop) is left to the solve."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    placed = set(anchored)
+    waiting = list(moving)
+    while waiting:
+        for joint in waiting:
+            one, other = _parts(joint)
+            if (one in placed) != (other in placed):
+                break
+        else:
+            return
+        waiting.remove(joint)
+        first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
+        second = UtilsAssembly.getJcsGlobalPlc(joint.Placement2, joint.Reference2)
+        if one in placed:
+            group, move = together.get(other, {other}), first.multiply(second.inverse())
+        else:
+            group, move = together.get(one, {one}), second.multiply(first.inverse())
+        for part in group:
+            part.Placement = move.multiply(part.Placement)
+        placed |= group
+
+
+def _used(doc):
+    """The joints of `doc`'s assembly holding two parts, not suppressed."""
+    made = assembly.assembly_of(doc)
+    if made is None:
+        return []
+    return [j for j in assembly.joint_group(made).Group
+            if getattr(j, "JointType", None) and not getattr(j, "Suppressed", False) and len(_joins(j)) == 2]
+
+
+def can_put_back(doc):
+    """Whether `doc` has a part moving on a joint (turning, sliding), to put back."""
+    return any(j.JointType in MOVING for j in _used(doc))
+
+
+def put_back(doc):
+    """Every part moved on its joints (dragged, driven) put back where it was when they were made: each turning or
+    sliding joint at its start (brought there from the grounded parts out, then the assembly solved with them all
+    held, as Rigid ones are). Parts held by nothing stay where they are. True if any part moved."""
+    used = _used(doc)
+    moving = [j for j in used if j.JointType in MOVING]
+    if not moving:
+        return False
+    before = placements(doc)
+    together = _held_together([j for j in used if j.JointType == "Fixed"])
+    anchored = set()
+    for part in assembly.parts(doc):
+        if assembly.is_grounded(part):
+            anchored |= together.get(part, {part})
+    _spots_meet(moving, together, anchored or together.get(_parts(moving[0])[0], {_parts(moving[0])[0]}))
+    kept = [(j, j.JointType, j.Label) for j in moving]
+    made = assembly.assembly_of(doc)
+    try:
+        for joint in moving:
+            joint.JointType = "Fixed"
+        made.solve()
+    finally:
+        for joint, kind, label in kept:
+            joint.JointType = kind
+            joint.Label = label  # FreeCAD renames a joint after its new kind
+    made.solve()
+    return any(not part.Placement.isSame(before[name], 1e-9)
+               for name, part in ((n, doc.getObject(n)) for n in before) if part is not None)
 
 
 def make(doc, kind, first, second, pitch=None):

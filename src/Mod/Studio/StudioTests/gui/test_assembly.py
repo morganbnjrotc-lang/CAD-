@@ -105,6 +105,38 @@ class Parts(unittest.TestCase):
         self.assertEqual(ran[-1], ("PartDesign_NewSketch",))
         self.assertEqual(self.active_body(), self.first, "the picked face's part")
 
+    def turned_on_a_joint(self):
+        """A second part, a pin standing on the box's top, turning there (Revolute); turned a third of a turn."""
+        from studio.services import joints
+
+        self.run_command("Studio_NewPart")
+        _, pin = assembly.parts(self.doc)
+        cylinder = pin.newObject("PartDesign::AdditiveCylinder", "Cylinder")
+        cylinder.Radius, cylinder.Height = 2, 5
+        pin.Placement = FreeCAD.Placement(FreeCAD.Vector(5, 5, 10), FreeCAD.Rotation())
+        self.doc.recompute()
+        joints.make(self.doc, "Revolute", (self.first, ["Box.Face6"]), (pin, ["Cylinder.Face2"]))
+        built = FreeCAD.Placement(pin.Placement)
+        pin.Placement = FreeCAD.Placement(built.Base, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 120))
+        assembly.assembly_of(self.doc).solve()
+        self.assertFalse(pin.Placement.isSame(built, 1e-6), "turned")
+        return pin, built
+
+    def test_put_back_turns_a_part_back_as_one_undo_step(self):
+        pin, built = self.turned_on_a_joint()
+        turned = FreeCAD.Placement(pin.Placement)
+        self.run_command("Studio_PutBack")
+        self.assertTrue(pin.Placement.isSame(built, 1e-6), f"back where it was joined: {pin.Placement}")
+        self.assertEqual(self.doc.UndoNames[:1], ["Put Back"])
+        self.doc.undo()
+        settle(100)
+        self.assertTrue(pin.Placement.isSame(turned, 1e-6), "Ctrl+Z: turned again")
+
+    def test_put_back_waits_for_a_part_moving_on_a_joint(self):
+        self.assertFalse(FreeCADGui.Command.get("Studio_PutBack").isActive(), "one part")
+        self.run_command("Studio_NewPart")
+        self.assertFalse(FreeCADGui.Command.get("Studio_PutBack").isActive(), "no joint")
+
     def test_ground_waits_for_a_part_of_an_assembly(self):
         self.assertFalse(FreeCADGui.Command.get("Studio_Ground").isActive(), "nothing picked")
         FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name)

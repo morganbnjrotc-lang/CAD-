@@ -87,7 +87,7 @@ class Groups(_WithGroups):
 
     def test_assemble(self):
         self.assertEqual(self.labels(False, "Assemble"),
-                         ["New Part", "Insert Part", "Joint", "Explode", "Work on This Part", "Ground",
+                         ["New Part", "Insert Part", "Joint", "Explode", "Put Back", "Work on This Part", "Ground",
                           "Construction Solid", "Building Block Point",
                           "Snap Together", "Mesh Gears", "Follow Cam", "Library", "Save to Library"])
         self.assertEqual(self.labels(False, "Insert")[:3], ["Import", "Insert Part", "Export"])

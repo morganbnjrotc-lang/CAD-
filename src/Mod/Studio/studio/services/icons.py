@@ -222,6 +222,7 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "joint-rigid": "joint-rigid", "joint-revolute": "joint-revolute", "joint-slider": "joint-slider",
                "joint-cylindrical": "joint-cylindrical", "joint-ball": "joint-ball", "joint-screw": "joint-screw",
                "explode": "explode",  # an exploded view (PLAN 5.6)
+               "put-back": "put-back",  # dragged parts put back (engine batch 8)
                "construction-solid": "construction-solid",  # construction solids (PLAN 5.7)
                "block-point": "block-point",  # building block points (PLAN 5.8)
                "snap": "snap",  # snap together (PLAN 5.9)
