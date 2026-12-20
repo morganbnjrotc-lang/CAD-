@@ -4,8 +4,9 @@ the revolve").
 
 FreeCAD starts every Revolve and Revolve Cut on the sketch's up-and-down axis; when that runs through the sketch, the
 tool opened on an error ("Revolve axis intersects the sketch") before anything was picked. `start_axis` names one that
-works, in the sketch's own coordinates: the up-and-down axis when it does; else a construction line drawn in the
-sketch, the first that works (Inventor takes a sketch's centerline); else the sideways axis. None when every one runs
+works, in the sketch's own coordinates: a construction line drawn in the sketch, the first that works (Inventor takes a
+sketch's centerline: engine batch 8's carburetor, drawn off to the side round its own axis, was turned round the
+up-and-down one into a ring); else the up-and-down axis; else the sideways axis. None when every one runs
 through: FreeCAD's start stays, and its message says why. `start` moves a Revolve just made onto it, before FreeCAD
 first works it out.
 
@@ -48,14 +49,14 @@ def _construction_lines(sketch):
 
 
 def start_axis(sketch):
-    """The axis of `sketch` a Revolve of it starts on: "V_Axis", "AxisN" or "H_Axis"; None when each runs through."""
+    """The axis of `sketch` a Revolve of it starts on: "AxisN", "V_Axis" or "H_Axis"; None when each runs through."""
     wires = _wires(sketch)
     origin = FreeCAD.Vector()
-    if not _runs_through(wires, origin, FreeCAD.Vector(0, 1, 0)):
-        return "V_Axis"
     for name, point, direction in _construction_lines(sketch):
         if direction.Length > TOUCHING and not _runs_through(wires, point, direction):
             return name
+    if not _runs_through(wires, origin, FreeCAD.Vector(0, 1, 0)):
+        return "V_Axis"
     if not _runs_through(wires, origin, FreeCAD.Vector(1, 0, 0)):
         return "H_Axis"
     return None

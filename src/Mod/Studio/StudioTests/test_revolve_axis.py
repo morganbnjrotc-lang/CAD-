@@ -2,8 +2,9 @@
 """The axis Revolve starts on (studio.services.revolve_axis; the user's notes on engine batch 5, 2026-12-13, POLISH
 #84: "error when I start the revolve"). FreeCAD starts every Revolve on the sketch's up-and-down axis, and when that
 runs through the sketch the tool opens on an error ("Revolve axis intersects the sketch") before anything is picked.
-It starts on one that works instead: the up-and-down axis when it does, else a construction line drawn in the sketch
-(Inventor takes a sketch's centerline), else the sideways axis. With none working it stays as FreeCAD has it.
+It starts on one that works instead: a construction line drawn in the sketch (Inventor takes a sketch's centerline;
+engine batch 8's carburetor), else the up-and-down axis, else the sideways axis. With none working it stays as FreeCAD
+has it.
 """
 
 import unittest
@@ -54,6 +55,13 @@ class StartAxis(unittest.TestCase):
         self.construction_line((-20, -2), (20, -2))
         self.assertEqual(self.start(), "Axis0")
 
+    def test_a_construction_line_comes_before_the_up_and_down_axis(self):
+        """Engine batch 8, the carburetor: drawn off to the side with its axis, a construction line along the
+        middle; the up-and-down axis doesn't run through it either, and the Revolve made a ring round it."""
+        self.rectangle(-82.55, 124.6, -57.15, 133.35)
+        self.construction_line((-82.55, 120.65), (-57.15, 120.65))
+        self.assertEqual(self.start(), "Axis0")
+
     def test_a_construction_line_through_the_sketch_is_passed_over(self):
         self.rectangle(-10, 5, 10, 10)
         self.construction_line((0, 0), (0, 20))
@@ -102,6 +110,18 @@ class MadeRevolve(unittest.TestCase):
         cut = self.made("PartDesign::Groove", -20, 0, 20, 4)
         self.assertTrue(revolve_axis.start(cut))
         self.assertEqual(cut.ReferenceAxis, (self.sketch, ["H_Axis"]))
+
+    def test_moved_to_a_construction_line_drawn_for_it(self):
+        revolve = self.made("PartDesign::Revolution", -82.55, 124.6, -57.15, 133.35)
+        self.sketch.addGeometry(Part.LineSegment(V(-82.55, 120.65, 0), V(-57.15, 120.65, 0)), True)
+        self.doc.recompute()
+        self.assertTrue(revolve_axis.start(revolve))
+        self.doc.recompute()
+        self.assertTrue(revolve.isValid(), revolve.getStatusString())
+        box = revolve.Shape.BoundBox  # round the line (sketch y 120.65 is z here), 12.7 out from it
+        self.assertAlmostEqual(box.Center.z, 120.65, places=3)
+        self.assertAlmostEqual(box.ZMax - box.ZMin, 2 * 12.7, places=3)
+        self.assertAlmostEqual(box.YMax - box.YMin, 2 * 12.7, places=3)
 
     def test_left_alone_where_it_works(self):
         revolve = self.made("PartDesign::Revolution", 10, -5, 20, 5)

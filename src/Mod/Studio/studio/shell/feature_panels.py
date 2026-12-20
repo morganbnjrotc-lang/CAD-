@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Part Design's panels the Fusion way (PLAN 3.11).
 
-Fillet and Chamfer open ready to pick: a click on an edge adds it, a second click takes it out.
-FreeCAD opens them picking only when no edge was selected first; with one selected (Studio's toolbar
-offers Fillet for a selected edge) its "Select" button had to be pressed before another click counted.
+Fillet and Chamfer open ready to pick: a click on an edge adds it, a second click takes it out; Shell the same with
+faces (engine batch 8: a runner open at both ends). FreeCAD opens them picking only when nothing was selected first;
+with one selected (Studio's toolbar offers Fillet for a selected edge) its "Select" button had to be pressed, or the
+next face Ctrl+clicked, before another click counted.
 FreeCAD still stops picking when a size is typed, to show the result: "Select" picks again.
 
 A feature's panel is titled with the tool's name ("Extrude", not FreeCAD's "Pad Parameters": POLISH #44,
@@ -18,7 +19,7 @@ from PySide import QtCore  # FreeCAD's PySide shim
 
 from studio.services import panel_titles
 
-PICKING = {"PartDesign::Fillet", "PartDesign::Chamfer"}  # open ready to pick edges
+PICKING = {"PartDesign::Fillet", "PartDesign::Chamfer", "PartDesign::Thickness"}  # open ready to pick edges, faces
 
 
 class _EditObserver:
