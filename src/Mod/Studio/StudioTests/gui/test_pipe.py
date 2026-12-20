@@ -103,6 +103,27 @@ class PipeTool(unittest.TestCase):
         self.assertEqual((cut.Section, cut.Size.Value, cut.Hollow), ("Square", 4.0, True))
         self.assertTrue(cut.isValid(), cut.getStatusString())  # it ends in the box's top
 
+    def test_a_wall_typed_a_key_at_a_time_never_breaks_the_pipe(self):
+        """Engine batch 8, step 40 (the user's journal): 1/32 typed into Wall went through 1 in and 1/3 in walls on a
+        1/4 in pipe, and each put the pipe in error with a traceback (once FreeCAD's recompute even ran inside
+        itself). The panel says what is wrong and leaves the pipe alone until the numbers make one."""
+        self.pick(self.spline)
+        panel = self.tool()
+        panel.hollow.setChecked(True)
+        settle(300)
+        (made,) = self.pipes()
+        self.assertTrue(made.isValid(), made.getStatusString())
+        self.assertTrue(StudioGui.click_into("pipeWall"), "no Wall box")
+        settle(200)
+        for typed, key in (("1", "1"), ("1/", "/"), ("1/1", "1"), ("1/16", "6")):  # (1/32 is the wall it starts with)
+            StudioGui.type_keys(key)
+            settle(200)
+            self.assertTrue(made.isValid(), f"after {typed!r}: {made.getStatusString()}")
+            if typed in ("1", "1/1"):
+                self.assertIn("as thick as the pipe", panel.problem.text(), f"after {typed!r}")
+        self.assertAlmostEqual(made.Wall.Value, INCH / 16, places=6)
+        self.assertEqual(panel.problem.text(), "")
+
     def test_ok_keeps_it_as_one_undo_step_and_hides_the_spline(self):
         self.pick(self.spline)
         panel = self.tool()

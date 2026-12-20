@@ -217,17 +217,24 @@ class PipePanel:
         self._recompute()
 
     def _changed(self, *_args):
-        if self.pipe is not None:
-            settings = self._settings()
-            self.pipe.Section = settings["section"]
-            if settings["size"] > 0:
-                self.pipe.Size = settings["size"]
-            self.pipe.Hollow = settings["hollow"]
-            if settings["wall"] > 0:
-                self.pipe.Wall = settings["wall"]
-            self._recompute()
-        else:
+        if self.pipe is None:
             self._show()
+            return
+        settings = self._settings()
+        try:
+            pipe_service.check(**settings)
+        except ValueError as e:
+            # Said here, and the pipe waits for numbers that make one: 1/32 typed into Wall goes through 1 in and 1/3 in
+            # on the way, and each put the pipe in error (engine batch 8, the user's journal)
+            self._show()
+            self.problem.setText(str(e))
+            return
+        self.pipe.Section = settings["section"]
+        self.pipe.Size = settings["size"]
+        self.pipe.Hollow = settings["hollow"]
+        if settings["wall"] > 0:
+            self.pipe.Wall = settings["wall"]
+        self._recompute()
 
     def _cut_changed(self, cut):
         if self.pipe is not None:
