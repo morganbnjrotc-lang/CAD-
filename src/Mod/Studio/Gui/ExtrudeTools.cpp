@@ -723,6 +723,11 @@ private:
             });
         }
         else if (auto* press = qobject_cast<QAbstractButton*>(control)) {
+            if (!press->icon().isNull()) {
+                // the panel's own button in Studio's drawing too, not FreeCAD's blue arrows (engine batch 8: the
+                // user saw an icon in Circular Pattern in FreeCAD's old colors)
+                press->setIcon(QIcon(icon(flip.key)));
+            }
             b->setCheckable(false);
             QPointer<QAbstractButton> source(press);
             connect(b, &QToolButton::clicked, this, [source] {

@@ -106,6 +106,12 @@ class RectangularPatternPanel(_Part):
         self.assertIsNone(StudioGui.widget_state("studioDirectionOneWay"), "a pattern has no Direction row")
         self.assertIsNone(StudioGui.widget_state("studioOutputJoin"), "a pattern has no Output row")
 
+    def test_its_icons_are_studios_not_freecads_colored_ones(self):
+        """As Circular Pattern's (engine batch 8, step 37): the same widget, the same icons."""
+        self.open()
+        for name in ("PushButtonReverse", "comboMode"):
+            self.assertFalse(self.state(name)["icon_colored"], f"{name}'s icon is FreeCAD's colored one")
+
     def test_the_toolbars_count_and_spacing_drive_it(self):
         pattern = self.open()
         self.assertTrue(StudioGui.set_field("studioBarCount", 4))
@@ -143,6 +149,12 @@ class CircularPatternPanel(_Part):
         for name in ("studioExtrudeBar", "studioBarDistance", "studioBarCount", "studioBarFlip", "studioBarOk"):
             self.assertTrue(self.state(name)["visible"], name)
         self.assertEqual(self.state("studioBarDistanceLabel")["text"], "Total angle")
+
+    def test_its_icons_are_studios_not_freecads_colored_ones(self):
+        """Engine batch 8, step 37: the user saw an icon in FreeCAD's old colors in Circular Pattern."""
+        self.open()
+        for name in ("PushButtonReverse", "comboMode"):
+            self.assertFalse(self.state(name)["icon_colored"], f"{name}'s icon is FreeCAD's colored one")
 
     def test_the_toolbars_count_and_angle_drive_it(self):
         pattern = self.open()

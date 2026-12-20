@@ -159,6 +159,12 @@ FREECAD_ICONS = {
     "PartDesign_SubtractiveTorus": "torus-cut",
     "PartDesign_SubtractivePrism": "prism-cut",
     "PartDesign_SubtractiveWedge": "wedge-cut",
+    # A pattern panel's Space by (Rectangular and Circular share FreeCAD's widget): the total, end to end, or the
+    # spacing between copies; the Preview heading every feature's panel has (the user, engine batch 8: an icon in
+    # Circular Pattern still had FreeCAD's old colors)
+    "Part_LinearPattern_extent": "dimension",
+    "Part_LinearPattern_spacing": "spacing",
+    "tree-pre-sel": "eye",
     "PartDesign_PathPattern": "pattern-path",
     "PartDesign_PointPattern": "pattern-points",
     "PartDesign_InternalExternalGear": "gear",

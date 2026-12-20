@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QCursor>
 #include <QIcon>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -2095,9 +2096,10 @@ public:
             "widget_state",
             &Module::widgetState,
             "widget_state(object_name) -> dict or None\n\n"
-            "{'visible', 'enabled', 'checked', 'text', 'index' (a list's item, else -1), 'rect': (x, y, width,\n"
-            "height) in the main window} of the main window's widget with that object name (a visible one\n"
-            "first); None if none."
+            "{'visible', 'enabled', 'checked', 'text', 'index' (a list's item, else -1), 'icon_colored' (its\n"
+            "icon, a button's or a list item's, in colors as FreeCAD's are, not Studio's gray), 'rect': (x, y,\n"
+            "width, height) in the main window} of the main window's widget with that object name (a visible\n"
+            "one first); None if none."
         );
         add_varargs_method(
             "set_choice",
@@ -3679,6 +3681,26 @@ private:
         return Py::True();
     }
 
+    // Whether an icon is in colors, as FreeCAD's own are, not Studio's one gray or the mode's text color: a few strongly
+    // colored pixels, not one tinted by antialiasing.
+    static bool coloredIcon(const QIcon& icon)
+    {
+        if (icon.isNull()) {
+            return false;
+        }
+        const QImage image = icon.pixmap(24, 24).toImage().convertToFormat(QImage::Format_ARGB32);
+        int colored = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                const QColor color = QColor::fromRgba(image.pixel(x, y));
+                if (color.alpha() > 128 && color.hsvSaturation() > 90 && color.value() > 60) {
+                    ++colored;
+                }
+            }
+        }
+        return colored >= 4;
+    }
+
     Py::Object widgetState(const Py::Tuple& args)
     {
         char* name = nullptr;
@@ -3693,9 +3715,11 @@ private:
         QString text;
         bool checked = false;
         int index = -1;  // a list's item
+        QIcon icon;  // a button's, or a list's item's
         if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
             text = button->text();
             checked = button->isChecked();
+            icon = button->icon();
         }
         else if (auto* label = qobject_cast<QLabel*>(widget)) {
             text = label->text();
@@ -3706,6 +3730,7 @@ private:
         else if (auto* combo = qobject_cast<QComboBox*>(widget)) {
             text = combo->currentText();
             index = combo->currentIndex();
+            icon = index >= 0 ? combo->itemIcon(index) : QIcon();
         }
         const QPoint corner = widget->mapTo(main, QPoint(0, 0));
         Py::Dict state;
@@ -3714,6 +3739,7 @@ private:
         state["checked"] = Py::Boolean(checked);
         state["index"] = Py::Long(index);
         state["text"] = Py::String(text.toStdString());
+        state["icon_colored"] = Py::Boolean(coloredIcon(icon));
         state["rect"] = Py::TupleN(
             Py::Long(corner.x()),
             Py::Long(corner.y()),

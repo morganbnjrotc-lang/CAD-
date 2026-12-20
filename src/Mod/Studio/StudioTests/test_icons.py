@@ -108,6 +108,14 @@ class Names(unittest.TestCase):
                        "Constraint_InternalAlignment", "Sketcher_CreateLineAngleLength"]  # the last: the panel's header
         self.assertEqual([name for name in constraints if name not in names], [])
 
+    def test_the_pattern_and_feature_panels_have_line_icons(self):
+        # The user, engine batch 8 (step 37): an icon in Circular Pattern still had FreeCAD's old colors. Space by's
+        # two (Rectangular and Circular Pattern share FreeCAD's pattern widget) and the Preview heading every
+        # feature's panel has.
+        names = {name for names in icons.freecad_registrations().values() for name in names}
+        panels = ["Part_LinearPattern_extent", "Part_LinearPattern_spacing", "tree-pre-sel"]
+        self.assertEqual([name for name in panels if name not in names], [])
+
     def test_freecad_gets_each_name_with_and_without_svg(self):
         # Commands ask for "PartDesign_Pad", the model tree for "PartDesign_Pad.svg".
         registrations = icons.freecad_registrations()
