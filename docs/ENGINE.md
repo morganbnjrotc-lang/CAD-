@@ -56,8 +56,8 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 5 | 21–25 | Crankshaft: webs and counterweights, the journal, the crank pin, the flywheel's seat | **Lock Position and its dimensions double-clicked, Tangent (a line on a circle), Angle, Extend, Trim, Revolve about the sketch's axis, Thread (a Length), Cut Symmetric (a keyway); millimeters typed in an inch design** |
 | 6 | 26–30 | Connecting rod and piston | **Copy, Scale, Mirror (sketch), Parabola, Driving or Reference, the sketch's Rectangular Pattern (Elements typed), Make Vertical (two points), Revolve Cut ring grooves, Shell (the skirt), Mirror (a feature)** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
-| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Split, Join, Rotate and Move (sketch), Fix** |
-| 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel** |
+| 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Rotate (sketch), Fix, Put Back** |
+| 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel, Split, Join, Move (sketch)** |
 | 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
 Sketch tools not in a batch above are worked in where they fit (Chamfer in a sketch, Validate, Section View in a
@@ -372,3 +372,59 @@ The user's try: "it worked". Read with the journal, three things it showed, fixe
   points read each face with its name from the other file. They're found by the faces and their numbers now.
 - The Joint panels' "2 Degrees of Freedom" at the end, not the mechanism's 1: the wrist pin turns in the piston and the
   rod turns on the pin, so the pin can spin on its own axis. A real freedom, nothing wrong.
+
+## Batch 8: the flywheel, its key and nut; intake and exhaust (steps 36–40)
+
+Each step done in the app with these clicks and keys first (44 checks), on the user's engine from batch 7 (its
+crankshaft left turned by the drag). Everything is built in place, at top dead center, in inches.
+
+36. **Put back, and the flywheel**: Assemble › Put Back: the crankshaft turned back, the piston at the top. New Part,
+    F2, Flywheel. A sketch on its XY plane, its half outline typed (Line going on: the hub 1 across from the journal's
+    end to the thread, a web 1/4 thick, a rim 3 1/2 across, the dish in front); Revolve, about the sketch's up-and-down
+    axis (the crankshaft's). The keyway: a sketch on its YZ plane, a Rectangle typed (corner -2 1/8, 1/8; 7/16 by
+    3/32), Extrude, Output Cut, Symmetric, 3/32.
+37. **The spoke windows**: a click on the dish, New Sketch (its center on the crankshaft's axis). Two Circles on the
+    center typed, 1 1/4 and 2 3/4 across. Spline: a click on the small circle, one between, one on the big circle, a
+    right-click ends it; Fix, a click on it. Rotate: the Spline picked, Elements 2, a click on the center, one beside
+    it, -40 typed: the window's other side. Trim: each circle outside the window; Fully Constrain. Extrude, Output Cut,
+    1/4. The window picked in the Model tree, Pattern › Circular Pattern, a click in Count, 5: five spokes.
+38. **The key and the nut**: New Part, F2, Key; a sketch on its YZ plane, a Rectangle typed (corner -2 1/8, 1/8; 7/16
+    by 3/32), Extrude, Symmetric, 3/32. Space on Flywheel; Joint, Rigid: the key's top, the crankshaft's seat: it stays
+    (they touch). Space on Flywheel; Joint, Rigid: the hub's front, the crankshaft's end: it stays. Library: Hex nut, a
+    click on the crankshaft's end ("Goes on Crankshaft's thread"), Insert: 3/8-24, run down tight against the hub. The
+    flywheel's rim dragged half round: the crankshaft turns, the piston goes 1 1/2 in down; Put Back.
+39. **The intake**: New Part, F2, Carburetor; a sketch on its XZ plane: Line, X (construction), typed along its axis
+    (from -3 1/4, 4 3/4: 1 at 0); its outline typed (from -3 1/4, 5 1/16: 3/16 at 90, 1 at 0, 3/16 at -90); Hyperbola:
+    a click on the axis line a little off its middle dot, 3/16 at 90 typed, a click on each end of the outline: the
+    throat. Revolve (about the axis line): a venturi, 3/8 at its throat. New Part, F2, Intake; its YZ plane, Plane,
+    Offset -1 1/4; a sketch on it, an Ellipse typed (center 0, 4 3/4; 1/2 at 0; 5/16); the YZ plane again, Plane,
+    Offset -2 1/4; a sketch on it, a Circle typed (center 0, 4 3/4; 3/4 across); both sketches picked, Loft. Space on
+    the head and the carburetor; Shell: a click on each end, 1/16: a tube. Joint, Rigid: the runner and the head, the
+    carburetor and the runner: they stay.
+40. **The exhaust and a breather**: New Part, F2, Exhaust. 3D Spline: a click on the head by its right side, then a
+    click in X and 1 1/4, Tab, 0, Tab, 4 3/4 typed; four more points the same way, out and down beside the cylinder
+    (1 3/4, 0, 4 3/4; 2 1/2, -1/4, 4 1/2; 3, -3/4, 3 1/4; 3, -1 1/4, 1 1/2); OK. Its YZ plane, Plane, Offset 1 1/4; a
+    sketch on it; Intersect, a click on the spline: a dot where it leaves the head. Circle, a click on the dot, 1/2;
+    again, 3/8. The sketch and the spline picked, Sweep: the exhaust pipe. Joint, Rigid: the pipe's side, the head's
+    side: it stays. The breather: a click on the crankcase's deck right of the cylinder, 3D Spline (it goes in the
+    Crankcase), a click there and three more, each typed; OK. A click on it, Pipe, Hollow, OK: a 1/4 in tube, 1/32 wall.
+
+Moved: Split, Join and Move (sketch) to batch 9; the flywheel's spokes needed only Rotate.
+
+Found while checking, and fixed before the user got it (POLISH #120–#131):
+
+- Joints between parts built touching: Rigid keeps them where they are, as Fusion's As-built Joint (#120); a lofted
+  part joined by its curved side flipped a quarter turn (#129: FreeCAD frames a spot on such a face square to the
+  design). Put Back, under Assemble, puts the parts dragged on their joints back where they were joined (#121).
+- The Library puts a nut on a part's own Thread, its fine thread and size (#122).
+- Trim stopped short of a Spline at its control points' little circles, and then held the Spline's end twice
+  (#123, #124; core edits, the user's OK).
+- Circular Pattern's panel restyled as Rectangular Pattern's, Count on its toolbar (#125); a click into a number box
+  selects its number, so what is typed replaces it (#126: Count 2, a click, 5 typed made 25 windows; a spline point's
+  X clicked, -30 typed, went to -787 mm).
+- Revolve takes a sketch's construction line as its axis first (#127); Shell takes more faces straight away (#128).
+- Intersect lifts a sketch's slice while it is on: the exhaust's spline, in front of the sketch, was hidden by it
+  (#130). A Plane is hidden once its new sketch closes: the intake's far plane took the Shell's click (#131).
+
+Logged for later: a Hyperbola centered on a line's middle dot, its ends on points symmetric about it, keeps 1 degree
+of freedom (#132); the step clicks off the middle.
