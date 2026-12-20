@@ -428,3 +428,14 @@ Found while checking, and fixed before the user got it (POLISH #120–#131):
 
 Logged for later: a Hyperbola centered on a line's middle dot, its ends on points symmetric about it, keeps 1 degree
 of freedom (#132); the step clicks off the middle.
+
+### Batch 8's notes (2026-12-20)
+
+The user's try: "you have done a great job" (step 40 marked not tried, though the journal shows its exhaust and
+breather built). Read with the journal, two things, fixed before batch 9 (POLISH #133, #134):
+
+- "One thing in the circular pattern was in the wrong style": an icon in FreeCAD's old colors. The panel's flip
+  button and Space by's icons (Rectangular Pattern's too) and the Preview heading under every feature's panel get
+  Studio's line drawings.
+- The breather's Wall, 1/32 typed, went through 1 in and 1/3 in on the way, and each keystroke put the pipe in error.
+  The panel says what is wrong in its red line and leaves the pipe alone until the numbers make one.
