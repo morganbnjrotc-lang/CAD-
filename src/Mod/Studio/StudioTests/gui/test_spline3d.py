@@ -197,6 +197,20 @@ class SplineTool(unittest.TestCase):
         settle(150)
         self.assertNear(spline.Points[2], V(-30, 25, 40), within=1e-6)
 
+    def test_a_click_in_x_then_a_number_typed_replaces_it(self):
+        """A point clicked, then its X clicked and typed (engine batch 8: the exhaust's points): the number typed
+        went in beside the one there, at the click, and the point went to -787 mm."""
+        spline, panel = self.edit()
+        self.click(POINTS[2])
+        self.assertTrue(StudioGui.click_into("splineX"), "no X box")
+        settle(300)
+        StudioGui.type_keys("-30 mm")  # a bare number reads in the user's units
+        settle(300)
+        self.assertEqual(StudioGui.field_text("splineX"), "-30 mm", "what was typed, all of it")
+        StudioGui.type_keys("{Tab}")
+        settle(300)
+        self.assertNear(spline.Points[2], V(-30, 25, 10), within=1e-6)
+
     def test_picking_is_off_while_open_and_back_after(self):
         self.edit()
         FreeCADGui.Selection.clearSelection()

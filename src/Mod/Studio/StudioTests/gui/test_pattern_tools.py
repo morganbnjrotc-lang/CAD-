@@ -128,6 +128,50 @@ class RectangularPatternPanel(_Part):
         self.assertEqual(self.state("radioTransformBody")["text"], "Pattern the whole part")
 
 
+class CircularPatternPanel(_Part):
+    """Circular Pattern as Rectangular Pattern (engine batch 8, step 37: the flywheel's spoke windows)."""
+
+    def open(self):
+        pattern = self.start("PartDesign_PolarPattern", (self.boss, ""))
+        self.assertEqual(getattr(pattern, "TypeId", None), "PartDesign::PolarPattern")
+        return pattern
+
+    def test_count_and_total_angle_and_the_toolbar(self):
+        self.open()
+        self.assertEqual(self.state("labelOccurrences")["text"], "Count")
+        self.assertEqual(self.state("labelLength")["text"], "Total angle")
+        for name in ("studioExtrudeBar", "studioBarDistance", "studioBarCount", "studioBarFlip", "studioBarOk"):
+            self.assertTrue(self.state(name)["visible"], name)
+        self.assertEqual(self.state("studioBarDistanceLabel")["text"], "Total angle")
+
+    def test_the_toolbars_count_and_angle_drive_it(self):
+        pattern = self.open()
+        self.assertTrue(StudioGui.set_field("studioBarCount", 5))
+        self.assertTrue(StudioGui.set_field("studioBarDistance", 180))
+        settle(600)
+        self.assertEqual(pattern.Occurrences, 5)
+        self.assertAlmostEqual(pattern.Angle.Value, 180, places=6)
+
+    def test_a_click_in_the_count_then_a_number_typed_replaces_it(self):
+        """The spoke windows: Count clicked, 5 typed, and FreeCAD's 2 became 25 (the 5 went in after it)."""
+        pattern = self.open()
+        before = pattern.Occurrences
+        self.assertTrue(StudioGui.click_into("studioBarCount"), "no Count on the toolbar")
+        settle(300)
+        StudioGui.type_keys("5")
+        settle(300)
+        shown = StudioGui.field_text("studioBarCount")
+        StudioGui.type_keys("{Tab}")
+        settle(600)
+        self.assertEqual(pattern.Occurrences, 5, f"Count was {before}, a click in it, 5 typed: {shown!r}")
+
+    def test_what_is_copied_is_under_more(self):
+        self.open()
+        self.assertFalse(self.state("radioTransformBody")["visible"])
+        self.click("studioExtrudeMoreButton", 300)
+        self.assertEqual(self.state("radioTransformBody")["text"], "Pattern the whole part")
+
+
 class DraftPanel(_Part):
     def open(self):
         draft = self.start("PartDesign_Draft", (self.boss, self.side_face(self.boss)))

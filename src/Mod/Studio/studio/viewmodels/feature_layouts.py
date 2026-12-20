@@ -106,6 +106,26 @@ RECTANGULAR_PATTERN = Layout(
     flip=f"{_ONE}/PushButtonReverse",
 )
 
+# Inventor's Circular Pattern, as the Rectangular one: the axis, Count and the total angle (or the angle between), a
+# flip; the features or the whole part under More. The toolbar: the angle, the count, Flip, OK, Cancel (engine batch
+# 8, the flywheel's spoke windows). FreeCAD's pattern widget names its rows for a circle itself ("Total Angle").
+_TURN_BY = {"Total Angle": "Total angle", "Angular Spacing": "Angle between"}
+CIRCULAR_PATTERN = Layout(
+    feature_types=("PartDesign::PolarPattern",),
+    marker="featureUI",
+    size=f"{_ONE}/spinExtent",
+    top=(),
+    labels={f"{_ONE}/labelOccurrences": "Count", f"{_ONE}/labelMode": "Space by", f"{_ONE}/labelLength": "Total angle",
+            f"{_ONE}/labelOffset": "Angle between",
+            "radioTransformToolShapes": "Pattern the features", "radioTransformBody": "Pattern the whole part"},
+    lists={f"{_ONE}/comboMode": _TURN_BY},
+    more=(("radioTransformToolShapes",), ("radioTransformBody",), ("checkBoxUpdateView",)),
+    more_text="More: the features or the whole part",
+    two_ways=("", "Total angle"),
+    bar=((f"{_ONE}/spinOccurrences", "Count"),),
+    flip=f"{_ONE}/PushButtonReverse",
+)
+
 # Inventor's Face Draft: the pull direction, the faces, the angle; Flip turns the pull direction around.
 DRAFT = Layout(
     feature_types=("PartDesign::Draft",),
@@ -148,7 +168,7 @@ PLANE = Layout(
     flip="checkBoxFlip",
 )
 
-LAYOUTS = (EXTRUDE, REVOLVE, RECTANGULAR_PATTERN, DRAFT, MULTI_TRANSFORM, PLANE)
+LAYOUTS = (EXTRUDE, REVOLVE, RECTANGULAR_PATTERN, CIRCULAR_PATTERN, DRAFT, MULTI_TRANSFORM, PLANE)
 
 
 def for_type(feature_type: str):

@@ -213,11 +213,29 @@ bool inUse(QWidget* field)
 // the 3D view (which re-select the number as they follow the mouse) Tab took that as 50 in; in a task
 // panel's box (Pad's length) Return ignored it. On the first key typed while the number is selected,
 // everything is selected instead; the key then replaces it, and a bare number reads in the user's units.
+// A click into a number box selects its number too, as Fusion's and Inventor's do: Qt put the keys where the
+// click landed (engine batch 8: Count 2, a click in it, 5 typed, and the flywheel got 25 spoke windows; a 3D
+// Spline point's X clicked, -30 typed, and the point went to -787 mm). After the press has put the cursor there.
 class SizeBoxTyping: public QObject
 {
 public:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
+        if (event->type() == QEvent::FocusIn
+            && static_cast<QFocusEvent*>(event)->reason() == Qt::MouseFocusReason) {
+            if (auto* box = qobject_cast<QAbstractSpinBox*>(watched)) {
+                QPointer<QAbstractSpinBox> held(box);
+                QTimer::singleShot(0, this, [held] {
+                    if (auto* size = qobject_cast<Gui::QuantitySpinBox*>(held.data())) {
+                        size->selectNumber();
+                    }
+                    else if (held) {
+                        held->selectAll();
+                    }
+                });
+            }
+            return false;
+        }
         if (event->type() != QEvent::KeyPress || !watched->inherits("Gui::QuantitySpinBox")) {
             return false;
         }
@@ -2066,6 +2084,14 @@ public:
             "press and release. False if none shows."
         );
         add_varargs_method(
+            "click_into",
+            &Module::clickInto,
+            "click_into(object_name) -> bool\n\n"
+            "For tests: a click in the main window's visible box with that object name, as the user's: it takes\n"
+            "the keys (Qt gives the focus only for the window system's own presses) and the press lands on its\n"
+            "text, right of the middle. False if none shows."
+        );
+        add_varargs_method(
             "widget_state",
             &Module::widgetState,
             "widget_state(object_name) -> dict or None\n\n"
@@ -3626,6 +3652,30 @@ private:
         QApplication::sendEvent(widget, &press);
         QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(widget, &release);
+        return Py::True();
+    }
+
+    Py::Object clickInto(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &name)) {
+            throw Py::Exception();
+        }
+        QWidget* widget = namedWidget(name, true);
+        if (widget == nullptr) {
+            return Py::False();
+        }
+        QWidget* target = widget->findChild<QLineEdit*>();
+        if (target == nullptr) {
+            target = widget;
+        }
+        widget->setFocus(Qt::MouseFocusReason);  // what Qt does before a real press reaches the box
+        const QPointF at(target->width() * 0.8, target->height() / 2.0);
+        const QPointF global = target->mapToGlobal(at);
+        QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &release);
         return Py::True();
     }
 

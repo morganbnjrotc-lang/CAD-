@@ -70,3 +70,30 @@ class BatchThreesOthers(unittest.TestCase):
         self.assertEqual([plane.labels[label] for label, _field in plane.top], ["On", "Offset"])
         self.assertEqual(plane.size, "attachmentOffsetZ")
         self.assertIn(("listOfModes",), plane.more)
+
+
+class BatchEights(unittest.TestCase):
+    """Circular Pattern Inventor's way, as Rectangular Pattern (engine batch 8, step 37: the flywheel's spoke windows;
+    FreeCAD's panel said Occurrences, Mode, Transform tool shapes)."""
+
+    ONE = "parametersWidgetPlaceholder"
+
+    def test_it_has_one(self):
+        self.assertIs(layouts.for_type("PartDesign::PolarPattern"), layouts.CIRCULAR_PATTERN)
+
+    def test_it_reads_count_and_total_angle_with_a_flip(self):
+        pattern, one = layouts.CIRCULAR_PATTERN, self.ONE
+        self.assertEqual(pattern.labels[f"{one}/labelOccurrences"], "Count")
+        self.assertEqual(pattern.labels[f"{one}/labelMode"], "Space by")
+        self.assertEqual(pattern.labels[f"{one}/labelLength"], "Total angle")
+        self.assertEqual(pattern.labels[f"{one}/labelOffset"], "Angle between")
+        self.assertEqual(pattern.lists[f"{one}/comboMode"], {"Total Angle": "Total angle",
+                                                             "Angular Spacing": "Angle between"})
+        self.assertEqual(pattern.size, f"{one}/spinExtent")
+        self.assertEqual(pattern.bar, ((f"{one}/spinOccurrences", "Count"),))
+        self.assertEqual(pattern.flip, f"{one}/PushButtonReverse")
+        self.assertFalse(pattern.directions or pattern.outputs)
+
+    def test_what_is_copied_is_under_more(self):
+        more = [row[0] for row in layouts.CIRCULAR_PATTERN.more]
+        self.assertEqual(more[:2], ["radioTransformToolShapes", "radioTransformBody"])

@@ -51,4 +51,4 @@ from StudioTests.gui.test_tidy import AfterCtrlZ  # noqa: F401
 from StudioTests.gui.test_hover import HoverCue  # noqa: F401
 from StudioTests.gui.test_pick_first import PickFirst  # noqa: F401
 from StudioTests.gui.test_pattern_tools import (  # noqa: F401
-    DraftPanel, MultiTransformPanel, PlanePanel, RectangularPatternPanel)
+    CircularPatternPanel, DraftPanel, MultiTransformPanel, PlanePanel, RectangularPatternPanel)
