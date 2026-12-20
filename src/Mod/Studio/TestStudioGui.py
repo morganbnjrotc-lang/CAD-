@@ -28,6 +28,7 @@ from StudioTests.gui.test_sketch_extend import OneClickExtend  # noqa: F401
 from StudioTests.gui.test_sketch_cancel import CancelAsksFirst  # noqa: F401
 from StudioTests.gui.test_sketch_scale import ScaleTool  # noqa: F401
 from StudioTests.gui.test_sketch_trim import TrimAtASpline, TrimTool  # noqa: F401
+from StudioTests.gui.test_sketch_intersect import IntersectInFront  # noqa: F401
 from StudioTests.gui.test_sketch_arc_ends import ArcBetweenMirrors  # noqa: F401
 from StudioTests.gui.test_repeat import EnterRepeats  # noqa: F401
 from StudioTests.gui.test_section import Section  # noqa: F401

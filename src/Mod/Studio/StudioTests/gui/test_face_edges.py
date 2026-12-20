@@ -63,6 +63,44 @@ class SketchOnAFace(Extruding):
         self.assertEqual(self.projected(sketch), 0)
         self.leave()
 
+    def a_plane(self):
+        """A Plane 2 in over the part's XY plane, as Plane, Offset makes one."""
+        body = self.sketch.getParentGeoFeatureGroup()
+        datum = body.newObject("PartDesign::Plane", "DatumPlane")
+        datum.AttachmentSupport = [(next(f for f in body.Origin.OriginFeatures if f.Role == "XY_Plane"), "")]
+        datum.MapMode = "FlatFace"
+        datum.AttachmentOffset = FreeCAD.Placement(FreeCAD.Vector(0, 0, 2 * INCH), FreeCAD.Rotation())
+        self.doc.recompute()
+        self.assertTrue(datum.Visibility, "the plane shows")
+        return datum
+
+    def new_sketch_on(self, datum):
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(datum)
+        FreeCADGui.runCommand("PartDesign_NewSketch", 0)
+        settle(800)
+        view_provider = FreeCADGui.ActiveDocument.getInEdit()
+        self.assertIsNotNone(view_provider, "the new sketch didn't open")
+        return view_provider.Object
+
+    def test_a_plane_sketched_on_is_hidden_once_the_sketch_closes(self):
+        """The intake's far plane, sketched on, stood over the runner's end, and the Shell's click on the end went to
+        it (engine batch 8). It goes once its sketch is made, as Extrude's sketch does; Space shows it again."""
+        datum = self.a_plane()
+        self.new_sketch_on(datum)
+        self.leave()
+        self.assertFalse(datum.Visibility, "hidden")
+
+    def test_a_plane_shown_again_stays_shown(self):
+        datum = self.a_plane()
+        sketch = self.new_sketch_on(datum)
+        self.leave()
+        datum.Visibility = True  # Space on it in the Model tree
+        FreeCADGui.ActiveDocument.setEdit(sketch.Name, 0)
+        settle(800)
+        self.leave()
+        self.assertTrue(datum.Visibility, "the user's to show")
+
     def test_making_an_assembly_says_nothing(self):
         # The new-sketch watcher also heard of view providers being made (FreeCADGui's observer): an assembly's has
         # no document, and each one printed an AttributeError (CI's log, 2026-12-10), into the user's journal too
