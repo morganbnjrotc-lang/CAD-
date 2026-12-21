@@ -1318,6 +1318,25 @@ public:
         Snap5Degree
     };
 
+    // Studio (POLISH #143): one click, where the geometry goes, said as Rotate says its clicks. Nothing
+    // said so, and a click on the geometry's own point first (as on Rotate's center) moved it nowhere.
+    std::list<Gui::InputHint> getToolHints() const override
+    {
+        using enum Gui::InputHint::UserInput;
+
+        QString where = tr("%1 pick where the copy goes, along the line from its point", "Sketcher Copy: hint");
+        if (Op == SketcherCopy::Move) {
+            where = tr("%1 pick where it goes, moved along the line from its point", "Sketcher Move: hint");
+        }
+        else if (Op == SketcherCopy::Clone) {
+            where = tr("%1 pick where the clone goes, along the line from its point", "Sketcher Clone: hint");
+        }
+        return {
+            {where, {MouseLeft}},
+            {tr("%1 hold for 5° steps", "Sketcher Move: hint"), {ModifierCtrl}},
+        };
+    }
+
     void mouseMove(SnapManager::SnapHandle snapHandle) override
     {
         using std::numbers::pi;

@@ -40,6 +40,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTabWidget>
+#include <QTextDocumentFragment>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
@@ -95,6 +96,7 @@
 #include <Gui/Command.h>
 #include <Gui/Control.h>
 #include <Gui/Document.h>
+#include <Gui/InputHintWidget.h>
 #include <Gui/MainWindow.h>
 #include <Gui/NaviCube.h>
 #include <Gui/OverlayManager.h>
@@ -2102,6 +2104,13 @@ public:
             "one first); None if none."
         );
         add_varargs_method(
+            "input_hints",
+            &Module::inputHints,
+            "input_hints() -> str\n\n"
+            "For tests: the text of the hints the tool going on gives in the status bar (\"set rotation angle\"),\n"
+            "its key and mouse pictures left out; \"\" if none."
+        );
+        add_varargs_method(
             "set_choice",
             &Module::setChoice,
             "set_choice(object_name, index) -> bool\n\n"
@@ -3699,6 +3708,21 @@ private:
             }
         }
         return colored >= 4;
+    }
+
+    Py::Object inputHints(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        Gui::MainWindow* main = Gui::getMainWindow();
+        auto* hints = main ? main->statusBar()->findChild<Gui::InputHintWidget*>() : nullptr;
+        if (hints == nullptr) {
+            return Py::String("");
+        }
+        QString text = QTextDocumentFragment::fromHtml(hints->text()).toPlainText();
+        text.remove(QChar::ObjectReplacementCharacter);  // the keys' and the mouse's pictures
+        return Py::String(text.simplified().toStdString());
     }
 
     Py::Object widgetState(const Py::Tuple& args)
