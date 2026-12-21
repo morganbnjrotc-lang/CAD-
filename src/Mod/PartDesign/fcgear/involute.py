@@ -259,6 +259,10 @@ def _create_involute_profile(
         inv = part1 + part2[1:]  # join the 2 sets of coeffs (skip duplicate mid point)
     else:
         inv = BezCoeffs(Rb, Rfo, 4, fs, fe)
+    # The approximation ends a fraction of a micron off the involute, and so off the circle the
+    # tip's arc (or the outer fillet) starts on: that arc, drawn through three points, then had
+    # its center up to 0.02 mm off the gear's axis (module 1). End it on the involute exactly.
+    inv[-1] = toCartesian(Rfo, genInvolutePolar(Rb, Rfo))
 
     # ****** calculate angular tooth thickness at reference circle
     enlargement_by_shift = profile_shift * tan(pressure_angle) / Rref

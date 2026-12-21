@@ -371,6 +371,32 @@ class TestInvoluteGear(unittest.TestCase):
             msg=f"Total wire length changed after recomputing gear {created_with}",
         )
 
+    def testTipAndRootArcsAreCenteredOnTheAxis(self):
+        # Each tooth's tip is an arc through three points, starting where the approximated involute
+        # ends. That end sat a fraction of a micron off the tip circle, which put the arc's center
+        # 0.016 to 0.020 mm off the gear's axis (module 1, 16 and 32 teeth): a click on the gear's
+        # center in a sketch snapped to a tip's center instead.
+        for external in (True, False):
+            for teeth in (16, 32):
+                gear = InvoluteGearFeature.makeInvoluteGear(f"Gear{teeth}{external}")
+                gear.ExternalGear = external
+                gear.NumberOfTeeth = teeth
+                gear.Modules = "1 mm"
+                self.assertSuccessfulRecompute(gear)
+                # the arcs on the tip and root circles: the fillets' are 0.38 mm
+                arcs = [
+                    e.Curve
+                    for e in gear.Shape.Edges
+                    if e.Curve.TypeId == "Part::GeomCircle" and e.Curve.Radius > 1
+                ]
+                self.assertGreaterEqual(len(arcs), teeth, msg=f"{teeth} teeth, external {external}")
+                worst = max(arc.Center.Length for arc in arcs)
+                self.assertLess(
+                    worst,
+                    Precision.confusion(),
+                    msg=f"{teeth} teeth, external {external}: an arc's center {worst} mm off the axis",
+                )
+
     def assertSuccessfulRecompute(self, *objs, msg=None):
         if len(objs) == 0:
             self.Doc.recompute()
