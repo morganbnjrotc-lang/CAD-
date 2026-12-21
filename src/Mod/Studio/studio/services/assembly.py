@@ -69,6 +69,19 @@ def joint_group(made):
     return None
 
 
+def new_joint(made, name, kind):
+    """A new FreeCAD joint of `kind` (its joint type) in `made`'s joints, named `name`, returned. FreeCAD's joint,
+    as it is made, puts the parts back where they were before the last joint's solve (its joint panel's preview
+    undone): a part turned on its joint since went back, and the gear Mesh Gears had just turned (engine batch 9).
+    That undo is let go first."""
+    import JointObject  # FreeCAD's Assembly
+
+    made.clearUndo()
+    joint = joint_group(made).newObject("App::FeaturePython", name)
+    JointObject.Joint(joint, JointObject.JointTypes.index(kind))
+    return joint
+
+
 def parts(doc):
     """The design's parts, in the order they were made: its assembly's, or its top-level ones."""
     made = assembly_of(doc)
@@ -336,6 +349,27 @@ def insert(doc, path, link=True):
     _join(doc, existing, new)
     doc.recompute()
     return new
+
+
+def another(part):
+    """Another of `part`, a part of the design's assembly (Clone; engine batch 9's exhaust tappet): a link to it (to
+    what it links, if a link), in the assembly beside the design, returned. The same shape, following the part's edits,
+    placed on its own: FreeCAD's Clone made a body outside the assembly on top of the part, its shape the part's where
+    it is, so it moved whenever the part did and then again on its own joints."""
+    doc = part.Document
+    made = assembly_of(doc)
+    if made is None or part.getParentGeoFeatureGroup() != made:
+        raise ValueError("Clone makes another of a part of an assembly: pick the part")
+    original = part.getLinkedObject() if part.TypeId == "App::Link" else part
+    existing = parts(doc)
+    copy = doc.addObject("App::Link", "Link")
+    copy.LinkedObject = original
+    copy.Placement = FreeCAD.Placement(part.Placement)
+    copy.Label = original.Label  # FreeCAD numbers it: Tappet001
+    _move_in(made, copy)
+    beside(doc, existing, [copy])
+    doc.recompute()
+    return copy
 
 
 def _grounds(part):

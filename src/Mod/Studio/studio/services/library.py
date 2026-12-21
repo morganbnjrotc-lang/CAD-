@@ -480,6 +480,23 @@ def insert(doc, item, size, length=None, teeth=None, at=None):
     return made
 
 
+def loose(parts):
+    """Those of `parts` no joint holds: put at a spot where they fit nothing, they stay there loose (engine batch 9:
+    a 120-tooth gear's 5 mm bore on the crankshaft's 4 mm stub). In the order given."""
+    from studio.services import joints
+
+    if not parts:
+        return []
+    made = assembly.assembly_of(parts[0].Document)
+    group = assembly.joint_group(made) if made is not None else None
+    held = set()
+    if group is not None:
+        for joint in group.Group:
+            if hasattr(joint, "JointType"):
+                held |= {p.Name for p in joints._joins(joint)}
+    return [p for p in parts if p.Name not in held]
+
+
 def _reach(part):
     box = part.Shape.BoundBox
     return max(box.XLength, box.YLength, box.ZLength)

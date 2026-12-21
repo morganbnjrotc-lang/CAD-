@@ -57,8 +57,8 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 6 | 26–30 | Connecting rod and piston | **Copy, Scale, Mirror (sketch), Parabola, Driving or Reference, the sketch's Rectangular Pattern (Elements typed), Make Vertical (two points), Revolve Cut ring grooves, Shell (the skirt), Mirror (a feature)** |
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
 | 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Rotate (sketch), Fix, Put Back** |
-| 9 | 41–45 | Valve train | **Involute Gear or library gears, Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel, Split, Join, Move (sketch)** |
-| 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
+| 9 | 41–45 | Valve train: gears, cams, a tappet guide, tappets and springs | **Library gears (FreeCAD's Involute Gear), Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel, Split, Move (sketch)** |
+| 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Join (sketch, moved from batch 9), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
 Sketch tools not in a batch above are worked in where they fit (Chamfer in a sketch, Validate, Section View in a
 sketch, Remove Axes Alignment, Delete All); the coverage is checked again before batch 10.
@@ -439,3 +439,66 @@ breather built). Read with the journal, two things, fixed before batch 9 (POLISH
   Studio's line drawings.
 - The breather's Wall, 1/32 typed, went through 1 in and 1/3 in on the way, and each keystroke put the pipe in error.
   The panel says what is wrong in its red line and leaves the pipe alone until the numbers make one.
+
+## Batch 9: the valve train (steps 41–45)
+
+Each step done in the app with these clicks and keys first (39 checks), on the user's engine from batch 8, at top
+dead center, in inches; the gears are metric (module 1, from the library), and the millimeters are typed as such.
+
+41. **The crank gear**: a click on the crankshaft's back end, New Sketch (its edge comes projected). Circle: a click
+    on its center, 4 mm typed. Extrude 5/16: a stub. Library: Spur gear, module 1, a click in Teeth, 16; a click on
+    the stub's end, Insert: the gear on the stub, keyed to the crankshaft (Rigid: it turns with it).
+42. **The cam gear**: a click on the crankcase's back face, New Sketch; Circle, its center typed 0, Tab, 24 mm (right
+    above the crankshaft by the two gears' pitch radii, 8 and 16 mm), 3/8 typed; Extrude 5/16: a boss. A click on the
+    boss's end, New Sketch; Circle, a click on its center, 5 mm; Extrude 5/16: the axle. Library: Spur gear, Teeth
+    32; a click on the axle's end, Insert: on the axle, turning on it (Revolute). A click on the crank gear,
+    Ctrl+click on the cam gear, Assemble › Mesh Gears: the cam gear turns a little, its teeth into the crank gear's
+    gaps, and they turn together, the cam gear half as fast the other way.
+43. **The cams**: a click on the cam gear's back face, New Sketch. Circle, 0, Tab, 0 typed (the sketch's origin, on
+    the gear's axis), 3/4. The circle picked, Modify › Move, one click 1/8 above: it springs back, its center held on
+    the axes. In the Constraints list, a click on the Point on Object that holds it on the sideways axis; Constrain ›
+    Turn Constraints On or Off: it stays in the list, greyed, holding nothing. Move again: it goes up. Its center
+    picked, Constrain › Vertical Distance, 3/32: the intake cam's circle, 3/32 off the axis. Extrude 3/8. A click on
+    the cam's back face, New Sketch: Line, X (construction), a click on the origin and one on the cam's projected
+    center, Esc; again from the origin out to the side, Esc (zoomed in: the lines are 3/32 long); both picked,
+    Perpendicular; both, Equal. Circle: a click on the
+    second line's end, 3/4. Extrude 3/8: the exhaust cam, a quarter turn round from the intake's.
+44. **The tappet guide**: the Cylinder picked in the Model tree, Work on This Part; a sketch on its YZ plane.
+    Rectangle typed (corner 7/8, 1 3/4; 1 7/8 by 1 1/4). Modify › Split: a click on its right side 1/4 up; Dimension,
+    a click on the lower piece, 1/4 (the split lands where the click does). The top
+    line and the right side's upper piece picked, Delete. Line from the split point, 7/8 at 180, then a click on the
+    top left corner: the slanted edge. A window: Line, three clicks round (1 1/16, 2; 1 9/16, 2; 1 1/16, 2 1/2) and back
+    to the first; its slanted side and the outline's picked, Parallel. Fully Constrain. Extrude, Symmetric, 1/2. A
+    click on the top of the guide's arm, New Sketch; Point typed 0, 2 1/16 and 0, 2 7/16 (over the cams' middles). The sketch
+    picked, Hole: no thread, 1/8, Through all.
+45. **Tappets and springs**: New Part, F2, Tappet; a sketch on its YZ plane, the half outline typed from 2 1/16, 2 1/4
+    (1/8 at 0, 1/16 at 90, 1/16 at 180, 15/16 at 90, 1/16 at 180, a click on the start), a construction Line clicked
+    up its inner side; Revolve (round the line): a tappet over the intake hole. A sketch on YZ: a construction Line
+    typed up the axis (2 1/16, 2 5/16; 1/4 at 90), a Circle typed at 2 3/16, 2 5/16, 1/32 across; Helix, pitch 1/16,
+    height 3/16: the spring, round the line. Joint, Slider: the stem, the intake guide hole. A click on the tappet,
+    Ctrl+click on the intake cam's round face, Assemble › Follow Cam: its foot down on the cam. The Tappet picked,
+    Construct › Clone: another of it beside the design (a link: it changes when the Tappet does), F2, Exhaust Tappet; Slider into the other hole; Follow Cam on the exhaust cam. The flywheel's rim dragged half
+    round: the cam gear turns a quarter turn the other way, the tappets rise and fall. Put Back.
+
+Moved: Join (sketch) to batch 10's pass over what's left; Involute Gear is the library's spur gear (FreeCAD's
+Involute Gear, sized by module and teeth).
+
+Found while checking, and fixed before the user got it (POLISH #135–#142, #147, #149–#152):
+
+- Gears: a Library gear on a pin of a part that turns is keyed to it, Rigid; on one that stays put, Revolute (#136).
+  Mesh Gears turns the free gear until its teeth sit in the other's gaps (#137), and turns the two opposite ways
+  however each was put on (#135); Put Back keeps them meshed (#150: the cam gear went back through the crank
+  gear's teeth, the piston 0.008 in off the top), and leaves a follower to its cam (#151: put where its slider
+  was made, the exhaust tappet came down through its cam). A part the Library can't fit at the spot picked is said: Not
+  joined (#141).
+- A joint made after a part was turned no longer puts it back (#138: FreeCAD undid the last panel's preview first).
+- Follow Cam takes a click anywhere on the follower, either pick first (#139), and a cam whose middle is off to the
+  side of the follower's line (#149: the exhaust cam, a quarter turn round); the cam stays put while the follower
+  comes to it (#152: it turned the crankshaft a degree).
+- Helix winds round a construction line drawn in its sketch, as Revolve does (#140).
+- Clone, in a design of parts, makes another of the picked part beside the design: a link that changes with it
+  (#142). Picks, drags, the pointer's cue and joints on it are its own, not the original's (#147).
+
+Logged for later: Sketch Move gives no hint (#143), a library gear's tooth tips 0.02 mm off its center catch a
+click there (#144), a gear's face projects all 257 of its edges (#145), Split splits where clicked (#146), the
+Library on a clone's face (#148).

@@ -139,6 +139,51 @@ class InTheApp(_Design, unittest.TestCase):
         settle()
         self.assertAlmostEqual(follower.Shape.BoundBox.XMin, 28, places=3)
 
+    def test_follow_cam_on_another_of_a_part(self):
+        """The engine's exhaust tappet (batch 9): Clone's other of the intake tappet, a link. A click on it lands on
+        the first tappet's feature: the part picked is the copy, not the first one."""
+        import Part
+
+        follower = self.box(V(40, -5, 0), 20, 10, 5)
+        self.held(follower, "Slider", along=V(1, 0, 0))
+        copy = assembly.another(follower)
+        copy.Placement.Base = V(40, -45, 0)
+        self.doc.recompute()
+        self.held(copy, "Slider", along=V(1, 0, 0))
+        cam, _ = self.disc(V(0, -40, 0), 20, offset=V(8, 0, 0))
+        self.held(cam, "Revolute")
+        made = assembly.assembly_of(self.doc)
+        round_face = next(f"Face{n}" for n, f in enumerate(cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{copy.Name}.{follower.Tip.Name}.Face2")
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{cam.Name}.{cam.Tip.Name}.{round_face}")
+        settle()
+        self.assertTrue(FreeCADGui.Command.get("Studio_FollowCam").isActive())
+        FreeCADGui.runCommand("Studio_FollowCam", 0)
+        settle()
+        self.assertAlmostEqual(Part.getShape(copy).BoundBox.XMin, 28, places=3, msg="the copy against the cam")
+        self.assertAlmostEqual(follower.Shape.BoundBox.XMin, 40, places=3, msg="the first one where it was")
+
+    def test_another_of_a_part_dragged_loose_isnt_stopped_by_the_first_ones_joint(self):
+        """Clone's copy is loose till it is joined: dragged to where it goes, it may pass over others (as a part
+        being placed does), though the part it is another of is on a joint."""
+        from studio.shell import interactions as shell
+
+        pin = self.box(V(50, -5, 0), 10, 10, 10)
+        self.held(pin, "Slider", along=V(1, 0, 0))
+        hammer = self.box(V(0, -5, 0), 10, 10, 10)
+        self.held(hammer, "Slider", along=V(1, 0, 0))
+        copy = assembly.another(hammer)
+        copy.Placement.Base = V(0, 20, 0)
+        self.doc.recompute()
+        made = assembly.assembly_of(self.doc)
+        grabbed = f"{copy.Name}.{hammer.Tip.Name}.Face6"
+        shell.heard("start", self.doc.Name, made.Name, grabbed)
+        copy.Placement.Base = V(50, -5, 0)  # dragged onto the pin, on its way
+        shell.heard("step", self.doc.Name, made.Name, grabbed)
+        shell.heard("end", self.doc.Name, made.Name, grabbed)
+        self.assertEqual(copy.Placement.Base, V(50, -5, 0), "not stopped")
+
 
 if __name__ == "__main__":
     unittest.main()

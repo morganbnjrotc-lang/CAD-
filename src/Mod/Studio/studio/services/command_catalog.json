@@ -1569,6 +1569,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/cancel.svg"
   },
   {
+   "name": "Studio_Clone",
+   "workbench": null,
+   "menu_text": "Clone",
+   "tooltip": "Another of the picked part. In a design of parts: the same part again, beside the design, to join where it goes (it changes when the part does); in a single part, a new part starting from its shape",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/clone.svg"
+  },
+  {
    "name": "Studio_CommandPalette",
    "workbench": null,
    "menu_text": "Command Palette",
@@ -1620,7 +1628,7 @@
    "name": "Studio_FollowCam",
    "workbench": null,
    "menu_text": "Follow Cam",
-   "tooltip": "Pick a follower's flat face, then a cam's round face: the follower stays against the cam as it turns",
+   "tooltip": "Pick the follower (a click anywhere on it) and the cam's round face: the follower's face toward the cam stays against it as it turns",
    "shortcut": "",
    "icon": "src/Mod/Studio/Resources/icons/line/cam.svg"
   },

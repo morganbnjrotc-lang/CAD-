@@ -68,6 +68,18 @@ class HoverCue(_Design, unittest.TestCase):
         self.assertEqual(words, "Drag to move")
         self.assertTrue(lit)
 
+    def test_another_of_a_part_that_turns_is_loose_till_joined(self):
+        """Clone's copy (engine batch 9: the exhaust tappet) is a link to the part: over it, the pointer is on the
+        part's own feature, but the cue is the copy's."""
+        copy = assembly.another(self.wheel)
+        copy.Placement.Base = V(60, -40, 0)
+        self.doc.recompute()
+        FreeCADGui.Selection.clearPreselection()
+        FreeCADGui.Selection.setPreselection(self.made, f"{copy.Name}.{self.wheel.Tip.Name}.Face1")
+        settle()
+        words, lit, _ = StudioGui.hover_cue()
+        self.assertEqual(words, "Drag to move")
+
     def test_a_grounded_part(self):
         words, lit, cursor = self.over(self.base)
         self.assertEqual(words, "Fixed in place")

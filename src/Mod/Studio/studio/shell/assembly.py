@@ -211,6 +211,38 @@ def picked_parts():
     return found
 
 
+def can_clone():
+    """Clone: one part of an assembly picked (another of it), or what FreeCAD's Clone takes."""
+    if FreeCADGui.Control.activeDialog():
+        return False
+    if len(picked_parts()) == 1:
+        return True
+    command = FreeCADGui.Command.get("PartDesign_Clone")
+    return bool(command and command.isActive())
+
+
+def clone_picked():
+    """Another of the picked part of an assembly (studio.services.assembly.another: FreeCAD's Clone of a part of an
+    assembly moved with the part and again on its own joints), picked, in one undo step; FreeCAD's Clone otherwise
+    (a new body starting from the shape, in a single part design). Returns the copy made here, or None."""
+    picked = picked_parts()
+    if len(picked) != 1:
+        FreeCADGui.runCommand("PartDesign_Clone", 0)
+        return None
+    part = picked[0]
+    doc = part.Document
+    doc.openTransaction("Clone")
+    try:
+        copy = assembly_service.another(part)
+    except Exception:
+        doc.abortTransaction()
+        raise
+    doc.commitTransaction()
+    FreeCADGui.Selection.clearSelection()
+    FreeCADGui.Selection.addSelection(assembly_service.assembly_of(doc), f"{copy.Name}.")
+    return copy
+
+
 def can_put_back():
     from studio.services import joints
 

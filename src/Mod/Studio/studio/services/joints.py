@@ -126,8 +126,16 @@ def _by_part(part, element):
     """`element` as FreeCAD's own joints keep it: a body's by the body ("Edge12"), not by its tip feature
     ("Hole002.Edge12"). FreeCAD reads a feature named there as the body anyway (fixBodyExtraFeatureInSub), but
     then its element names can't follow the body as it changes: a screw's joint went on to the next hole made in
-    the plate, two screws in one hole (the user's try-out, 2026-12-05). A sketch's ("Sketch.Vertex1") is kept."""
-    if getattr(part, "TypeId", "") != "PartDesign::Body" or "." not in element:
+    the plate, two screws in one hole (the user's try-out, 2026-12-05). A link to a body of the design is the same
+    (Clone's copy, engine batch 9); one to a part in its own file (a Library part inserted linked) is kept as made:
+    named by the link, FreeCAD's solver no longer met the engine's spark plug's joint. A sketch's ("Sketch.Vertex1")
+    is kept."""
+    body = part
+    if getattr(part, "TypeId", "") == "App::Link":
+        body = part.getLinkedObject()
+        if body is None or body.Document != part.Document:
+            return element
+    if getattr(body, "TypeId", "") != "PartDesign::Body" or "." not in element:
         return element
     import UtilsAssembly  # FreeCAD's Assembly
 
@@ -455,31 +463,41 @@ def can_put_back(doc):
     return any(j.JointType in MOVING for j in _used(doc))
 
 
+def _followers(used):
+    """The parts Follow Cam holds against a cam (studio.services.interactions.follow: its distance joint, the
+    follower's face first)."""
+    return {_parts(j)[0] for j in used if j.JointType == "Distance" and j.Name.startswith("Follow")}
+
+
 def put_back(doc):
     """Every part moved on its joints (dragged, driven) put back where it was when they were made: each turning or
     sliding joint at its start (brought there from the grounded parts out, then the assembly solved with them all
-    held, as Rigid ones are). Parts held by nothing stay where they are. True if any part moved."""
+    held, as Rigid ones are). Parts held by nothing stay where they are. A follower goes where its cam puts it: put
+    where its slider was made, the engine's exhaust tappet came down on the far side of its cam, and the crankshaft
+    stopped 7 degrees off top dead center (engine batch 9). True if any part moved."""
     used = _used(doc)
-    moving = [j for j in used if j.JointType in MOVING]
-    if not moving:
+    if not any(j.JointType in MOVING for j in used):
         return False
+    followers = _followers(used)
+    moving = [j for j in used if j.JointType in MOVING and not set(_parts(j)) & followers]
     before = placements(doc)
-    together = _held_together([j for j in used if j.JointType == "Fixed"])
-    anchored = set()
-    for part in assembly.parts(doc):
-        if assembly.is_grounded(part):
-            anchored |= together.get(part, {part})
-    _spots_meet(moving, together, anchored or together.get(_parts(moving[0])[0], {_parts(moving[0])[0]}))
-    kept = [(j, j.JointType, j.Label) for j in moving]
     made = assembly.assembly_of(doc)
-    try:
-        for joint in moving:
-            joint.JointType = "Fixed"
-        made.solve()
-    finally:
-        for joint, kind, label in kept:
-            joint.JointType = kind
-            joint.Label = label  # FreeCAD renames a joint after its new kind
+    if moving:  # else only followers move: their cams put them
+        together = _held_together([j for j in used if j.JointType == "Fixed"])
+        anchored = set()
+        for part in assembly.parts(doc):
+            if assembly.is_grounded(part):
+                anchored |= together.get(part, {part})
+        _spots_meet(moving, together, anchored or together.get(_parts(moving[0])[0], {_parts(moving[0])[0]}))
+        kept = [(j, j.JointType, j.Label) for j in moving]
+        try:
+            for joint in moving:
+                joint.JointType = "Fixed"
+            made.solve()
+        finally:
+            for joint, kind, label in kept:
+                joint.JointType = kind
+                joint.Label = label  # FreeCAD renames a joint after its new kind
     made.solve()
     return any(not part.Placement.isSame(before[name], 1e-9)
                for name, part in ((n, doc.getObject(n)) for n in before) if part is not None)
@@ -493,10 +511,7 @@ def make(doc, kind, first, second, pitch=None):
     if made is None:
         raise ValueError("A joint holds a part to another: the design needs two parts (New Part, Insert Part)")
     assembly.mark(made)  # a design made before the mark: FreeCAD's joint would move the grounded part
-    import JointObject  # FreeCAD's Assembly
-
-    joint = assembly.joint_group(made).newObject("App::FeaturePython", kind)
-    JointObject.Joint(joint, JointObject.JointTypes.index(KINDS[kind]))
+    joint = assembly.new_joint(made, kind, KINDS[kind])
     joint.Label = kind
     if kind == "Screw":
         joint.Distance = PITCH if pitch is None else pitch

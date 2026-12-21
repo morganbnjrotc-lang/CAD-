@@ -9,6 +9,8 @@ compared with what the kind allows.
 """
 
 import math
+import os
+import shutil
 import unittest
 import uuid
 
@@ -444,6 +446,26 @@ class AsBuilt(_Joined, unittest.TestCase):
         self.assertAlmostEqual(box.ZMin, 20, places=4)
 
 
+class NextJoint(_Joined, unittest.TestCase):
+    """FreeCAD's joint, as it is made, puts the parts back where they were before the last joint's solve (its joint
+    panel's preview undone): a part turned on its joint since went back, and the gear Mesh Gears had just turned to
+    put its teeth in the other's gaps (engine batch 9)."""
+
+    def test_a_part_turned_since_stays_turned(self):
+        self.join("Revolute")
+        turn = FreeCAD.Placement(V(), FreeCAD.Rotation(V(0, 0, 1), 40))
+        turned = self.frame.multiply(turn).multiply(self.frame.inverse()).multiply(self.start)
+        self.pin.Placement = turned
+        self.made.solve()
+        other = assembly.new_part(self.doc)
+        other.newObject("PartDesign::AdditiveBox", "Box")
+        self.doc.recompute()
+        other.Placement.Base = V(0, 40, 0)
+        self.doc.recompute()
+        joints.make(self.doc, "Rigid", (self.block, ["Box.Face4"]), (other, ["Box.Face3"]))
+        self.assertTrue(self.pin.Placement.isSame(turned, 1e-6), f"still turned: {self.pin.Placement}")
+
+
 class PutBack(_Joined, unittest.TestCase):
     """Assemble > Put Back (engine batch 8): parts moved on their joints (dragged, driven) go back where they were
     when joined, each turning or sliding joint at its start. The user's crankshaft was dragged round 22 degrees, and a
@@ -654,3 +676,48 @@ class Mistakes(unittest.TestCase):
     def test_a_kind_fusion_doesnt_have(self):
         with self.assertRaisesRegex(ValueError, "Pin-slot"):
             joints.make(None, "Pin-slot", None, None)
+
+class ByThePart(unittest.TestCase):
+    """A joint names a part's element by the part ("Face1"), not by its last feature ("Box.Face1"), so the name
+    follows the part as it changes (the user's try-out, 2026-12-05): a part put in again as a link too (Clone,
+    engine batch 9: the exhaust tappet)."""
+
+    def setUp(self):
+        self.doc = FreeCAD.newDocument(f"Joints_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(FreeCAD.closeDocument, self.doc.Name)
+        self.body = assembly.new_part(self.doc)
+        self.body.newObject("PartDesign::AdditiveBox", "Box")
+        assembly.new_part(self.doc).newObject("PartDesign::AdditiveBox", "Other")  # two: a design of parts
+        self.doc.recompute()
+
+    def test_a_parts_element(self):
+        self.assertEqual(joints._reference((self.body, ["Box.Face1"])), [self.body, ["Face1", "Face1"]])
+
+    def test_a_linked_parts_element(self):
+        copy = assembly.another(self.body)
+        self.assertEqual(joints._reference((copy, ["Box.Face1"])), [copy, ["Face1", "Face1"]])
+
+    def test_a_part_linked_from_its_own_file_kept_as_it_was(self):
+        """A Library part inserted linked, from its own file (the engine's spark plug, batch 7): its joints keep
+        naming its element by its feature, as they were made. Named by the link, FreeCAD's solver no longer met the
+        spark plug's joint, and every joint panel said "Over-constrained" (found checking engine batch 9)."""
+        other = FreeCAD.newDocument(f"Plug_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(FreeCAD.closeDocument, other.Name)
+        plug = other.addObject("PartDesign::Body", "Body")
+        plug.newObject("PartDesign::AdditiveBox", "Thread")
+        other.recompute()
+        import tempfile
+
+        folder = tempfile.mkdtemp()
+        other.saveAs(os.path.join(folder, "Plug.FCStd"))  # FreeCAD links only saved files
+        self.doc.saveAs(os.path.join(folder, "Engine.FCStd"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        link = self.doc.addObject("App::Link", "Link")
+        link.LinkedObject = plug
+        assembly.assembly_of(self.doc).addObject(link)
+        self.doc.recompute()
+        self.assertEqual(joints._reference((link, ["Thread.Edge2"])), [link, ["Thread.Edge2", "Thread.Edge2"]])
+        joint = joints.make(self.doc, "Rigid", (self.body, ["Box.Face6"]), (link, ["Thread.Face5"]))
+        joint.Reference2 = (link, ["Thread.Face5", "Thread.Face5"])  # as batch 7 made the spark plug's
+        self.assertEqual(joints.migrate(self.doc), [])
+        self.assertEqual(list(joint.Reference2[1]), ["Thread.Face5", "Thread.Face5"])

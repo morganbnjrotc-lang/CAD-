@@ -73,9 +73,10 @@ class _Design:
             mine = blocks.Point("pin", 4, at, V(0, 0, -1), spot=spot)
             base = blocks.Point("hole", 4, at, UP, spot=(self.base, [f"{self.base.Tip.Name}.Face6"]))
         else:
-            box = part.Shape.BoundBox
+            box = Part.getShape(part).BoundBox
             at = V(box.Center.x, box.Center.y, box.ZMin)
-            mine = blocks.Point("tongue", 1, at, V(0, 0, -1), spot=(part, [f"{part.Tip.Name}.Face5"]), along=along)
+            tip = (part.getLinkedObject() if part.TypeId == "App::Link" else part).Tip.Name  # a link: Clone's
+            mine = blocks.Point("tongue", 1, at, V(0, 0, -1), spot=(part, [f"{tip}.Face5"]), along=along)
             base = blocks.Point("slot", 1, at, UP, spot=(self.base, [f"{self.base.Tip.Name}.Face6"]), along=along)
         joint = snap.join(kind, self.base, base, part, mine)
         self.assertTrue(joints.is_met(joint), f"{part.Label} held where it was")
@@ -93,6 +94,19 @@ class Gears(_Design, unittest.TestCase):
     def test_a_gear_pair_turns_by_its_tooth_ratio(self):
         mesh = interactions.mesh_gears(self.small, 20, self.big, 40, module=1)
         self.assertEqual(mesh.JointType, "Gears")
+        self.assert_turn_the_other_way_half_as_fast()
+
+    def test_a_gear_turned_over_still_turns_the_other_way(self):
+        """A gear's bore circle may face either way: the engine's crank gear went onto its stub one way, the cam
+        gear the other, and meshed they turned the same way, as a belt turns its pulleys (engine batch 9)."""
+        self.doc.removeObject(self.big_axle.Name)
+        self.big.Placement = FreeCAD.Placement(V(30, 0, 5), FreeCAD.Rotation(V(1, 0, 0), 180))
+        self.doc.recompute()
+        self.big_axle = self.held(self.big, "Revolute")
+        interactions.mesh_gears(self.small, 20, self.big, 40, module=1)
+        self.assert_turn_the_other_way_half_as_fast()
+
+    def assert_turn_the_other_way_half_as_fast(self):
         start_small, start_big = (FreeCAD.Placement(p.Placement) for p in (self.small, self.big))
         drive = joints.Drive(self.small_axle, turn="pi/2*time", seconds=1.0)
         try:
@@ -103,6 +117,53 @@ class Gears(_Design, unittest.TestCase):
             drive.close()
         self.assertAlmostEqual(abs(small), 90, delta=1.0)
         self.assertAlmostEqual(big, -small / 2, delta=1.0, msg="half as fast, the other way")
+
+    def test_meshed_their_teeth_fall_between_each_others(self):
+        """Library gears meshed with their teeth through each other's (engine batch 9: 35 mm³ of the crank gear's
+        teeth inside the cam gear's): the gear free on its axle is turned until its teeth fall in the gaps."""
+        from studio.services import library
+
+        for obj in (self.small_axle, self.big_axle, self.small, self.big):
+            self.doc.removeObject(obj.Name)
+        small = library.make(self.doc, "Spur gear", "module 1", teeth=16)
+        big = library.make(self.doc, "Spur gear", "module 1", teeth=32)
+        big.Placement = FreeCAD.Placement(V(24, 0, 0), FreeCAD.Rotation(UP, 1.3))
+        self.doc.recompute()
+        self.held(small, "Revolute")
+        self.held(big, "Revolute")
+
+        def overlap():
+            return Part.getShape(small).common(Part.getShape(big)).Volume
+
+        self.assertGreater(overlap(), 1.0, "their teeth through each other to start with")
+        interactions.mesh(small, big)
+        self.assertLess(overlap(), 0.01, "mm³")
+
+    def test_put_back_keeps_them_meshed(self):
+        """Put Back brings each turning joint to where it was made: the gear Mesh Gears turned into the other's gaps
+        went back to before it was turned, through the other's teeth, and the crankshaft with it 0.008 in off top
+        dead center (engine batch 9). The turn is the joint's own: put back, it is where Mesh Gears left it."""
+        from studio.services import library
+
+        for obj in (self.small_axle, self.big_axle, self.small, self.big):
+            self.doc.removeObject(obj.Name)
+        small = library.make(self.doc, "Spur gear", "module 1", teeth=16)
+        big = library.make(self.doc, "Spur gear", "module 1", teeth=32)
+        big.Placement = FreeCAD.Placement(V(24, 0, 0), FreeCAD.Rotation(UP, 1.3))
+        self.doc.recompute()
+        small_axle = self.held(small, "Revolute")
+        self.held(big, "Revolute")
+        interactions.mesh(small, big)
+        meshed = {p.Name: FreeCAD.Placement(p.Placement) for p in (small, big)}
+        drive = joints.Drive(small_axle, turn="pi/3*time", seconds=1.0)  # turned on, as a drag does
+        try:
+            drive.show(len(drive) - 1)
+        finally:
+            drive.close()
+        joints.put_back(self.doc)
+        for part in (small, big):
+            self.assertAlmostEqual(turned(meshed[part.Name], part.Placement), 0, delta=0.01, msg=part.Label)
+        self.assertLess(Part.getShape(small).common(Part.getShape(big)).Volume, 0.01, "mm³")
 
     def test_gears_too_far_apart_are_said(self):
         self.doc.removeObject(self.big_axle.Name)  # off its axle, moved
@@ -145,6 +206,110 @@ class Cam(_Design, unittest.TestCase):
         self.assertLess(seen[-1][0], 13, f"the cam turned half way round: {seen}")
         for got, expected in seen:
             self.assertAlmostEqual(got, expected, delta=0.05, msg=seen)
+
+    def test_any_face_of_the_follower_picked_its_face_toward_the_cam_is_held(self):
+        """The engine's tappet (batch 9): its foot's underside is against the cam, hidden by it, and can't be
+        clicked. A click anywhere on the follower: its flat face toward the cam's axis is the one held to it."""
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        for picked in ("Face2", "Face6"):  # its far end, its top
+            with self.subTest(picked):
+                joint = interactions.follow(self.follower, f"{self.follower.Tip.Name}.{picked}", self.cam,
+                                            f"{self.cam.Tip.Name}.{round_face}")
+                self.assertAlmostEqual(self.face_x(), 28, places=3, msg="its near face against the cam")
+                self.doc.removeObject(joint.Name)
+
+    def test_the_cam_picked_first_is_still_the_cam(self):
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        cam = (self.cam, f"{self.cam.Tip.Name}.{round_face}")
+        follower = (self.follower, f"{self.follower.Tip.Name}.Face6")
+        self.assertEqual(interactions.follower_and_cam(cam, follower), (follower, cam))
+        self.assertEqual(interactions.follower_and_cam(follower, cam), (follower, cam))
+
+    def test_the_cam_stays_where_it_is(self):
+        """Follow Cam brings the follower to the cam; the cam doesn't turn to meet it. The engine's exhaust tappet,
+        brought down 5/16 in onto its cam, turned the cam gear half a degree and the crankshaft with it (engine batch
+        9). Here the cam is a quarter turn round, where turning it would move its face toward the follower."""
+        for joint in (self.axle, self.slide):
+            self.doc.removeObject(joint.Name)
+        self.cam.Placement.Rotation = FreeCAD.Rotation(UP, 90)
+        self.follower.Placement.Base = V(60, -5, 0)
+        self.doc.recompute()
+        self.axle = self.held(self.cam, "Revolute")
+        self.slide = self.held(self.follower, "Slider", along=V(1, 0, 0))
+        was = FreeCAD.Placement(self.cam.Placement)
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        interactions.follow(self.follower, f"{self.follower.Tip.Name}.Face1", self.cam,
+                            f"{self.cam.Tip.Name}.{round_face}")
+        self.assertAlmostEqual(turned(was, self.cam.Placement), 0, delta=1e-6, msg="the cam didn't turn")
+        middle = self.cam.Shape.getElement(round_face).Surface.Center
+        self.assertAlmostEqual(self.face_x(), middle.x + 20, places=3, msg="the follower came to it")
+        self.assertFalse(assembly.is_grounded(self.cam), "held only while the follower came")
+
+    def test_put_back_leaves_the_follower_to_its_cam(self):
+        """Put Back brings what was dragged back to where it was joined; a follower goes where its cam puts it. It
+        was put where its slider was made, and the engine's exhaust tappet, made a slider 3/4 in above its cam, came
+        down on the far side of it, through it, the crankshaft 7 degrees off top dead center (engine batch 9). Here
+        the follower's slider was made with it across the cam's axis, then it was slid out and put on the cam."""
+        self.doc.removeObject(self.slide.Name)
+        self.follower.Placement.Base = V(-10, -5, 0)  # its slider made here: the cam's axis inside it
+        self.doc.recompute()
+        self.slide = self.held(self.follower, "Slider", along=V(1, 0, 0))
+        self.follower.Placement.Base = V(40, -5, 0)  # slid out along it
+        self.doc.recompute()
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        interactions.follow(self.follower, f"{self.follower.Tip.Name}.Face1", self.cam,
+                            f"{self.cam.Tip.Name}.{round_face}")
+        followed = FreeCAD.Placement(self.cam.Placement)
+        self.assertAlmostEqual(self.face_x(), 28, places=3)
+        drive = joints.Drive(self.axle, turn="pi/2*time", seconds=1.0)  # turned on, as a drag does
+        try:
+            drive.show(len(drive) - 1)
+        finally:
+            drive.close()
+        joints.put_back(self.doc)
+        self.assertAlmostEqual(turned(followed, self.cam.Placement), 0, delta=0.01, msg="the cam put back")
+        self.assertAlmostEqual(self.face_x(), 28, places=3, msg="the follower on it, where it puts it")
+
+    def test_a_cam_turned_so_its_middle_is_off_to_the_side(self):
+        """The engine's exhaust cam (batch 9), a quarter turn round from the intake's: its round face's middle is
+        off to the side of the follower's line, so the follower's face points past it, not straight at it. That face
+        is still the one held to it. (30 degrees here: its middle 4 mm to the side, still on the 10 mm face.)"""
+        self.cam.Placement.Rotation = FreeCAD.Rotation(UP, 30)
+        self.doc.recompute()
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        interactions.follow(self.follower, f"{self.follower.Tip.Name}.Face6", self.cam,
+                            f"{self.cam.Tip.Name}.{round_face}")
+        middle = self.cam.Shape.getElement(round_face).Surface.Center
+        self.assertAlmostEqual(self.face_x(), middle.x + 20, places=3, msg="its near face on the cam")
+        self.assertLess(self.follower.Shape.distToShape(self.cam.Shape)[0], 1e-3)
+
+    def test_another_of_the_follower_follows_its_cam_too(self):
+        """The engine's exhaust tappet (batch 9): Clone's other of the intake tappet, a link, on its own slider and
+        its own cam."""
+        copy = assembly.another(self.follower)
+        copy.Placement.Base = V(40, -45, 0)
+        self.doc.recompute()
+        self.held(copy, "Slider", along=V(1, 0, 0))
+        cam, _ = self.disc(V(0, -40, 0), 20, offset=V(8, 0, 0))
+        self.held(cam, "Revolute")
+        round_face = next(f"Face{n}" for n, f in enumerate(cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        joint = interactions.follow(copy, f"{self.follower.Tip.Name}.Face2", cam, f"{cam.Tip.Name}.{round_face}")
+        self.assertEqual(joint.Reference1[0], copy)
+        self.assertAlmostEqual(Part.getShape(copy).BoundBox.XMin, 28, places=3, msg="the copy against its cam")
+        self.assertAlmostEqual(self.face_x(), 40, places=3, msg="the first follower where it was")
+
+    def test_a_follower_with_no_face_toward_the_cam_is_said(self):
+        round_face = next(f"Face{n}" for n, f in enumerate(self.cam.Shape.Faces, 1)
+                          if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 20) < 1e-6)
+        with self.assertRaisesRegex(ValueError, "face"):
+            interactions.follow(self.cam, f"{self.cam.Tip.Name}.{round_face}", self.follower,
+                                f"{self.follower.Tip.Name}.Face1")
 
 
 class Contact(_Design, unittest.TestCase):

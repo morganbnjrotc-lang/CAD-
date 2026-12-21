@@ -123,6 +123,66 @@ class Ground(_Design, unittest.TestCase):
         self.assertIsNone(assembly.part_of(self.doc.addObject("Spreadsheet::Sheet", "S")))
 
 
+class Another(_Design, unittest.TestCase):
+    """Clone, on a part of an assembly: another of that part (engine batch 9's exhaust tappet, the intake one's).
+    FreeCAD's Clone made a body outside the assembly, on top of the part, whose shape is the part's where it is: once
+    the tappet moved down onto its cam the copy moved too, and its own joints moved it again. The copy is a link to the
+    part: the same shape, following its edits, placed on its own, beside the design (where Library and Insert put a
+    part, POLISH #107)."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.body_with_a_box("Tappet", V(5, 0, 0))
+        self.other = assembly.new_part(self.doc)
+        self.other.newObject("PartDesign::AdditiveBox", "Box")
+        self.doc.recompute()
+
+    def test_a_part_of_the_design_beside_it(self):
+        copy = assembly.another(self.first)
+        self.assertEqual(copy.TypeId, "App::Link")
+        self.assertEqual(copy.getLinkedObject(), self.first)
+        self.assertEqual(copy.getParentGeoFeatureGroup(), assembly.assembly_of(self.doc))
+        self.assertIn(copy, assembly.parts(self.doc))
+        self.assertTrue(copy.Label.startswith("Tappet"), copy.Label)
+        self.assertFalse(assembly.is_grounded(copy))
+        import Part
+
+        shape = Part.getShape(copy)
+        self.assertAlmostEqual(shape.Volume, 1000, places=6)
+        everything = self.first.Shape.BoundBox
+        everything.add(self.other.Shape.BoundBox)
+        self.assertGreater(shape.BoundBox.XMin, everything.XMax, "beside the design, in sight")
+
+    def test_it_stays_put_when_the_part_moves(self):
+        import Part
+
+        copy = assembly.another(self.first)
+        def box():
+            b = Part.getShape(copy).BoundBox
+            return [round(v, 9) for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
+
+        where = box()
+        self.first.Placement.Base = V(5, 0, -40)  # as the tappet went down onto its cam
+        self.doc.recompute()
+        self.assertEqual(box(), where)
+
+    def test_it_follows_the_parts_edits(self):
+        import Part
+
+        copy = assembly.another(self.first)
+        self.first.Group[-1].Height = 25
+        self.doc.recompute()
+        self.assertAlmostEqual(Part.getShape(copy).BoundBox.ZLength, 25, places=6)
+
+    def test_another_of_a_copy_is_of_the_part(self):
+        import Part
+
+        copy = assembly.another(self.first)
+        again = assembly.another(copy)
+        self.assertEqual(again.LinkedObject, self.first)
+        self.assertGreater(Part.getShape(again).BoundBox.XMin, Part.getShape(copy).BoundBox.XMax, "beside that one too")
+
+
 class ActivePart(unittest.TestCase):
     def test_modeling_tools_want_the_picked_part_active(self):
         for command in ("PartDesign_Pad", "PartDesign_NewSketch", "PartDesign_Fillet", "PartDesign_Hole",

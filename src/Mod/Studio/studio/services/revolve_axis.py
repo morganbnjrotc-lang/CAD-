@@ -8,7 +8,8 @@ works, in the sketch's own coordinates: a construction line drawn in the sketch,
 sketch's centerline: engine batch 8's carburetor, drawn off to the side round its own axis, was turned round the
 up-and-down one into a ring); else the up-and-down axis; else the sideways axis. None when every one runs
 through: FreeCAD's start stays, and its message says why. `start` moves a Revolve just made onto it, before FreeCAD
-first works it out.
+first works it out. A Helix too (engine batch 9's tappet spring, its wire drawn beside a line along the tappet's axis):
+FreeCAD starts it on the up-and-down axis as well.
 
 An axis runs through a sketch when one of its closed shapes (a wire) has points on both sides of it; touching it is
 fine (a profile drawn on the axis).
@@ -17,7 +18,8 @@ fine (a profile drawn on the axis).
 import FreeCAD
 
 TOUCHING = 1e-6  # mm
-REVOLVES = frozenset({"PartDesign::Revolution", "PartDesign::Groove"})
+REVOLVES = frozenset({"PartDesign::Revolution", "PartDesign::Groove", "PartDesign::AdditiveHelix",
+                      "PartDesign::SubtractiveHelix"})
 SKETCH = "Sketcher::SketchObject"
 
 
@@ -63,8 +65,8 @@ def start_axis(sketch):
 
 
 def start(feature):
-    """A Revolve or Revolve Cut just made on a sketch's up-and-down axis, FreeCAD's start, moved to one that works.
-    True if moved."""
+    """A Revolve, Revolve Cut or Helix just made on a sketch's up-and-down axis, FreeCAD's start, moved to one that
+    works. True if moved."""
     if feature.TypeId not in REVOLVES or not feature.Profile or not feature.ReferenceAxis:
         return False
     sketch = feature.Profile[0]

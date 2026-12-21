@@ -57,6 +57,15 @@ class _Design:
         self.doc.recompute()
         return self.plate
 
+    def stub(self, radius):
+        """A stub of `radius` standing on the plate's top at (30, 20), as the crankshaft's for its gear (engine
+        batch 9). Returns where its end is."""
+        pin = self.plate.newObject("PartDesign::AdditiveCylinder", "Stub")
+        pin.Radius, pin.Height = radius, 8
+        pin.Placement.Base = V(30, 20, 10)
+        self.doc.recompute()
+        return V(30, 20, 18)
+
     def threaded_shaft(self, wheel=0.5):
         """A shaft of the design's own, not the library's: 3/8 in across, 1 in long, standing on the plate's top at AT,
         its top 3/8 in threaded 3/8-24 (UNF), as the engine's crankshaft's end (batch 8); a wheel `wheel` in thick on
@@ -250,6 +259,20 @@ class Placing(_Design, unittest.TestCase):
         (bearing,) = library.insert(self.doc, "Ball bearing", "6001", at=[(V(48, 20, 10), DOWN, self.plate)])
         self.assertAlmostEqual(bearing.Shape.BoundBox.Center.x, 30, places=4)
         self.assertAlmostEqual(bearing.Shape.BoundBox.ZMin, 2, places=4)
+
+    def test_a_gear_its_bore_fits_on_the_stub_picked(self):
+        end = self.stub(2.0)  # a 16-tooth gear's 4 mm bore
+        (gear,) = library.insert(self.doc, "Spur gear", "module 1", teeth=16, at=[(end, DOWN, self.plate)])
+        self.assertEqual(len(self.joined(gear, self.plate)), 1)
+        self.assertEqual(library.loose([gear]), [])
+
+    def test_one_that_fits_nothing_where_it_was_put_is_said_loose(self):
+        # engine batch 9: 16 typed into Teeth made a 120-tooth gear, its 5 mm bore too big for the crankshaft's
+        # 4 mm stub; it went in at the spot joined to nothing, and the panel said only "Inserted 1"
+        end = self.stub(2.0)
+        (gear,) = library.insert(self.doc, "Spur gear", "module 1", teeth=120, at=[(end, DOWN, self.plate)])
+        self.assertEqual(self.joined(gear, self.plate), [])
+        self.assertEqual(library.loose([gear]), [gear])
 
     def test_beside_the_design_with_nowhere_given(self):
         (washer,) = library.insert(self.doc, "Washer", "M8")

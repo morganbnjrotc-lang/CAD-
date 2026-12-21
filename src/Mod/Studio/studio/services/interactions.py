@@ -5,7 +5,8 @@
   pitch circles' (teeth times module, halved); each gear turns on its own axle (a revolute joint). Gears whose
   axles are too far apart, or too close, for those pitch circles to touch are refused with the reason.
 - **A follower stays against its cam** (`follow`): FreeCAD's distance joint at 0 between the follower's face and
-  the cam's round face, so turning the cam pushes the follower along its slider and lets it back.
+  the cam's round face, so turning the cam pushes the follower along its slider and lets it back. Its face toward
+  the cam is found when another of its faces is picked (the face on the cam is hidden by it).
 - **A part never passes through another** when dragged (`stop_at_contact`): after each step of a drag, the parts
   it moved are checked against the others along the way they went; where one would go into another it stops
   where they touch. Parts joined to each other may overlap (a pin pressed into its hole).
@@ -26,11 +27,11 @@ def pitch_diameter(teeth, module):
     return teeth * module
 
 
-def mesh_gears(a, teeth_a, b, teeth_b, module):
+def mesh_gears(a, teeth_a, b, teeth_b, module, interleave=False):
     """Gears `a` and `b` (each turning on an axle) made to turn together by their tooth ratio: FreeCAD's gear
-    joint, returned. Raises ValueError when their pitch circles don't touch."""
-    import JointObject  # FreeCAD's Assembly
-
+    joint, returned. Raises ValueError when their pitch circles don't touch. `interleave`: their teeth are real
+    ones (`teeth_a`, `teeth_b` of `module`), and the gear free on its axle is turned first so its teeth fall in the
+    other's gaps (`_interleave`)."""
     axis_a, spot_a = _axle(a)
     axis_b, spot_b = _axle(b)
     r_a, r_b = pitch_diameter(teeth_a, module) / 2, pitch_diameter(teeth_b, module) / 2
@@ -40,14 +41,126 @@ def mesh_gears(a, teeth_a, b, teeth_b, module):
                          f"{teeth_b} teeth of module {module:g} their pitch circles touch at {r_a + r_b:.2f} mm. "
                          "Move one so they mesh.")
     made = assembly.mark(assembly.assembly_of(a.Document))
-    joint = assembly.joint_group(made).newObject("App::FeaturePython", "Gears")
-    JointObject.Joint(joint, JointObject.JointTypes.index("Gears"))
+    if interleave:
+        _interleave(a, teeth_a, b, teeth_b, module)
+        made.solve()
+    joint = assembly.new_joint(made, "Gears", "Gears")
     joint.Label = "Gears"
     joint.Distance = r_a
     joint.Distance2 = r_b
-    joint.Proxy.setJointConnectors(joint, [joints._reference(spot_a), joints._reference(spot_b)])
+    ref_a, ref_b = joints._reference(spot_a), joints._reference(spot_b)
+    # FreeCAD turns each gear about its own frame's axis, the other way round from the other's: frames facing
+    # opposite ways turned the pair the same way, as a belt does (engine batch 9: a bore's circle faces either way)
+    if _frame_axis(ref_a).dot(_frame_axis(ref_b)) < 0:
+        joint.Offset2 = FreeCAD.Placement(V(), FreeCAD.Rotation(V(1, 0, 0), 180))
+    joint.Proxy.setJointConnectors(joint, [ref_a, ref_b])
     made.solve()
     return joint
+
+
+def _interleave(a, teeth_a, b, teeth_b, module):
+    """The gear of `a` and `b` that turns on its own axle (`b` first) turned so its teeth fall in the other's gaps:
+    library gears meshed went through each other's teeth (engine batch 9). In a frame square to the axles (u from
+    `a`'s axle towards `b`'s), a tooth's middle on each pitch circle (`_tooth_angle`); rolled together, the arcs from
+    the line between the axles to a tooth of each add up to the same, and the teeth fall in each other's gaps when
+    that is half a tooth's pitch (c, the circular pitch, pi times the module)."""
+    holes = {g.Name: _bore(g) for g in (a, b)}
+    n = V(holes[a.Name].direction).normalize()
+    middles = {g.Name: holes[g.Name].origin - holes[g.Name].direction * (holes[g.Name].depth / 2) for g in (a, b)}
+    between = middles[b.Name] - middles[a.Name]
+    u = (between - n * between.dot(n)).normalize()
+    v = n.cross(u)
+    r_a, r_b = teeth_a * module / 2, teeth_b * module / 2
+    alpha_a = _tooth_angle(a, middles[a.Name], u, v, r_a, 2 * math.pi / teeth_a)
+    alpha_b = _tooth_angle(b, middles[b.Name], u, v, r_b, 2 * math.pi / teeth_b)
+    if alpha_a is None or alpha_b is None:
+        return
+    c = math.pi * module
+    off = c / 2 - (r_a * alpha_a + r_b * (alpha_b - math.pi))  # an arc to be made up, mod c
+    off = (off + c / 2) % c - c / 2
+    for gear, radius in ((b, r_b), (a, r_a)):
+        axle = _turns_alone(gear)
+        if axle is not None:
+            center = middles[gear.Name]
+            degrees = math.degrees(off / radius)
+            turn = FreeCAD.Placement(center, FreeCAD.Rotation(n, degrees))
+            gear.Placement = turn.multiply(FreeCAD.Placement(center * -1, FreeCAD.Rotation())).multiply(gear.Placement)
+            _turn_zero(axle, gear, n, degrees)
+            gear.Document.recompute()
+            return
+
+
+def _turn_zero(joint, part, axis, degrees):
+    """`joint`'s frame on `part` turned back by what `part` was just turned (`degrees` about `axis`, in the design),
+    so the joint stands where it stood: Put Back brings a turning joint to its zero, and the gear Mesh Gears had
+    turned into the other's gaps went back through its teeth (engine batch 9)."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    index = 1 if UtilsAssembly.getMovingPart(joint.Reference1) == part else 2
+    frame = UtilsAssembly.getJcsGlobalPlc(getattr(joint, f"Placement{index}"), getattr(joint, f"Reference{index}"))
+    along = 1 if frame.Rotation.multVec(V(0, 0, 1)).dot(axis) >= 0 else -1
+    name = f"Offset{index}"
+    setattr(joint, name, getattr(joint, name).multiply(
+        FreeCAD.Placement(V(), FreeCAD.Rotation(V(0, 0, 1), -degrees * along))))
+
+
+def _bore(part):
+    return next(p for p in blocks.found(part) if p.kind in ("hole", "threaded hole") and p.spot is not None)
+
+
+def _tooth_angle(part, center, u, v, radius, pitch):
+    """The angle (in the frame u, v about `center`) of the middle of one of `part`'s teeth where its pitch circle
+    (`radius`) crosses it: its edges found by halving, over one tooth's `pitch`. None if its solid doesn't come and
+    go round the circle (no teeth there)."""
+    import Part
+
+    shape = Part.getShape(part)
+
+    def inside(angle):
+        return shape.isInside(center + (u * math.cos(angle) + v * math.sin(angle)) * radius, 1e-6, True)
+
+    samples = 24
+    seen = [inside(pitch * k / samples) for k in range(samples)]
+    if all(seen) or not any(seen):
+        return None
+
+    def edge(k):  # between sample k (one way) and k + 1 (the other)
+        lo, hi = pitch * k / samples, pitch * (k + 1) / samples
+        was = seen[k]
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            if inside(mid) == was:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+    starts = [k for k in range(samples) if not seen[k] and seen[(k + 1) % samples]]
+    ends = [k for k in range(samples) if seen[k] and not seen[(k + 1) % samples]]
+    if len(starts) != 1 or len(ends) != 1:
+        return None
+    start, end = edge(starts[0]), edge(ends[0])
+    if end < start:
+        end += pitch
+    return (start + end) / 2
+
+
+def _turns_alone(gear):
+    """The joint `gear` turns on, on its own axle and held by nothing else (turning it moves nothing but it), or
+    None."""
+    made = assembly.assembly_of(gear.Document)
+    held = [j for j in assembly.joint_group(made).Group
+            if getattr(j, "JointType", None) in joints.KINDS.values() and not getattr(j, "Suppressed", False)
+            and gear in joints._joins(j)]
+    return held[0] if len(held) == 1 and held[0].JointType in ("Revolute", "Cylindrical") else None
+
+
+def _frame_axis(ref):
+    """The axis of FreeCAD's joint frame on a spot (`joints._reference`'s), in the design."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    frame = UtilsAssembly.getJcsGlobalPlc(UtilsAssembly.findPlacement(ref, False), ref)
+    return frame.Rotation.multVec(V(0, 0, 1))
 
 
 def pitch_of(part):
@@ -70,7 +183,19 @@ def mesh(a, b):
         what = "isn't a gear" if len(missing) == 1 else "aren't gears"
         raise ValueError(f"{' and '.join(missing)} {what}: a gear from the library, or a part with a gear teeth "
                          "point (its size the pitch diameter), turns another")
+    teeth = [_teeth(p) for p in (a, b)]
+    if all(teeth) and teeth[0][1] == teeth[1][1]:  # real teeth of one size: put in each other's gaps
+        return mesh_gears(a, teeth[0][0], b, teeth[1][0], module=teeth[0][1], interleave=True)
     return mesh_gears(a, pitch_a, b, pitch_b, module=1.0)
+
+
+def _teeth(part):
+    """A library gear's (teeth, module); None for any other gear."""
+    from studio.services import library
+
+    if getattr(part, library.ITEM, "") != "Spur gear":
+        return None
+    return part.StudioLibraryTeeth, float(getattr(part, library.SIZE).split()[1])
 
 
 def _axle(part):
@@ -90,12 +215,11 @@ def _across_axis(at_a, at_b, a):
 
 def follow(follower, follower_sub, cam, cam_sub):
     """`follower`'s face (`follower_sub`, "Feature.Face1") held against `cam`'s round face (`cam_sub`): FreeCAD's
-    distance joint at 0, returned."""
-    import JointObject  # FreeCAD's Assembly
-
+    distance joint at 0, returned. Any face of the follower may be picked: its flat face toward the cam's axis is
+    the one held (`_facing`)."""
+    follower_sub = _facing(follower, follower_sub, cam, cam_sub)
     made = assembly.mark(assembly.assembly_of(cam.Document))
-    joint = assembly.joint_group(made).newObject("App::FeaturePython", "Follow")
-    JointObject.Joint(joint, JointObject.JointTypes.index("Distance"))
+    joint = assembly.new_joint(made, "Follow", "Distance")
     joint.Label = "Follows"
     joint.Distance = 0.0
     # the flat face first: FreeCAD takes the round face's radius from the second spot, and holds the cam's axis
@@ -107,9 +231,68 @@ def follow(follower, follower_sub, cam, cam_sub):
     frame = UtilsAssembly.getJcsGlobalPlc(UtilsAssembly.findPlacement(flat, False), flat)
     if out is not None and frame.Rotation.multVec(V(0, 0, 1)).dot(out) < 0:
         joint.Offset1 = FreeCAD.Placement(V(), FreeCAD.Rotation(V(1, 0, 0), 180))
-    joint.Proxy.setJointConnectors(joint, [flat, joints._reference((cam, [cam_sub]))])
+    # the cam held where it is while the follower comes to it: the solver turned it to meet the follower, and the
+    # engine's crankshaft with it (engine batch 9)
+    held = not assembly.is_grounded(cam) and assembly.set_grounded(cam, True)
+    try:
+        joint.Proxy.setJointConnectors(joint, [flat, joints._reference((cam, [cam_sub]))])
+        made.solve()
+    finally:
+        if held:
+            assembly.set_grounded(cam, False)
     made.solve()
     return joint
+
+
+def follower_and_cam(first, second):
+    """Two picks, each (a part, "Feature.FaceN"), as (the follower's, the cam's): the cam's is the round one, the
+    follower picked first when both are (its stem's side and the cam)."""
+    import Part
+
+    def round_(pick):
+        part, sub = pick
+        face = Part.getShape(part).getElement(joints._reference((part, [sub]))[1][0])
+        return face.Surface.TypeId == "Part::GeomCylinder"
+
+    return (second, first) if round_(first) and not round_(second) else (first, second)
+
+
+def _facing(follower, follower_sub, cam, cam_sub):
+    """The follower's flat face toward the cam: square to the cam's axis, the cam on its outer side, facing it
+    most squarely (the nearest of those that do it as well); the one picked if it is that. The engine's tappet
+    (batch 9): its foot's underside sits on the cam, hidden by it, and can't be clicked; its exhaust cam is a
+    quarter turn round, its middle off to the side of the tappet's line, so the foot faces past it."""
+    import Part
+
+    round_ = Part.getShape(cam).getElement(joints._reference((cam, [cam_sub]))[1][0])
+    if round_.Surface.TypeId != "Part::GeomCylinder":
+        raise ValueError(f"Pick the cam's round face: {cam.Label}'s picked face isn't round")
+    center, axis = round_.Surface.Center, V(round_.Surface.Axis).normalize()
+    shape = Part.getShape(follower)
+
+    def toward(face):
+        """(How squarely the flat face faces the cam's axis, how far it is) if it faces it, else None."""
+        if face.Surface.TypeId != "Part::GeomPlane":
+            return None
+        u0, u1, v0, v1 = face.ParameterRange
+        normal = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2)  # outward: the face's orientation counted
+        if abs(normal.dot(axis)) > 1e-6:  # not square to the cam's axis: it can't lie on its round face
+            return None
+        middle = face.CenterOfMass
+        across = (center - middle) - axis * (center - middle).dot(axis)
+        if across.Length < 1e-9 or normal.dot(across) <= 0:
+            return None
+        return round(normal.dot(across) / across.Length, 6), across.Length
+
+    faces = [(toward(face), f"Face{n}") for n, face in enumerate(shape.Faces, 1)]
+    faces = [(how, name) for how, name in faces if how is not None]
+    if not faces:
+        raise ValueError(f"{follower.Label} has no flat face toward {cam.Label}'s round face to follow it with")
+    best = max(how[0] for how, _name in faces)
+    picked = joints._reference((follower, [follower_sub]))[1][0]
+    if any(name == picked and how[0] == best for how, name in faces):
+        return follower_sub
+    return min((how[1], name) for how, name in faces if how[0] == best)[1]
 
 
 # -- contact ------------------------------------------------------------------------------------------------------

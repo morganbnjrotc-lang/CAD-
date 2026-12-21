@@ -5,7 +5,9 @@ A part brought near another snaps where their building block points (studio.serv
 is made for it:
 
 - a pin into a hole of its size: Revolute, the pin turning in its hole; a bearing's outside into its seat: Rigid,
-  pressed in (a shaft turns in its bore);
+  pressed in (a shaft turns in its bore); a gear's bore onto a pin of a part that turns (a shaft in its bearings):
+  Rigid, keyed to it, turning with it; onto a pin of a part that stays put (a stub on the crankcase): Revolute, an
+  idler (engine batch 9's crank gear and cam gear);
 - a screw into a threaded hole of its size: Rigid, fastened, its head flush on the face (the screw's point is where
   its threads start, under its head);
 - a screw through a plain hole of its size: Revolute;
@@ -114,7 +116,24 @@ def nearest(part, near=None, by="tip", among=None):
                 if _filled(female, owner, male_part, size, shapes) or _blocked(female, owner, male_part, size, shapes):
                     continue
                 best = (rank, apart, kind, mine, other, theirs)
-    return None if best is None else best[1:]
+    if best is None:
+        return None
+    _, apart, kind, mine, other, theirs = best
+    return apart, _keyed(kind, part, mine, other), mine, other, theirs
+
+
+def _keyed(kind, part, mine, other):
+    """A gear's bore onto a pin of a part that turns (a shaft in its bearings): Rigid, keyed to the shaft, turning
+    with it; on a part that stays put (a stub on the crankcase) it turns on it, an idler. The engine's crank gear,
+    clicked onto the crankshaft's end, went on turning freely, and the crankshaft didn't turn the cam (batch 9)."""
+    if kind != "Revolute" or mine.kind not in ("pin", "hole"):
+        return kind
+    from studio.services import interactions, motion
+
+    shaft, wheel = (part, other) if mine.kind == "pin" else (other, part)
+    if interactions.pitch_of(wheel) is None:
+        return kind
+    return "Rigid" if motion.how(shaft) in ("turn", "turn or slide") else kind
 
 
 def _shapes(doc):
@@ -210,7 +229,6 @@ def snap(part, near=None, by="tip", among=None):
 def join(kind, fixed_part, fixed, moving_part, moving):
     """A `kind` joint holding `moving_part`'s point `moving` at `fixed_part`'s point `fixed`: a pin's root at a
     hole's mouth pointing in, a tongue along its slot. `moving_part` moves."""
-    import JointObject  # FreeCAD's Assembly
     import UtilsAssembly
 
     made = assembly.mark(assembly.assembly_of(fixed_part.Document))
@@ -218,8 +236,7 @@ def join(kind, fixed_part, fixed, moving_part, moving):
     refs = {fixed_part.Name: joints._reference(fixed.spot), moving_part.Name: joints._reference(moving.spot)}
     offsets = {fixed_part.Name: _offset(refs[fixed_part.Name], _frame(kind, fixed, _lift(fixed, moving))),
                moving_part.Name: _offset(refs[moving_part.Name], _frame(kind, moving, _lift(moving, fixed)))}
-    joint = assembly.joint_group(made).newObject("App::FeaturePython", kind)
-    JointObject.Joint(joint, JointObject.JointTypes.index(joints.KINDS[kind]))
+    joint = assembly.new_joint(made, kind, joints.KINDS[kind])
     joint.Label = kind
     first = UtilsAssembly.getMovingPart(refs[fixed_part.Name])
     joint.Offset1 = offsets[fixed_part.Name]  # before the spots: FreeCAD reads both when they are given

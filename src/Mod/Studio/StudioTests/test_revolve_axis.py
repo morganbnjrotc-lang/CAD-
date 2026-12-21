@@ -128,6 +128,46 @@ class MadeRevolve(unittest.TestCase):
         self.assertFalse(revolve_axis.start(revolve))
         self.assertEqual(revolve.ReferenceAxis, (self.sketch, ["V_Axis"]))
 
+    def helix(self, kind):
+        """A spring's wire (engine batch 9's tappet spring): a circle 3 out from a construction line drawn for its
+        axis, off the sketch's own axes; FreeCAD's Helix starts on the up-and-down axis, as its Revolve does."""
+        self.sketch.addGeometry(Part.LineSegment(V(50, 50, 0), V(50, 60, 0)), True)
+        self.sketch.addGeometry(Part.Circle(V(53, 52, 0), V(0, 0, 1), 0.4))
+        self.doc.recompute()
+        if kind == "PartDesign::SubtractiveHelix":  # something to cut from
+            pad = self.body.newObject("PartDesign::AdditiveCylinder", "Stock")
+            pad.Radius, pad.Height = 6, 10
+            pad.Placement = FreeCAD.Placement(V(50, 0, 50), FreeCAD.Rotation())
+            self.doc.recompute()
+        feature = self.body.newObject(kind, "Helix")
+        feature.Profile = self.sketch
+        feature.ReferenceAxis = (self.sketch, ["V_Axis"])
+        feature.Pitch, feature.Height = 1.6, 4.8
+        return feature
+
+    def on_the_line(self, feature):
+        """On the sketch's first construction line: "Axis0", which FreeCAD keeps as "Axis" (an index 0 left off)."""
+        axis_object, names = feature.ReferenceAxis
+        return axis_object == self.sketch and list(names) in (["Axis0"], ["Axis"])
+
+    def test_a_helix_goes_round_a_construction_line_drawn_for_it(self):
+        helix = self.helix("PartDesign::AdditiveHelix")
+        self.assertTrue(revolve_axis.start(helix))
+        self.assertTrue(self.on_the_line(helix))
+        self.doc.recompute()
+        self.assertTrue(helix.isValid(), helix.getStatusString())
+        box = helix.Shape.optimalBoundingBox()  # round the line (sketch x 50 is x here), 3.4 out to the wire's outside
+        self.assertAlmostEqual(box.XMin, 46.6, places=2)
+        self.assertAlmostEqual(box.XMax, 53.4, places=2)
+        self.assertAlmostEqual(box.YMax - box.YMin, 6.8, places=2)
+        self.assertAlmostEqual(box.ZMin, 51.6, places=2)
+        self.assertAlmostEqual(box.ZMax, 52.4 + 4.8, places=2)
+
+    def test_a_subtractive_helix_too(self):
+        cut = self.helix("PartDesign::SubtractiveHelix")
+        self.assertTrue(revolve_axis.start(cut))
+        self.assertTrue(self.on_the_line(cut))
+
     def test_left_alone_on_an_axis_picked(self):
         revolve = self.made("PartDesign::Revolution", -39.7, 0, 39.7, 6)
         revolve.ReferenceAxis = (self.body.Origin.OriginFeatures[0], [""])

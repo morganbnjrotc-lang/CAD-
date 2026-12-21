@@ -11,7 +11,8 @@ by size and length, and the user's own (My Parts). Insert puts them in the desig
   (studio.services.fasten);
 - with nothing picked, beside the design.
 Everything inserted is one undo step; anything going wrong part way leaves nothing behind and says what.
-The panel says where the parts will go, following the picks (Ctrl+Z can drop them). A screw's or pin's length
+The panel says where the parts will go, following the picks (Ctrl+Z can drop them), and after Insert which fit nothing
+at their picked spots: in where they were put, joined to nothing. A screw's or pin's length
 starts in its size's units. **Save to Library** keeps the picked part in My Parts.
 """
 
@@ -225,6 +226,7 @@ class Panel:
         if not size:
             return []
         self.picks = _picks()
+        self._at_spots = False
         self.doc.openTransaction(STEP_NAME)
         try:
             if item == OWN:
@@ -247,7 +249,7 @@ class Panel:
             return []
         self.doc.commitTransaction()
         self.pick_again()
-        self.said.setText(f"Inserted {len(made)}: {_in_short(made)}")
+        self.said.setText(f"Inserted {len(made)}: {_in_short(made)}{_loose_note(made) if self._at_spots else ''}")
         return made
 
     def pick_again(self):
@@ -274,6 +276,7 @@ class Panel:
         if screws:  # each its own screw's size, unless the user chose one
             return [fasten.onto(screw, item, None if size == self._auto_size else size) for screw in screws]
         found = spots(faces=True)
+        self._at_spots = bool(found)
         if how is None or not found:
             # a face clicked: into a fitting point on that part (a bearing on its seat's floor); a sketch's point:
             # right there
@@ -296,6 +299,17 @@ class Panel:
         self._stop()
         FreeCADGui.Control.closeDialog()
         return True
+
+
+def _loose_note(parts):
+    """What of `parts`, put at picked spots, fits nothing there: it went in where it was put, joined to nothing (engine
+    batch 9: a 120-tooth gear's bore too big for the stub it was put on; the panel said only "Inserted 1")."""
+    loose = service.loose(parts)
+    if not loose:
+        return ""
+    if len(parts) == 1:
+        return ". Not joined: it fits nothing at the picked spot, so it stays where it was put"
+    return f". {len(loose)} not joined: they fit nothing at their picked spots, so they stay where they were put"
 
 
 def _in_short(parts):

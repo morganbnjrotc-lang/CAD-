@@ -112,7 +112,7 @@ MODEL = (
         Tool("PartDesign_Plane", "Plane"), Tool("PartDesign_Line", "Axis"), Tool("PartDesign_Point", "Point"),
         Tool("PartDesign_CoordinateSystem", "Coordinate System"),
         _,
-        Tool("PartDesign_ShapeBinder"), Tool("PartDesign_SubShapeBinder"), Tool("PartDesign_Clone"),
+        Tool("PartDesign_ShapeBinder"), Tool("PartDesign_SubShapeBinder"), Tool("Studio_Clone"),
     )),
     ("Inspect", (
         Tool("Std_Measure", "Measure"), Tool("Studio_Section"), Tool("Std_MassProperties"),

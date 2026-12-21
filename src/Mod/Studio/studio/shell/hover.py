@@ -25,8 +25,7 @@ def told(doc_name, object_name, sub):
     gui = FreeCADGui.getDocument(doc_name)
     if gui is None or gui.getInEdit() is not None:
         return None
-    leaf = made.getSubObject(sub, retType=1)
-    part = assembly.part_of(leaf) if leaf is not None else None
+    part = assembly.picked_part(made, sub)  # a link to a part (Clone's copy): the link
     if part is None:
         return None
     how = motion.how(part)

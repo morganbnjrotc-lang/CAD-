@@ -765,7 +765,7 @@ class _FollowCam:
 
         return {
             "MenuText": "Follow Cam",
-            "ToolTip": "Pick a follower's flat face, then a cam's round face: the follower stays against the cam as it turns",
+            "ToolTip": "Pick the follower (a click anywhere on it) and the cam's round face: the follower's face toward the cam stays against it as it turns",
             "Pixmap": interactions.icon_path("cam"),
         }
 
@@ -778,6 +778,29 @@ class _FollowCam:
         from studio.shell import interactions
 
         interactions.follow_picked()
+
+
+class _Clone:
+    """Clone: another of the picked part (engine batch 9; studio.shell.assembly.clone_picked)."""
+
+    def GetResources(self):
+        from studio.shell import interactions
+
+        return {
+            "MenuText": "Clone",
+            "ToolTip": "Another of the picked part. In a design of parts: the same part again, beside the design, to join where it goes (it changes when the part does); in a single part, a new part starting from its shape",
+            "Pixmap": interactions.icon_path("clone"),
+        }
+
+    def IsActive(self):
+        from studio.shell import assembly
+
+        return assembly.can_clone()
+
+    def Activated(self):
+        from studio.shell import assembly
+
+        assembly.clone_picked()
 
 
 class _Library:
@@ -838,6 +861,7 @@ FreeCADGui.addCommand("Studio_BlockPoint", _BlockPoint())
 FreeCADGui.addCommand("Studio_SnapTogether", _SnapTogether())
 FreeCADGui.addCommand("Studio_MeshGears", _MeshGears())
 FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
+FreeCADGui.addCommand("Studio_Clone", _Clone())
 FreeCADGui.addCommand("Studio_Library", _Library())
 FreeCADGui.addCommand("Studio_SaveToLibrary", _SaveToLibrary())
 FreeCADGui.addCommand("Studio_Finish", _PanelButton(accept=True))

@@ -4,7 +4,8 @@
 - A dragged part (PLAN 5.5) stops where it touches another part it isn't joined to: each step of the drag is
   checked along the way it went (`stop_at_contact`), so it never passes through.
 - **Mesh Gears** (Assemble): the two picked gears turn together by their tooth ratio.
-- **Follow Cam** (Assemble): the picked flat face of a follower stays against the picked round face of a cam.
+- **Follow Cam** (Assemble): a follower (any face of it picked) stays against the picked round face of a cam, its
+  flat face toward the cam held to it.
 Each is one undo step; a pick that won't do says why.
 """
 
@@ -34,8 +35,8 @@ def heard(kind, doc_name, assembly_name, sub):
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
     elif kind == "step" and doc_name in _before:
         made = doc.getObject(assembly_name)
-        leaf = made.getSubObject(sub, retType=1) if made is not None else None
-        service.stop_at_contact(doc, _before[doc_name], grabbed=assembly.part_of(leaf) if leaf else None)
+        grabbed = assembly.picked_part(made, sub) if made is not None and sub else None  # a link: the link
+        service.stop_at_contact(doc, _before[doc_name], grabbed=grabbed)
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
     elif kind == "end":
         _before.pop(doc_name, None)
@@ -62,7 +63,8 @@ def _picked_faces():
             if not sub.split(".")[-1].startswith("Face"):
                 continue
             leaf = pick.Object.getSubObject(sub, retType=1)
-            part = assembly.part_of(leaf) if leaf is not None else None
+            # the part picked: a link to a part (Clone's copy) is the link, though the leaf is the part's feature
+            part = assembly.picked_part(pick.Object, sub) if leaf is not None else None
             if part is not None:
                 faces.append((part, f"{leaf.Name}.{sub.split('.')[-1]}"))
     return faces
@@ -105,7 +107,7 @@ def mesh_picked():
 
 
 def follow_picked():
-    (follower, flat), (cam, round_) = _picked_faces()
+    (follower, flat), (cam, round_) = service.follower_and_cam(*_picked_faces())
     made = _step("Follow Cam", lambda: service.follow(follower, flat, cam, round_))
     if made is not None:
         _say(f"{follower.Label} follows {cam.Label}")

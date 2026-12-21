@@ -137,6 +137,34 @@ class Parts(unittest.TestCase):
         self.run_command("Studio_NewPart")
         self.assertFalse(FreeCADGui.Command.get("Studio_PutBack").isActive(), "no joint")
 
+    def test_clone_of_a_part_of_the_design_is_another_of_it_as_one_undo_step(self):
+        """Engine batch 9's exhaust tappet: Construct › Clone with the Tappet picked. FreeCAD's Clone made a body
+        outside the assembly on top of the part (nothing seemed to happen) that moved whenever the part did."""
+        from studio.viewmodels.tool_groups import MODEL
+
+        self.assertIn("Studio_Clone", [tool.command for tool in dict(MODEL)["Construct"] if tool is not None])
+        self.run_command("Studio_NewPart")
+        FreeCADGui.Selection.addSelection(self.doc.Name, assembly.assembly_of(self.doc).Name, f"{self.first.Name}.")
+        settle(100)
+        self.run_command("Studio_Clone")
+        copy = next(p for p in assembly.parts(self.doc) if p.TypeId == "App::Link")
+        self.assertEqual(copy.getLinkedObject(), self.first)
+        from studio.shell import assembly as assembly_shell
+
+        self.assertEqual(assembly_shell.picked_parts(), [copy], "the copy picked, to join it")
+        self.assertEqual(self.doc.UndoNames[:1], ["Clone"])
+        self.doc.undo()
+        settle(100)
+        self.assertNotIn(copy.Name, [o.Name for o in self.doc.Objects])
+
+    def test_clone_in_a_single_part_is_freecads(self):
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name)
+        settle(100)
+        self.run_command("Studio_Clone")
+        clones = [o for o in self.doc.Objects if o.TypeId == "PartDesign::FeatureBase"]
+        self.assertEqual(len(clones), 1, "FreeCAD's: a new body starting from its shape")
+        self.assertIsNone(assembly.assembly_of(self.doc))
+
     def test_ground_waits_for_a_part_of_an_assembly(self):
         self.assertFalse(FreeCADGui.Command.get("Studio_Ground").isActive(), "nothing picked")
         FreeCADGui.Selection.addSelection(self.doc.Name, self.first.Name)

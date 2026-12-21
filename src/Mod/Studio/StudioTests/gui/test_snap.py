@@ -88,6 +88,19 @@ class SnapInTheApp(_Snap, unittest.TestCase):
         self.assertEqual(self.doc.UndoCount, steps + 2, "the drag, then the snap")
         self.assertEqual(self.doc.UndoNames[0], "Snap Together")
 
+    def test_another_of_the_pin_let_go_near_a_hole_snaps_in(self):
+        """Clone's copy of a part (engine batch 9: the exhaust tappet), a link to it, dragged to a hole: the copy
+        snaps in, not the part it is another of."""
+        copy = assembly.another(self.pin)
+        copy.Placement.Base = V(100, -30, 0)
+        self.doc.recompute()
+        settle(100)
+        self.drag(V(100, -30, 20), V(12, 21, 20))
+        joint = self.joint_between(copy, self.plate)
+        self.assertIsNotNone(joint, "the copy snapped")
+        self.assertIsNone(self.joint_between(self.pin, self.plate), "the pin didn't")
+        self.assertAlmostEqual(self.pin.Placement.Base.x, 60, places=4, msg="the pin where it was")
+
     def test_let_go_far_from_any_it_only_moves(self):
         self.drag(V(60, -30, 20), V(90, -40, 20))
         self.assertIsNone(self.joint_between(self.pin, self.plate))

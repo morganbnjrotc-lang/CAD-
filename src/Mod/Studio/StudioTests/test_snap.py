@@ -390,6 +390,51 @@ class Seats(_Snap, unittest.TestCase):
         self.assertEqual(self.joint_between(shaft, bearing).JointType, "Revolute", "a shaft turns in its bore")
 
 
+class GearsOnShafts(_Snap, unittest.TestCase):
+    """A gear's bore onto a shaft: on a part that stays put (the plate's 4 mm boss) it turns on it, an idler; on a
+    shaft that turns (one turning in the plate's hole) it is keyed to it and turns with it. The engine's crank gear,
+    clicked onto the crankshaft's end, went on turning freely and the crankshaft didn't turn the cam (batch 9)."""
+
+    def setUp(self):
+        super().setUp()
+        from studio.services import library
+
+        assembly.set_grounded(self.plate, True)
+        self.gear = library.make(self.doc, "Spur gear", "module 1", teeth=16)  # a 4 mm bore
+        self.doc.recompute()
+
+    def over(self, x, y, z):
+        """The gear (made pointing up, its bore from z = 0) put with its bore's bottom at (x, y, z)."""
+        self.gear.Placement = FreeCAD.Placement(V(x, y, z), FreeCAD.Rotation())
+        self.doc.recompute()
+
+    def test_on_a_stub_of_a_part_that_stays_it_turns_on_it(self):
+        self.over(10, 34, 19)  # over the boss's top (z 18)
+        self.assertIsNotNone(snap.snap(self.gear))
+        self.assertEqual(self.joint_between(self.gear, self.plate).JointType, "Revolute")
+
+    def test_on_a_shaft_that_turns_it_is_keyed_to_it(self):
+        shaft = assembly.new_part(self.doc)
+        journal = shaft.newObject("PartDesign::AdditiveCylinder", "Journal")
+        journal.Radius, journal.Height = 3, 14
+        stub = shaft.newObject("PartDesign::AdditiveCylinder", "Stub")
+        stub.Radius, stub.Height = 2, 8
+        stub.Placement.Base = V(0, 0, 14)
+        shaft.Placement.Base = V(200, 0, 0)
+        self.doc.recompute()
+        (hole,) = [p for p in blocks.found(self.plate) if p.kind == "hole" and p.origin.z > 9
+                   and abs(p.origin.x - 10) < 1e-6 and abs(p.origin.y - 20) < 1e-6]
+        # the journal down through the plate's hole from its shoulder, the stub standing above the plate (z 10 to 18)
+        (shoulder,) = [p for p in blocks.found(shaft) if p.kind == "pin" and abs(p.size - 6) < 1e-6
+                       and abs(p.origin.z - 14) < 1e-6]
+        snap.join("Revolute", self.plate, hole, shaft, shoulder)
+        self.assertEqual(self.joint_between(shaft, self.plate).JointType, "Revolute", "the shaft turns in its hole")
+        self.assertAlmostEqual(shaft.Shape.BoundBox.ZMax, 18, places=4)
+        self.over(10, 20, 19)
+        self.assertIsNotNone(snap.snap(self.gear))
+        self.assertEqual(self.joint_between(self.gear, shaft).JointType, "Fixed", "keyed: it turns with the shaft")
+
+
 class Centered(_Snap, unittest.TestCase):
     """A pin through a hole put in its middle (POLISH #102): the piston's wrist pin, through both sides of its skirt."""
 

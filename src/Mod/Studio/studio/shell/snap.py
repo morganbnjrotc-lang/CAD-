@@ -363,8 +363,7 @@ def _dragged(doc_name, assembly_name, sub):
     made = doc.getObject(assembly_name) if doc is not None else None
     if made is None or FreeCADGui.Control.activeDialog():
         return
-    grabbed = made.getSubObject(sub, retType=1)
-    part = assembly.part_of(grabbed) if grabbed is not None else None
+    part = assembly.picked_part(made, sub) if sub else None  # a link to a part (Clone's copy): the link
     from studio.services import motion
 
     if part is not None and not motion.is_held(part):  # one its joints hold only moved as they let it (#115)

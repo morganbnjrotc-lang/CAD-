@@ -413,6 +413,31 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertEqual(len(nuts), 1, panel.said.text())
         self.assertAlmostEqual(nuts[0].Shape.BoundBox.ZMin, 12.7 + 0.5 * service.IN, places=4, msg="on the wheel")
 
+    def test_a_part_that_fits_nothing_where_it_was_put_is_said_loose(self):
+        """Engine batch 9: 16 typed into Teeth made a 120-tooth gear (the field's 20 kept); its 5 mm bore was too big
+        for the crankshaft's 4 mm stub, so it went in at the spot joined to nothing, and the panel said only
+        "Inserted 1". A gear that fits is joined, and nothing more is said."""
+        self.stub(2.0)
+        stub = next(f for f in self.plate.Group if f.Name.startswith("Stub"))
+        end = next(f"{stub.Name}.Face{n}" for n, f in enumerate(stub.Shape.Faces, 1)
+                   if f.Surface.TypeId == "Part::GeomPlane" and abs(f.CenterOfMass.z - 18) < 1e-6)
+        made = assembly.assembly_of(self.doc)
+        for teeth, loose in ((120, True), (16, False)):
+            FreeCADGui.Selection.clearSelection()
+            FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{self.plate.Name}.{end}", 30, 20, 18)
+            settle()
+            panel = library.current_panel() or self.open_panel()
+            self.choose(panel, "Spur gear", "module 1")
+            panel.teeth.setValue(teeth)
+            (gear,) = panel.insert()
+            said = panel.said.text()
+            self.assertTrue(said.startswith(f"Inserted 1: Spur gear module 1, {teeth} teeth"), said)
+            if loose:
+                self.assertIn("Not joined: it fits nothing at the picked spot", said)
+            else:
+                self.assertNotIn("Not joined", said)
+                self.assertEqual(service.loose([gear]), [])
+
     def test_a_panel_closed_without_close_says_nothing_wrong(self):
         """The clamp try's log (2026-12-06): "Internal C++ object (QComboBox) already deleted", from the Library's
         watchers after its panel was closed other than by its Close button (FreeCAD can close a task's panel without
