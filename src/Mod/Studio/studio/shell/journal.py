@@ -6,7 +6,8 @@ At startup a session's file is begun in the journal folder (FreeCAD's user data 
 than 30 days go (the user's pick), and the file says what the app is (its build, units, screen scale) and whether
 the session before ended with the app closing (a crash's report is in FreeCAD's CrashReports folder). Then it
 gets the document's side (studio.services.journal.Recorder), panels opening and closing, and FreeCAD's warnings and
-errors (StudioGui.on_console: Python tracebacks too, the pieces of one joined as one entry).
+errors (StudioGui.on_console: Python tracebacks too, the pieces of one joined as one entry), and how long the app
+didn't answer when it was a second or more (studio.services.journal.Busy, ticked by a timer every 0.1 s).
 
 **Mark a problem** (F9, and ☰ › Journal; the user's pick): a picture of the window as it is, then a note asked
 for (Esc keeps no mark), and a copy of the open design, all next to the journal and named by the time.
@@ -65,6 +66,10 @@ class Session:
         self._closed = False
         self._recorder = service.Recorder(self.write)
         self._panels = _Panels(self)
+        self._busy = service.Busy(self.write, every=0.1)
+        self._ticks = QtCore.QTimer()
+        self._ticks.setInterval(100)
+        self._ticks.timeout.connect(self._busy.tick)
 
     def start(self):
         self.write("app", _about())
@@ -74,6 +79,8 @@ class Session:
                                f"FreeCAD's crash reports: {os.path.join(FreeCAD.getUserAppDataDir(), 'CrashReports')}")
         FreeCAD.addDocumentObserver(self._recorder)
         FreeCADGui.addDocumentObserver(self._panels)
+        self._busy.tick()  # from now
+        self._ticks.start()
         try:
             import StudioGui
 
@@ -116,6 +123,7 @@ class Session:
 
     def close(self):
         if not self._closed:
+            self._ticks.stop()
             self._flush()
             self.write("end", service.CLOSED)  # before _closed: it is the last line
             self._closed = True

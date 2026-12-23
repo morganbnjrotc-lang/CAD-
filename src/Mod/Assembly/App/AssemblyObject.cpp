@@ -141,6 +141,20 @@ Base::Placement getJointSideGlobalPlacement(
         * App::GeoFeature::getPlacementFromProp(joint, plcName);
 }
 
+// Studio (docs/CORE_PATCHES.md): whether a Fixed joint's two spots are together and turned alike where its parts
+// are now. Such a hold keeps its parts as they are: the solve takes them as one body (see solve). Placement::isSame
+// passes turns up to 0.1 degree off at 1e-6, so the axes are compared.
+bool isHoldMet(App::DocumentObject* joint)
+{
+    const auto plc1 = getJointSideGlobalPlacement(joint, "Reference1", "Placement1");
+    const auto plc2 = getJointSideGlobalPlacement(joint, "Reference2", "Placement2");
+    const auto& rot1 = plc1.getRotation();
+    const auto& rot2 = plc2.getRotation();
+    return Base::Distance(plc1.getPosition(), plc2.getPosition()) < 1e-6
+        && (rot1.multVec(Base::Vector3d::UnitX) - rot2.multVec(Base::Vector3d::UnitX)).Length() < 1e-9
+        && (rot1.multVec(Base::Vector3d::UnitZ) - rot2.multVec(Base::Vector3d::UnitZ)).Length() < 1e-9;
+}
+
 bool axesAreCoaxial(const Base::Placement& plc1, const Base::Placement& plc2)
 {
     Base::Vector3d axis1 = plc1.getRotation().multVec(Base::Vector3d::UnitZ);
@@ -335,6 +349,61 @@ int AssemblyObject::solve(bool enableRedo)
     ensureIdentityPlacements();
 
     syncGroundedJoints();
+
+    // Studio (docs/CORE_PATCHES.md): parts held rigidly together, each hold met, are one body to the solve, as they
+    // are to a drag's. Held several times over in loops (the engine's library screws, each held to two parts), the
+    // solve took 0.65 s at every change to a part (the user's try of engine batch 10, POLISH #169). A hold not met
+    // (made just now, or its spot moved by an edit) is still worked out by the solver.
+    // A joint left to the solver that holds two parts of one such body would be inside it, where the solver can't
+    // say it disagrees (FreeCAD's "Over-constrained"): that body's holds are left to the solver too.
+    metHolds.clear();
+    if (!bundleFixed) {
+        std::unordered_map<App::DocumentObject*, App::DocumentObject*> parent;
+        auto root = [&](App::DocumentObject* part) {
+            auto it = parent.find(part);
+            while (it != parent.end() && it->second != part) {
+                part = it->second;
+                it = parent.find(part);
+            }
+            return part;
+        };
+        auto parts = [&](App::DocumentObject* joint) {
+            return std::make_pair(
+                getMovingPartFromRef(joint, "Reference1"),
+                getMovingPartFromRef(joint, "Reference2")
+            );
+        };
+        const auto joints = getJoints();
+        for (auto* joint : joints) {
+            if (getJointType(joint) == JointType::Fixed && isHoldMet(joint)) {
+                metHolds.insert(joint);
+                auto [part1, part2] = parts(joint);
+                auto *root1 = root(part1), *root2 = root(part2);
+                parent[root1] = root1;
+                parent[root2] = root1;
+            }
+        }
+        std::unordered_set<App::DocumentObject*> inside;
+        for (auto* joint : joints) {
+            if (metHolds.count(joint) == 0) {
+                auto [part1, part2] = parts(joint);
+                if (root(part1) == root(part2)) {
+                    inside.insert(root(part1));
+                }
+            }
+        }
+        for (auto it = metHolds.begin(); !inside.empty() && it != metHolds.end();) {
+            it = inside.count(root(parts(*it).first)) ? metHolds.erase(it) : std::next(it);
+        }
+    }
+    struct HoldsCleared
+    {
+        std::unordered_set<App::DocumentObject*>& holds;
+        ~HoldsCleared()
+        {
+            holds.clear();
+        }
+    } holdsCleared {metHolds};
 
     mbdAssembly = makeMbdAssembly();
     objectPartMap.clear();
@@ -1934,7 +2003,7 @@ std::shared_ptr<ASMTJoint> AssemblyObject::makeMbdJointOfType(App::DocumentObjec
 {
     switch (type) {
         case JointType::Fixed:
-            if (bundleFixed) {
+            if (bundleFixed || metHolds.count(joint)) {  // Studio (docs/CORE_PATCHES.md): see solve
                 return nullptr;
             }
             return CREATE<ASMTFixedJoint>::With();
@@ -2683,12 +2752,13 @@ AssemblyObject::MbDPartData AssemblyObject::getMbDData(App::DocumentObject* part
     objectPartMap[part] = data;  // Store the association
 
     // Associate other objects connected with fixed joints
-    if (bundleFixed) {
+    // Studio (docs/CORE_PATCHES.md): or with Fixed joints met where the parts are (see solve)
+    if (bundleFixed || !metHolds.empty()) {
         auto addConnectedFixedParts = [&](App::DocumentObject* currentPart, auto& self) -> void {
             std::vector<App::DocumentObject*> joints = getJointsOfPart(currentPart);
             for (auto* joint : joints) {
                 JointType jointType = getJointType(joint);
-                if (jointType == JointType::Fixed) {
+                if (jointType == JointType::Fixed && (bundleFixed || metHolds.count(joint))) {
                     App::DocumentObject* part1 = getMovingPartFromRef(joint, "Reference1");
                     App::DocumentObject* part2 = getMovingPartFromRef(joint, "Reference2");
                     App::DocumentObject* partToAdd = currentPart == part1 ? part2 : part1;

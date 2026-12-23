@@ -12,12 +12,14 @@ with `CLOSED` when the app closes; the next session says when the one before did
 changed (the user's values, in the user's units: what a recompute works out is left out), a step cancelled, undo
 and redo, files opened, saved and closed, and features that fail. The app adds panels opening and closing, FreeCAD's
 warnings and errors, and the problems the user marks (F9: a note, a picture of the window, a copy of the design).
+`Busy` says how long the app didn't answer, when it was a second or more: the lines before it say what ran.
 
 Files older than `KEEP_DAYS` go (`prune`; the user's pick: 30 days). Nothing leaves the computer.
 """
 
 import datetime
 import os
+import time
 
 import FreeCAD
 
@@ -111,6 +113,26 @@ class Journal:
 
     def close(self):
         self.write("end", CLOSED)
+
+
+class Busy:
+    """Writes how long the app didn't answer, when it was `at_least` seconds or more, from a timer due `every` seconds
+    calling `tick`: a tick late by that long found the app busy all the while (the user's try of engine batch 10:
+    "some things were slow", and the journal said what was done but not how long it took, POLISH #170). A wait of
+    more than `ASLEEP` seconds was the computer asleep. `clock` counts seconds; `now` gives the time of day."""
+
+    ASLEEP = 15 * 60
+
+    def __init__(self, write, every=0.1, at_least=1.0, clock=time.perf_counter, now=datetime.datetime.now):
+        self._write, self.every, self.at_least, self._clock, self._now = write, every, at_least, clock, now
+        self._last = clock()
+
+    def tick(self):
+        at = self._clock()
+        busy, self._last = at - self._last - self.every, at
+        if self.at_least <= busy <= self.ASLEEP:
+            start = self._now() - datetime.timedelta(seconds=busy)
+            self._write("busy", f"{busy:.1f} s, from {start:%H:%M:%S}")
 
 
 def unfinished_before(book):

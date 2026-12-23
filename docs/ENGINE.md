@@ -565,3 +565,14 @@ Found while checking, and fixed before the user got it (POLISH #148, #159–#161
   the changes": a panel whose only button is Close gets Close there (#168).
 
 Logged for later: a drag draws a spring as built, not squashed as Play does (#162).
+
+### Batch 10's notes (2026-12-23)
+
+The user's try: the springs "amazing", Play "I love it, I was showing it off", the pump's Play "works well", saved
+and opened again "this is amazing". One note, taken up (POLISH #169, #170):
+
+- "Some things were slow but it worked well" (step 48). The journal said what was done but not how long it took; on
+  a copy of the user's engine (565 objects, 41 joints) each change to a part took 1.5 s, the joint solve 0.65 s of
+  it, the file 9 s to open. Every solve takes parts held rigidly together as one body where each hold is met (#169, a
+  core edit: the engine's solve 0.70 s to 0.045 s, a change to the crankcase 1.55 s to 0.45 s); the journal writes how
+  long the app didn't answer when it was a second or more (#170).

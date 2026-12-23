@@ -45,6 +45,7 @@ from StudioTests.test_field_defaults import Defaults as FieldDefaultsTest  # noq
 from StudioTests.test_field_defaults import InchStarts  # noqa: F401
 from StudioTests.test_panel_titles import Titles as PanelTitles  # noqa: F401
 from StudioTests.test_face_edges import OnABlocksTop, OnAFaceWithAHole  # noqa: F401
+from StudioTests.test_journal import Busy as JournalBusy  # noqa: F401
 from StudioTests.test_journal import Pruning as JournalPruning, Recording as JournalRecording  # noqa: F401
 from StudioTests.test_journal import TheFile as JournalFile, Values as JournalValues  # noqa: F401
 from StudioTests.test_feature_layouts import (  # noqa: F401
@@ -117,6 +118,7 @@ from StudioTests.test_explode import Spread as ExplodeSpread  # noqa: F401
 from StudioTests.test_joints import AsBuilt as JointAsBuilt  # noqa: F401
 from StudioTests.test_joints import FaceToFace as JointFaceToFace  # noqa: F401
 from StudioTests.test_joints import Grounded as JointGrounded  # noqa: F401
+from StudioTests.test_joints import HeldTogether as JointHeldTogether  # noqa: F401
 from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401
 from StudioTests.test_joints import Mended as JointMended  # noqa: F401
 from StudioTests.test_joints import Mistakes as JointMistakes  # noqa: F401

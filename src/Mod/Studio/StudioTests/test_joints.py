@@ -257,6 +257,61 @@ class Preview(_Joined, unittest.TestCase):
             drive.close()
 
 
+class HeldTogether(_Joined, unittest.TestCase):
+    """Parts held rigidly together, every hold met, are one body to the solve: the user's engine (batch 10's try) took
+    1.5 s at each change to a part, 0.65 s of it the solve, its library screws each held to two parts (POLISH #169).
+    A hold not met (a part joined just now, or a spot an edit moved) is still worked out."""
+
+    def setUp(self):
+        super().setUp()
+        below = self.block  # three plates stacked on the block, each held by four screws held to both
+        self.where = {}
+        for z in (20, 23, 26):
+            below, where = screwed_down(self, below, (0, 0, z), (20, 20, 3))
+            self.where.update(where)
+        self.top = below
+
+    def test_a_design_held_several_times_over_solves_quickly(self):
+        import time
+
+        self.assertEqual(self.made.solve(), 0)
+        started = time.perf_counter()
+        for _ in range(3):
+            self.assertEqual(self.made.solve(), 0)
+        took = (time.perf_counter() - started) / 3
+        for part, placement in self.where.items():
+            self.assertTrue(part.Placement.isSame(placement, 1e-6), f"{part.Label} stays where it is")
+        self.assertLess(took, 0.05, f"a solve took {took:.2f} s")
+
+    def test_a_hold_whose_spot_moved_brings_the_part_to_it(self):
+        cap = assembly.new_part(self.doc)
+        cap.newObject("PartDesign::AdditiveBox", "Box")
+        self.doc.recompute()
+        cap.Placement = FreeCAD.Placement(V(5, 5, 29), FreeCAD.Rotation())
+        held = joints.make(self.doc, "Rigid", (self.top, ["Box.Face6"]), (cap, ["Box.Face5"]))
+        held.Detach1 = held.Detach2 = True
+        held.Placement1 = held.Reference1[0].Placement.inverse().multiply(cap.Placement)
+        held.Placement2 = held.Reference2[0].Placement.inverse().multiply(cap.Placement)
+        self.assertEqual(self.made.solve(), 0)
+        self.assertTrue(cap.Placement.isSame(FreeCAD.Placement(V(5, 5, 29), FreeCAD.Rotation()), 1e-6), "met: it stays")
+        moved = FreeCAD.Placement(V(4, 0, 0), FreeCAD.Rotation())  # an edit moved the spot on the plate 4 mm along x
+        if held.Reference1[0] == self.top:
+            held.Placement1 = moved.multiply(held.Placement1)
+        else:
+            held.Placement2 = moved.multiply(held.Placement2)
+        self.assertEqual(self.made.solve(), 0)
+        self.assertTrue(cap.Placement.Base.isEqual(V(9, 5, 29), 1e-6), f"it follows the spot: {cap.Placement}")
+        for part, placement in self.where.items():
+            self.assertTrue(part.Placement.isSame(placement, 1e-6), f"{part.Label} stays where it is")
+
+    def test_a_rigid_joint_made_between_parts_apart_still_brings_them_together(self):
+        joint = self.join("Rigid")
+        self.assertEqual(self.made.solve(), 0)
+        self.assertTrue(joints.is_met(joint), "the pin brought onto the block")
+        for part, placement in self.where.items():
+            self.assertTrue(part.Placement.isSame(placement, 1e-6), f"{part.Label} stays where it is")
+
+
 class FaceToFace(_Joined, unittest.TestCase):
     """The two spots end up against each other, as Fusion puts them: the parts side by side, not one inside the
     other. FreeCAD lines the spots' frames up the way they already point, and a face's frame points whichever way

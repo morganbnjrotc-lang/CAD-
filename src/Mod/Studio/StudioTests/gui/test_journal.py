@@ -109,6 +109,20 @@ class JournalInTheApp(Extruding):
         self.assertNotIn("opened", text)
         self.assertIn("the journal turned off", text)
 
+    def test_a_second_or_more_without_answering_is_written(self):
+        import re
+        import time
+
+        settle(300)  # what the setting up kept the app busy with, written first
+        with open(self.session.book.path, encoding="utf-8") as f:
+            self.before = len(f.read().splitlines())
+        QtCore.QTimer.singleShot(50, lambda: time.sleep(1.3))  # the app busy, as at a long recompute
+        settle(300)
+        settle(300)
+        text = self.written()  # with whatever else kept it busy meanwhile (the setting up's work left for later)
+        busy = [float(b) for b in re.findall(r"busy +(\d+\.\d) s, from", text)]
+        self.assertTrue(any(1.1 <= b < 3 for b in busy), text)
+
     def test_the_journal_folder(self):
         self.assertEqual(self.session.folder, service.folder())
         self.assertTrue(self.session.folder.startswith(FreeCAD.getUserAppDataDir()))

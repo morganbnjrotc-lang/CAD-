@@ -26,6 +26,7 @@
 
 #include <boost/signals2.hpp>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <Mod/Assembly/AssemblyGlobal.h>
@@ -289,6 +290,9 @@ private:
     std::vector<std::pair<App::DocumentObject*, Base::Placement>> previousPositions;
 
     bool bundleFixed;
+    // Studio (docs/CORE_PATCHES.md): the Fixed joints met where the parts are, for one solve: their parts are one
+    // body to it, as all held parts are to a drag's (bundleFixed)
+    std::unordered_set<App::DocumentObject*> metHolds;
 
     // True while solve() is running; breaks the solve()/updateSolveStatus() cycle.
     bool solveInProgress {false};

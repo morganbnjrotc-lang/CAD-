@@ -26,6 +26,9 @@ allows one recording at a time, and catching its lines as they come would need a
   - features that fail and are fixed;
   - FreeCAD's warnings and errors, Python tracebacks included (a C++ console listener, `StudioGui.on_console`;
     a traceback's pieces are one entry, the same message again is counted).
+  - how long the app didn't answer, when it was a second or more ("busy 1.6 s, from 15:13:37", after the lines
+    of what ran; a timer every 0.1 s that came that late; added 2026-12-23, POLISH #170, when "some things were
+    slow" couldn't be followed back).
 - **Mark a problem** (F9, ☰ › Journal; the user's pick): a picture of the window as it was, the user's note, and a
   copy of the open design, named by the time, next to the journal. Esc marks nothing.
 - **Kept 30 days** (the user's pick); older files are deleted at startup. ☰ › Journal › Keep a journal turns it off.

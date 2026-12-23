@@ -114,6 +114,40 @@ class Pruning(_Folder):
             self.assertTrue(os.path.exists(path), path)
 
 
+class Busy(_Folder):
+    """How long the app didn't answer, when it was a second or more: the lines before it say what ran. The user's try
+    of engine batch 10: "some things were slow", and the journal said what was done but not how long it took
+    (POLISH #170)."""
+
+    def setUp(self):
+        super().setUp()
+        self.book = journal.Journal(self.folder, now=self.clock)
+        self.seconds = 100.0
+        self.busy = journal.Busy(self.book.write, every=0.1, clock=lambda: self.seconds, now=self.clock)
+
+    def after(self, seconds):
+        """The timer, due every 0.1 s, comes after `seconds`."""
+        self.seconds += seconds
+        self.clock.tick(seconds)
+        self.busy.tick()
+
+    def test_a_second_or_more_without_answering(self):
+        self.after(0.1)
+        self.after(1.7)
+        self.assertEqual(self.lines(self.book)[-1], "14:03:06  busy      1.6 s, from 14:03:05")
+
+    def test_less_than_a_second_isnt_written(self):
+        count = len(self.lines(self.book))
+        for seconds in (0.1, 0.3, 1.0, 0.1):
+            self.after(seconds)
+        self.assertEqual(len(self.lines(self.book)), count)
+
+    def test_the_computer_asleep_isnt_written(self):
+        count = len(self.lines(self.book))
+        self.after(3600)
+        self.assertEqual(len(self.lines(self.book)), count)
+
+
 class Values(unittest.TestCase):
     def setUp(self):
         before = FreeCAD.Units.getSchema()
