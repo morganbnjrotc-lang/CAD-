@@ -2,7 +2,7 @@
 """Interactions in the app (PLAN 5.10, docs/adr/0028; studio.services.interactions).
 
 - A dragged part (PLAN 5.5) stops where it touches another part it isn't joined to: each step of the drag is
-  checked along the way it went (`stop_at_contact`), so it never passes through.
+  checked along the way it went (`stop_at_contact`), so it never passes through; by the parts' meshes (`MeshTouch`).
 - **Mesh Gears** (Assemble): the two picked gears turn together by their tooth ratio.
 - **Follow Cam** (Assemble): a follower (any face of it picked) stays against the picked round face of a cam, its
   flat face toward the cam held to it.
@@ -18,6 +18,7 @@ from studio.services import assembly
 from studio.services import interactions as service
 
 _before = {}  # a design being dragged: its parts' places after the last step
+_touch = {}  # a design being dragged: its contact check (MeshTouch)
 
 
 def icon_path(name):
@@ -27,19 +28,46 @@ def icon_path(name):
 # -- contact while dragging ----------------------------------------------------------------------------------------
 
 
+class MeshTouch:
+    """Whether two parts run into each other, by their meshes (StudioGui.contact_hit: some milliseconds, where cutting
+    one with the other took 0.4 s a gear), as `service.overlaps`. Each part's mesh is kept by a key from its shape,
+    worked out once a drag (its shape doesn't change while it's dragged)."""
+
+    def __init__(self):
+        self.keys = {}
+        self.memo = {}  # stop_at_contact's, for the drag
+
+    def key(self, part, shape):
+        if part.Name not in self.keys:
+            box = shape.BoundBox
+            self.keys[part.Name] = (f"{part.Document.Name}/{part.Name}/{len(shape.Faces)}/"
+                                    f"{box.XMin:.6g},{box.YMin:.6g},{box.ZMin:.6g},{box.XMax:.6g},{box.YMax:.6g},"
+                                    f"{box.ZMax:.6g}")
+        return self.keys[part.Name]
+
+    def __call__(self, part, shape, placement, other, other_shape, other_placement):
+        import StudioGui  # Studio's C++ helpers
+
+        return StudioGui.contact_hit(self.key(part, shape), shape, placement, self.key(other, other_shape),
+                                     other_shape, other_placement)
+
+
 def heard(kind, doc_name, assembly_name, sub):
     doc = FreeCAD.listDocuments().get(doc_name)
     if doc is None:
         return
     if kind == "start":
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
+        _touch[doc_name] = MeshTouch()
     elif kind == "step" and doc_name in _before:
         made = doc.getObject(assembly_name)
         grabbed = assembly.picked_part(made, sub) if made is not None and sub else None  # a link: the link
-        service.stop_at_contact(doc, _before[doc_name], grabbed=grabbed)
+        touch = _touch.setdefault(doc_name, MeshTouch())
+        service.stop_at_contact(doc, _before[doc_name], grabbed=grabbed, touches=touch, memo=touch.memo)
         _before[doc_name] = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(doc)}
     elif kind == "end":
         _before.pop(doc_name, None)
+        _touch.pop(doc_name, None)
 
 
 # -- the commands ----------------------------------------------------------------------------------------------------

@@ -63,6 +63,72 @@ class InTheApp(_Design, unittest.TestCase):
         self.assertAlmostEqual(hammer.Shape.BoundBox.XMax, 50, delta=0.2, msg="stopped where it touches")
         self.assertLessEqual(hammer.Shape.common(pin.Shape).Volume, 0.01)
 
+    def case_round(self, part, clearance):
+        """A block round `part`, not joined to it, its bore `clearance` wider than `part` all round."""
+        box = part.Shape.BoundBox
+        radius = max(box.XLength, box.YLength) / 2 + clearance
+        case = self.box(V(box.Center.x - radius - 5, box.Center.y - radius - 5, box.ZMin), 2 * radius + 10,
+                        2 * radius + 10, box.ZLength)
+        bore = case.newObject("PartDesign::SubtractiveCylinder", "Bore")
+        bore.Radius, bore.Height = radius, box.ZLength
+        bore.Placement.Base = V(radius + 5, radius + 5, 0)
+        self.doc.recompute()
+        return case
+
+    def turn(self, middle, radius, degrees=90, steps=12):
+        """Drag from `radius` off `middle` round it by `degrees`; the time a step took, waits left out."""
+        import math
+        import time
+
+        path = [middle + V(radius * math.cos(math.radians(a)), radius * math.sin(math.radians(a)), 0)
+                for a in (degrees * n / steps for n in range(steps + 1))]
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        StudioGui.view_mouse("move", *pixels[0])
+        settle(100)
+        StudioGui.view_mouse("press", *pixels[0])
+        settle()
+        started = time.perf_counter()
+        for px in pixels[1:]:
+            StudioGui.view_mouse("move", *px)
+            settle(30)
+        step = (time.perf_counter() - started) / steps - 0.030
+        StudioGui.view_mouse("release", *pixels[-1])
+        settle(300)
+        return step
+
+    def turned(self, part, was):
+        import math
+
+        start, now = was.Rotation.multVec(V(1, 0, 0)), part.Placement.Rotation.multVec(V(1, 0, 0))
+        return abs(math.degrees(math.atan2(start.cross(now).z, start.dot(now))))
+
+    def test_a_gear_turning_near_a_part_turns_without_a_wait(self):
+        """The user's try of engine batch 9: the flywheel dragged round shuddered, and with the solve quick (each
+        screw held to two parts, #153) a step still took 14 s: every step, each moving part was cut against each part
+        round it (the crankcase's box holds them all) to see whether they touched, 0.4 s a gear."""
+        gear = library.make(self.doc, "Spur gear", "module 1", teeth=32)
+        self.doc.recompute()
+        self.held(gear, "Revolute")
+        self.case_round(gear, clearance=1)
+        middle = gear.Shape.BoundBox.Center
+        top = gear.Shape.BoundBox.ZMax
+        self.top(middle, 80)
+        was = FreeCAD.Placement(gear.Placement)
+        step = self.turn(V(middle.x, middle.y, top), 12)
+        self.assertAlmostEqual(self.turned(gear, was), 90, delta=12, msg="the gear turned: nothing in its way")
+        self.assertLess(step, 0.1, f"a step of the drag took {step:.2f} s")
+
+    def test_a_part_turning_in_a_bore_it_just_fits_turns(self):
+        """A shaft in a bearing it isn't joined to (the engine's second bearing): their round faces touch, and
+        touching isn't running into it."""
+        disc, _ = self.disc(V(0, 0, 0), 15)
+        self.held(disc, "Revolute")
+        self.case_round(disc, clearance=0)
+        self.top(V(0, 0, 0), 80)
+        was = FreeCAD.Placement(disc.Placement)
+        self.turn(V(0, 0, 5), 10)
+        self.assertAlmostEqual(self.turned(disc, was), 90, delta=12, msg="the disc turned in its bore")
+
     def test_a_loose_part_passes_to_be_placed(self):
         pin = self.box(V(50, -5, 0), 10, 10, 10)
         self.held(pin, "Slider", along=V(1, 0, 0))

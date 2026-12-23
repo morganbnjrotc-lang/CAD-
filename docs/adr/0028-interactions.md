@@ -26,6 +26,14 @@ contact between parts.
    hammer on its guide) is stopped: a loose part is being put somewhere, and passes over others on its way to snap
    where it fits (2026-12-03: stopping it too kept a pin from being dragged over a plate to its hole).
 
+   **2026-12-22 (POLISH #154):** in the app the check tries the parts' meshes, not one solid cut with the other
+   (`StudioGui.contact_hit`, Studio's C++: some milliseconds where a cut took 0.4 s a gear, and the user's engine
+   took 14 s a step). Each part is meshed once (a copy of its shape, under 0.02 mm from it), its triangles in a box
+   tree; the moving part's mesh is shrunk 0.05 mm inward, so faces that only touch (a shaft in a bore it just fits)
+   don't count, and an overlap counts once it is deeper than that. Headless, the service still cuts the solids
+   (`overlaps`, the default of `stop_at_contact`'s `touches`): Studio's C++ is a Gui module. Each part's way is
+   measured at its box's corners, its turn the short way round.
+
 ## Consequences
 
 - A part that is hit isn't pushed along: the one dragged stops (the PLAN's "never passes through" holds; pushing

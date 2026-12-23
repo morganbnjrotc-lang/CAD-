@@ -4,7 +4,7 @@
 # (docs/adr/0007-lazy-loading-command-catalog.md). Built next to Studio's Python files
 # (build/Mod/Studio/StudioGui.pyd) by SET_BIN_DIR.
 
-add_library(StudioGui SHARED AppStudioGui.cpp ConsoleListener.cpp ConsoleListener.h ExtrudeTools.cpp ExtrudeTools.h InchInput.cpp InchInput.h)
+add_library(StudioGui SHARED AppStudioGui.cpp ConsoleListener.cpp ConsoleListener.h Contact.cpp Contact.h ExtrudeTools.cpp ExtrudeTools.h InchInput.cpp InchInput.h)
 
 target_include_directories(
     StudioGui
@@ -15,7 +15,8 @@ target_include_directories(
     ${CMAKE_CURRENT_BINARY_DIR}
     ${QtSvg_INCLUDE_DIRS}
 )
-target_link_libraries(StudioGui FreeCADGui ${QtSvg_LIBRARIES})
+target_include_directories(StudioGui SYSTEM PRIVATE ${OCC_INCLUDE_DIR})
+target_link_libraries(StudioGui FreeCADGui Part ${OCC_LIBRARIES} ${QtSvg_LIBRARIES})
 if(MSVC)
     target_compile_options(StudioGui PRIVATE /wd4251 /wd4273)
 endif()

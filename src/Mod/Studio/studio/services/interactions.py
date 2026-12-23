@@ -298,11 +298,31 @@ def _facing(follower, follower_sub, cam, cam_sub):
 # -- contact ------------------------------------------------------------------------------------------------------
 
 
-def stop_at_contact(doc, before, grabbed=None):
+def overlaps(part, shape, placement, other, other_shape, other_placement):
+    """Whether `part` (its `shape` in its own frame, at `placement`) runs into `other` (likewise): one cut with the
+    other, more than touching left. Exact, and slow (0.4 s a gear): the app checks by meshes instead
+    (StudioGui.contact_hit, studio.shell.interactions)."""
+    placed_shape = shape.transformed(placement.toMatrix())
+    return placed_shape.common(other_shape.transformed(other_placement.toMatrix())).Volume > TOUCH
+
+
+def _placed_box(box, placement):
+    """`box` (a part's, in its own frame) round the part at `placement`."""
+    corners = [placement.multVec(FreeCAD.Vector(x, y, z)) for x in (box.XMin, box.XMax) for y in (box.YMin, box.YMax)
+               for z in (box.ZMin, box.ZMax)]
+    placed_box = FreeCAD.BoundBox()
+    for corner in corners:
+        placed_box.add(corner)
+    return placed_box
+
+
+def stop_at_contact(doc, before, grabbed=None, touches=overlaps, memo=None):
     """After a drag step: the parts that moved since `before` ({name: placement}) are moved back along the way
     they came to where they first touch another part (one they aren't joined to). Returns the parts stopped.
     `grabbed`: the part dragged; when it is on no joint it is being put somewhere (it may pass over others on its
-    way, to snap where it fits), so nothing is stopped: contact is a mechanism's."""
+    way, to snap where it fits), so nothing is stopped: contact is a mechanism's. `touches`: whether two parts run
+    into each other, as `overlaps`. `memo`: a dict kept for a drag, where the parts' places last found touching
+    nothing are remembered: a step from there doesn't look at where it started again."""
     import Part
 
     if grabbed is not None and not _on_a_joint(grabbed):
@@ -315,8 +335,8 @@ def stop_at_contact(doc, before, grabbed=None):
     joined = _joined_pairs(made)
     still = [p for p in parts if p not in moved]
     after = {p.Name: FreeCAD.Placement(p.Placement) for p in moved}
-    shapes = {p.Name: Part.getShape(p) for p in parts}
-    local = {p.Name: shapes[p.Name].transformed(p.Placement.inverse().toMatrix()) for p in moved}
+    local = {p.Name: Part.getShape(p, transform=False) for p in parts}  # each in its own frame
+    boxes = {p.Name: _placed_box(local[p.Name].BoundBox, p.Placement) for p in still}
 
     def placed(part, fraction):
         start, end = before[part.Name], after[part.Name]
@@ -325,24 +345,41 @@ def stop_at_contact(doc, before, grabbed=None):
 
     def hits(fraction):
         for part in moved:
-            shape = local[part.Name].transformed(placed(part, fraction).toMatrix())
+            at = placed(part, fraction)
+            box = _placed_box(local[part.Name].BoundBox, at)
             for other in still:
                 if frozenset((part.Name, other.Name)) in joined:
                     continue
-                if not shape.BoundBox.intersect(shapes[other.Name].BoundBox):
+                if not box.intersect(boxes[other.Name]):
                     continue
-                if shape.common(shapes[other.Name]).Volume > TOUCH:
+                if touches(part, local[part.Name], at, other, local[other.Name], other.Placement):
                     return True
         return False
 
-    if hits(0.0):  # already into something before this step: leave it be (it was so before)
+    def known_clear():
+        clear_places = (memo or {}).get("clear", {})
+        return all(name in clear_places and clear_places[name].isSame(place, 1e-12) for name, place in before.items())
+
+    def remember_clear():
+        if memo is not None:
+            memo["clear"] = {p.Name: FreeCAD.Placement(p.Placement) for p in parts}
+
+    if not known_clear() and hits(0.0):  # already into something before this step: leave it be (it was so before)
+        if memo is not None:
+            memo.pop("clear", None)
         return []
-    reach = max((after[p.Name].Base - before[p.Name].Base).Length for p in moved)
-    turn = max(abs(math.degrees(after[p.Name].Rotation.multiply(before[p.Name].Rotation.inverted()).Angle))
-               for p in moved)
-    smallest = min(min(shapes[p.Name].BoundBox.XLength, shapes[p.Name].BoundBox.YLength,
-                       shapes[p.Name].BoundBox.ZLength) for p in moved)
-    samples = min(64, max(1, math.ceil(reach / max(smallest * 0.4, 1e-3)), math.ceil(turn / 5)))
+    def steps_for(part):  # how many to look at on the way: each part by how far it went for its size
+        box = local[part.Name].BoundBox
+        # how far its farthest point went: a corner of its box (its origin may be far off: a library key's, turned
+        # with the crankshaft, went 15 mm a step while the key itself went 1)
+        corners = [FreeCAD.Vector(x, y, z) for x in (box.XMin, box.XMax) for y in (box.YMin, box.YMax)
+                   for z in (box.ZMin, box.ZMax)]
+        reach = max((after[part.Name].multVec(c) - before[part.Name].multVec(c)).Length for c in corners)
+        turn = abs(math.degrees(after[part.Name].Rotation.multiply(before[part.Name].Rotation.inverted()).Angle))
+        turn = min(turn, 360 - turn)  # the short way round: 6 degrees came out as 354
+        return max(math.ceil(reach / max(min(box.XLength, box.YLength, box.ZLength) * 0.4, 1e-3)), math.ceil(turn / 5))
+
+    samples = min(64, max(1, max(steps_for(p) for p in moved)))
     clear = 0.0
     blocked = None
     for n in range(1, samples + 1):
@@ -352,6 +389,7 @@ def stop_at_contact(doc, before, grabbed=None):
             break
         clear = fraction
     if blocked is None:
+        remember_clear()
         return []
     for _ in range(14):  # where between the last clear sample and the first blocked one they touch
         middle = (clear + blocked) / 2
@@ -362,6 +400,7 @@ def stop_at_contact(doc, before, grabbed=None):
     for part in moved:
         part.Placement = placed(part, clear)
         part.purgeTouched()
+    remember_clear()
     return moved
 
 

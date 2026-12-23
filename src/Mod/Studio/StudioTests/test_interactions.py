@@ -354,6 +354,34 @@ class Contact(_Design, unittest.TestCase):
         self.assertEqual(interactions.stop_at_contact(self.doc, before), [])
         self.assertAlmostEqual(self.hammer.Placement.Base.x, 20, places=9)
 
+    def test_a_small_turn_is_looked_at_in_a_few_places_however_its_angle_comes(self):
+        """The user's engine (batch 9): the crankshaft turned 6 degrees a step, but its turn came out as 354 (a
+        rotation's angle may come the long way round), and the step was looked at in 64 places, each part against
+        each part round it: the flywheel dragged round shuddered."""
+        frame = self.box(V(20, -20, 0), 40, 40, 10)  # round the hammer, touching nothing
+        pocket = frame.newObject("PartDesign::SubtractiveBox", "Pocket")
+        pocket.Length = pocket.Width = 20
+        pocket.Height = 10
+        pocket.Placement.Base = V(10, 10, 0)
+        self.doc.recompute()
+        hammer = self.box(V(35, -5, 0), 10, 10, 10)  # in the pocket, 5 mm clear all round
+        self.held(hammer, "Slider", along=V(1, 0, 0))  # part of a mechanism: it may be stopped
+        before = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(self.doc)}
+        q = FreeCAD.Rotation(V(0, 0, 1), 6).Q
+        turned = FreeCAD.Rotation(-q[0], -q[1], -q[2], -q[3])  # the same turn, the long way round
+        self.assertGreater(math.degrees(turned.Angle), 180)
+        middle = V(40, 0, 5)
+        hammer.Placement = FreeCAD.Placement(middle, turned).multiply(FreeCAD.Placement(-middle, FreeCAD.Rotation()))
+        hammer.Placement = hammer.Placement.multiply(before[hammer.Name])
+        looked = []
+
+        def counted(*args):
+            looked.append(args[0].Name)
+            return interactions.overlaps(*args)
+
+        self.assertEqual(interactions.stop_at_contact(self.doc, before, touches=counted), [])
+        self.assertLessEqual(len(looked), 4, "where it started, and a few places on the way")
+
     def test_joined_parts_may_overlap(self):
         """A pin pressed in its hole overlaps it on purpose: parts joined to each other aren't stopped."""
         joints.make(self.doc, "Rigid", (self.pin, [f"{self.pin.Tip.Name}.Face6"]),

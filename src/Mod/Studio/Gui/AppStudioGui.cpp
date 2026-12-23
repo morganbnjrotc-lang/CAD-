@@ -52,6 +52,7 @@
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
+#include <Base/PlacementPy.h>
 #include <Base/PyObjectBase.h>  // PyMOD_INIT_FUNC
 #include <Base/Sequencer.h>
 #include <Base/ServiceProvider.h>
@@ -97,6 +98,7 @@
 #include <Gui/Control.h>
 #include <Gui/Document.h>
 #include <Gui/InputHintWidget.h>
+#include <Mod/Part/App/TopoShapePy.h>
 #include <Gui/MainWindow.h>
 #include <Gui/NaviCube.h>
 #include <Gui/OverlayManager.h>
@@ -118,6 +120,7 @@
 #include <Gui/WorkbenchManager.h>
 
 #include "ConsoleListener.h"
+#include "Contact.h"
 #include "ExtrudeTools.h"
 #include "InchInput.h"
 
@@ -2104,6 +2107,14 @@ public:
             "one first); None if none."
         );
         add_varargs_method(
+            "contact_hit",
+            &Module::contactHit,
+            "contact_hit(key_a, shape_a, placement_a, key_b, shape_b, placement_b) -> bool\n\n"
+            "Whether part a (its shape in its own frame, at placement_a) runs into part b, by their meshes: each\n"
+            "shape meshed once and kept by its key (a new key for a changed shape); a's mesh shrunk inward by\n"
+            "0.05 mm, so faces that only touch don't count. A drag's contact check (stop_at_contact)."
+        );
+        add_varargs_method(
             "input_hints",
             &Module::inputHints,
             "input_hints() -> str\n\n"
@@ -3708,6 +3719,41 @@ private:
             }
         }
         return colored >= 4;
+    }
+
+    Py::Object contactHit(const Py::Tuple& args)
+    {
+        const char* keyA = nullptr;
+        const char* keyB = nullptr;
+        PyObject* shapeA = nullptr;
+        PyObject* shapeB = nullptr;
+        PyObject* placementA = nullptr;
+        PyObject* placementB = nullptr;
+        if (!PyArg_ParseTuple(
+                args.ptr(),
+                "sO!O!sO!O!",
+                &keyA,
+                &Part::TopoShapePy::Type,
+                &shapeA,
+                &Base::PlacementPy::Type,
+                &placementA,
+                &keyB,
+                &Part::TopoShapePy::Type,
+                &shapeB,
+                &Base::PlacementPy::Type,
+                &placementB
+            )) {
+            throw Py::Exception();
+        }
+        bool hit = StudioGui::contactHit(
+            keyA,
+            static_cast<Part::TopoShapePy*>(shapeA)->getTopoShapePtr()->getShape(),
+            *static_cast<Base::PlacementPy*>(placementA)->getPlacementPtr(),
+            keyB,
+            static_cast<Part::TopoShapePy*>(shapeB)->getTopoShapePtr()->getShape(),
+            *static_cast<Base::PlacementPy*>(placementB)->getPlacementPtr()
+        );
+        return Py::Boolean(hit);
     }
 
     Py::Object inputHints(const Py::Tuple& args)
