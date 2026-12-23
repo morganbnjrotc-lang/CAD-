@@ -488,6 +488,39 @@ class SliderCrank(unittest.TestCase):
         StudioGui.view_mouse("release", *pixels[-1])
         settle(400)
 
+    def test_turned_with_parts_held_twice_each_step_is_quick(self):
+        """The user's try of engine batch 9: the flywheel dragged round shuddered. Each of the engine's eight screws is
+        held to two parts, and so held, the solve round the turned crankshaft (#114) took 0.7 s a step. Parts held
+        rigidly together are one body to that solve, as they are when a drag starts."""
+        import time
+
+        from StudioTests.test_joints import screwed_down
+
+        below = self.base  # three plates stacked beside the crank, as the engine's cylinder and head on its crankcase
+        for z in (20, 23, 26):
+            below, _ = screwed_down(self, below, (2, 2, z), (28, 56, 3))
+        self.assertEqual(assembly.assembly_of(self.doc).solve(), 0)
+        middle = V(50, 30, 25)
+        path = [middle + V(12 * math.sin(math.radians(a)), -12 * math.cos(math.radians(a)), 0) for a in range(0, 91, 5)]
+        pixels = [StudioGui.view_point(p.x, p.y, p.z) for p in path]
+        StudioGui.view_mouse("move", *pixels[0])
+        settle(100)
+        StudioGui.view_mouse("press", *pixels[0])
+        settle()
+        started = time.perf_counter()
+        for px in pixels[1:]:
+            StudioGui.view_mouse("move", *px)
+            settle(30)
+        step = (time.perf_counter() - started) / (len(pixels) - 1) - 0.030
+        StudioGui.view_mouse("release", *pixels[-1])
+        settle(400)
+        start = self.was[self.crank.Name].Rotation.multVec(V(1, 0, 0))
+        now = self.crank.Placement.Rotation.multVec(V(1, 0, 0))
+        turned = math.degrees(math.atan2(start.cross(now).z, start.dot(now)))
+        self.assertAlmostEqual(abs(turned), 90, delta=15, msg=f"the crank turned {turned:.1f}")
+        self.assertTrue(all(joints.is_met(j) for j in self.joints), "the joints still hold")
+        self.assertLess(step, 0.15, f"a step of the drag took {step:.2f} s")
+
     def test_turned_on_its_joints_it_isnt_snapped_when_let_go(self):
         """The engine's crankshaft, turned and let go, was snapped into the back bearing and then the crankcase's
         holes, its journal on their axis: two more joints, and it turned no more (POLISH #115). A part its joints hold

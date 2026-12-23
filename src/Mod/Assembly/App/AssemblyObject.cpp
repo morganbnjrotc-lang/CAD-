@@ -797,7 +797,14 @@ bool AssemblyObject::holdDragged(const std::vector<std::pair<App::DocumentObject
         part->getPlacementProperty()->setValue(target);
         heldParts.push_back(part);
     }
-    int result = solve();
+    int result = 0;
+    {
+        // Studio (docs/CORE_PATCHES.md): parts held rigidly together are one body, as in the drag's first solve
+        // (preDrag). Each held by several others in loops (the engine's screws, each held to two parts), the solve
+        // took 0.7 s a step, and the flywheel dragged round shuddered (the user's try of engine batch 9).
+        Base::StateLocker bundle(bundleFixed);
+        result = solve();
+    }
     heldParts.clear();
     if (result != 0) {
         for (auto& [part, placement] : lastHeld) {
