@@ -184,6 +184,142 @@ class Parts(_Design, unittest.TestCase):
         self.assertAlmostEqual(box.XLength, 26, delta=0.3, msg="24 teeth of module 1: 26 mm over the tips")
         self.assertIn("hole", self.kinds(gear))
 
+    def test_an_inch_spur_gear(self):
+        """The user's try of engine batch 9 (POLISH #156): "some imperial sized spur gears would be nice". Inch gears
+        go by diametral pitch, teeth an inch of pitch diameter: 32 DP, 16 teeth, 1/2 in across its pitch circle."""
+        gear = library.make(self.doc, "Spur gear", "32 DP", teeth=16)
+        self.assertEqual(gear.Label, "Spur gear 32 DP, 16 teeth")
+        box = gear.Shape.BoundBox
+        self.assertAlmostEqual(box.XLength, 0.5625 * library.IN, delta=0.01 * library.IN, msg="18/32 in over the tips")
+        self.assertAlmostEqual(box.ZLength, 0.25 * library.IN, places=4, msg="a 1/4 in face")
+        bore = next(p for p in blocks.found(gear) if p.kind == "hole")
+        self.assertAlmostEqual(bore.size / (library.IN / 32), round(bore.size / (library.IN / 32)), places=6, msg="in 32nds")
+        self.assertEqual(library.units_of("32 DP"), "inches")
+        from studio.services import interactions
+
+        self.assertAlmostEqual(interactions.pitch_of(gear), 0.5 * library.IN, places=6)
+
+    def test_a_compression_spring(self):
+        """The user's try of engine batch 9 (POLISH #157): "will the springs be springy?" The tappet's spring was a
+        Helix in the tappet, and went up and down with it. A spring of its own sits on one part and is squashed by
+        another (Play, studio.services.play): its size is its outside diameter, its length its free length."""
+        spring = library.make(self.doc, "Compression spring", "3/8 in", length=0.5 * library.IN)
+        self.assertEqual(spring.Label, "Compression spring 3/8 in x 0.5 in")
+        box = spring.Shape.optimalBoundingBox()  # a helix's BoundBox is its curve's control points': loose
+        self.assertAlmostEqual(box.XLength, 0.375 * library.IN, delta=0.002 * library.IN, msg="3/8 across")
+        self.assertAlmostEqual(box.ZMin, 0, places=4, msg="from where it sits")
+        self.assertAlmostEqual(box.ZLength, 0.5 * library.IN, places=3, msg="its free length")
+        self.assertTrue(spring.Shape.isValid())
+        self.assertEqual(len(spring.Shape.Solids), 1)
+        self.assertEqual(library.length_to_start("Compression spring", "3/8 in"), library.LENGTH_INCH)
+
+    def test_a_spring_of_any_length_is_whole(self):
+        """The engine's springs, squeezed into their room (0.46 and 0.38 in), had their top seat fail: the app draws a
+        part by its last feature, and they were drawn as nothing (engine batch 10, POLISH #167)."""
+        broken = []
+        for hundredths in range(12, 101, 2):
+            spring = library.make(self.doc, "Compression spring", "1/4 in", length=hundredths / 100 * library.IN)
+            self.doc.recompute()
+            failed = [f.Label for f in spring.Group if "Invalid" in f.State]
+            if failed or spring.Tip.Shape.isNull() or len(spring.Tip.Shape.Solids) != 1:
+                broken.append((hundredths, failed))
+        self.assertEqual(broken, [], "(hundredths of an inch long, its features that failed)")
+
+    def test_a_spring_put_on_a_part_is_held_where_it_was_put(self):
+        top = V(30, 20, 10)  # the middle of the plate's top
+        (spring,) = library.insert(self.doc, "Compression spring", "1/4 in", length=0.5 * library.IN,
+                                   at=[(top, DOWN, self.plate)])
+        self.assertEqual(len(self.joined(spring, self.plate)), 1, "held to the plate it was put on")
+        self.assertAlmostEqual(spring.Shape.optimalBoundingBox().ZMin, top.z, places=3, msg="sitting on it")
+        self.assertAlmostEqual(spring.Shape.optimalBoundingBox().Center.x, top.x, delta=0.05)
+        self.assertEqual(assembly.assembly_of(self.doc).solve(), 0)
+        self.assertAlmostEqual(spring.Shape.optimalBoundingBox().ZMin, top.z, places=3, msg="still there, solved")
+
+    def bridge(self, height):
+        """A grounded bar across the plate's middle, its underside `height` above the plate's top."""
+        bar = assembly.new_part(self.doc)
+        box = bar.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 60, 10, 5
+        self.doc.recompute()
+        bar.Placement.Base = V(0, 15, 10 + height)
+        self.doc.recompute()
+        return bar
+
+    def test_a_spring_longer_than_its_room_is_squeezed_into_it(self):
+        """The engine's tappet spring goes between the tappet's foot and the guide's arm above it (engine batch 10):
+        put on the foot, it reaches up to the arm, squeezed (its free length kept, for Play); a newcomer can't know
+        how far that is."""
+        self.bridge(12)
+        top = V(30, 20, 10)
+        (spring,) = library.insert(self.doc, "Compression spring", "1/4 in", length=0.75 * library.IN,
+                                   at=[(top, DOWN, self.plate)])
+        box = spring.Shape.optimalBoundingBox()
+        self.assertAlmostEqual(box.ZMin, 10, places=3, msg="sitting on the plate")
+        self.assertAlmostEqual(box.ZMax, 22, places=3, msg="up to the bar's underside")
+        self.assertAlmostEqual(library.free_length(spring), 0.75 * library.IN, places=6)
+        self.assertEqual(spring.Label, "Compression spring 1/4 in x 0.75 in", "named by its free length")
+
+    def test_a_spring_shorter_than_its_room_keeps_its_length(self):
+        self.bridge(30)
+        (spring,) = library.insert(self.doc, "Compression spring", "1/4 in", length=20,
+                                   at=[(V(30, 20, 10), DOWN, self.plate)])
+        self.assertAlmostEqual(spring.Shape.optimalBoundingBox().ZMax, 30, places=3)
+
+    def test_a_spring_put_on_a_round_face_goes_round_its_middle(self):
+        """The tappet's foot is round, its stem up its middle: a click anywhere on the foot's top puts the spring
+        round the stem, not through it."""
+        boss = assembly.new_part(self.doc)
+        disc = boss.newObject("PartDesign::AdditiveCylinder", "Disc")
+        disc.Radius, disc.Height = 6, 2
+        stem = boss.newObject("PartDesign::AdditiveCylinder", "Stem")
+        stem.Radius, stem.Height = 1.5, 20
+        self.doc.recompute()
+        boss.Placement.Base = V(30, 20, 10)  # on the plate's top
+        self.doc.recompute()
+        clicked = V(34, 21, 12)  # on the disc's top, off to the side
+        (spring,) = library.insert(self.doc, "Compression spring", "6 mm", length=10, at=[(clicked, DOWN, boss)])
+        box = spring.Shape.optimalBoundingBox()
+        self.assertAlmostEqual(box.Center.x, 30, delta=0.05, msg="round the stem")
+        self.assertAlmostEqual(box.Center.y, 20, delta=0.05, msg="round the stem")
+        self.assertAlmostEqual(box.ZMin, 12, places=3)
+        self.assertEqual(len(self.joined(spring, boss)), 1)
+
+    def test_a_spring_put_where_the_view_says_sits_on_the_face(self):
+        """A point picked in the view is a hair off the face (the view's numbers are short): on the engine's tappet
+        foot the spring stood 0.001 mm above it, held to nothing, and off its middle (engine batch 10)."""
+        boss = self.stemmed_disc()
+        clicked = V(34, 21, 12 + 4e-4)
+        (spring,) = library.insert(self.doc, "Compression spring", "6 mm", length=10, at=[(clicked, DOWN, boss)])
+        box = spring.Shape.optimalBoundingBox()
+        self.assertAlmostEqual(box.Center.x, 30, delta=0.05, msg="round the stem")
+        self.assertAlmostEqual(box.ZMin, 12, places=5, msg="on the face")
+        self.assertEqual(len(self.joined(spring, boss)), 1, "held to it")
+
+    def test_a_spring_put_on_a_copy_is_held_to_the_copy(self):
+        """The engine's exhaust tappet is the intake one's copy (Clone): its spring goes on its own foot."""
+        boss = self.stemmed_disc()
+        copy = assembly.another(boss)
+        at = copy.Placement.multVec(V(4, 1, 2))  # on the copy's disc's top
+        (spring,) = library.insert(self.doc, "Compression spring", "6 mm", length=10, at=[(at, DOWN, copy)])
+        box = spring.Shape.optimalBoundingBox()
+        middle = copy.Placement.multVec(V(0, 0, 2))
+        self.assertAlmostEqual(box.Center.x, middle.x, delta=0.05)
+        self.assertAlmostEqual(box.Center.y, middle.y, delta=0.05)
+        self.assertEqual(len(self.joined(spring, copy)), 1, "held to the copy")
+        self.assertEqual(len(self.joined(spring, boss)), 0, "not to the original")
+
+    def stemmed_disc(self):
+        """A round part on the plate's top: a disc 12 across, 2 thick, a stem 3 across up its middle."""
+        boss = assembly.new_part(self.doc)
+        disc = boss.newObject("PartDesign::AdditiveCylinder", "Disc")
+        disc.Radius, disc.Height = 6, 2
+        stem = boss.newObject("PartDesign::AdditiveCylinder", "Stem")
+        stem.Radius, stem.Height = 1.5, 20
+        self.doc.recompute()
+        boss.Placement.Base = V(30, 20, 10)
+        self.doc.recompute()
+        return boss
+
     def test_making_a_part_says_nothing_went_wrong(self):
         """A screw's head was a pad made before its sketch: FreeCAD said "Head: No object linked" (in red, as an
         error) while it was made, and the user took their screws for failed (2026-12-05)."""

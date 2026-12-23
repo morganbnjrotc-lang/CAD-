@@ -270,7 +270,16 @@ class StudioWindow:
 
     @staticmethod
     def _task_open():
-        return bool(FreeCADGui.Control.activeDialog())
+        """Whether a panel is open: "close" for one whose only button is Close (Play: it changes nothing, and the
+        toolbar said "Finish keeps the changes", POLISH #168)."""
+        if not FreeCADGui.Control.activeDialog():
+            return False
+        close = QtWidgets.QDialogButtonBox.StandardButton.Close
+        try:
+            buttons = int(FreeCADGui.Control.activeTaskDialog().getStandardButtons())
+        except Exception:  # noqa: BLE001 (a dialog that won't say: a panel all the same)
+            return True
+        return "close" if buttons == (close.value if hasattr(close, "value") else int(close)) else True
 
     @staticmethod
     def _selection():

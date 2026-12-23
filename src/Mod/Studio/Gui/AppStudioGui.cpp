@@ -12,6 +12,8 @@
 #include <string>
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
+#include <QAbstractSlider>
 #include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
@@ -137,6 +139,31 @@ bool isTextInput(QWidget* widget)
     }
     auto* combo = qobject_cast<QComboBox*>(widget);
     return combo && combo->isEditable();
+}
+
+// A slider, a list or a tree, a drop-down or a row of tabs moves by Home, End, the arrows and Page Up/Down: while
+// it has the keyboard they are its, not the keymap's (Play's slider clicked, Home took the camera to its home view
+// and left the slider where it was: engine batch 10, POLISH #166). Shift (to pick a run) is the widget's too.
+bool movesByKey(QWidget* widget, const QKeyEvent* key)
+{
+    if (!widget || key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) {
+        return false;
+    }
+    switch (key->key()) {
+        case Qt::Key_Home:
+        case Qt::Key_End:
+        case Qt::Key_Left:
+        case Qt::Key_Right:
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown:
+            break;
+        default:
+            return false;
+    }
+    return qobject_cast<QAbstractSlider*>(widget) || qobject_cast<QAbstractItemView*>(widget)
+        || qobject_cast<QComboBox*>(widget) || qobject_cast<QTabBar*>(widget);
 }
 
 // Synthetic input for tests (PLAN 3.2): the active 3D view's viewer, and keys by character.
@@ -357,7 +384,9 @@ public:
         // line edit does: the Model tree's name box's Enter started the last tool again (POLISH #80).
         // Other keys a field passes on are meant for the keys: a sketch's size boxes pass letters on (X).
         const bool done = keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter;
-        if (isTextInput(widget) || (done && isTextInput(QApplication::focusWidget()))
+        // Keys a widget lets go on reach its parents, up to the main window: the focus widget is the one they're for
+        if (isTextInput(widget) || movesByKey(widget->window()->focusWidget(), keyEvent)
+            || (done && isTextInput(QApplication::focusWidget()))
             || QApplication::activeModalWidget() || widget->window() != Gui::getMainWindow()) {
             return false;
         }

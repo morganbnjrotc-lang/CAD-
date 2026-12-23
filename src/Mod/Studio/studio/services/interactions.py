@@ -169,7 +169,7 @@ def pitch_of(part):
     from studio.services import library
 
     if getattr(part, library.ITEM, "") == "Spur gear":
-        module = float(getattr(part, library.SIZE).split()[1])
+        module = library.module_of(getattr(part, library.SIZE))
         return part.StudioLibraryTeeth * module
     teeth = [p for p in blocks.placed(part) if p.kind == "gear teeth"]
     return teeth[0].size if teeth else None
@@ -195,7 +195,7 @@ def _teeth(part):
 
     if getattr(part, library.ITEM, "") != "Spur gear":
         return None
-    return part.StudioLibraryTeeth, float(getattr(part, library.SIZE).split()[1])
+    return part.StudioLibraryTeeth, library.module_of(getattr(part, library.SIZE))
 
 
 def _axle(part):
@@ -327,7 +327,8 @@ def stop_at_contact(doc, before, grabbed=None, touches=overlaps, memo=None):
 
     if grabbed is not None and not _on_a_joint(grabbed):
         return []
-    parts = assembly.parts(doc)
+    # a library spring squashes (Play draws it so): its solid, as built, isn't run into (engine batch 10)
+    parts = [p for p in assembly.parts(doc) if getattr(p, "StudioLibraryItem", "") != "Compression spring"]
     moved = [p for p in parts if p.Name in before and not p.Placement.isSame(before[p.Name], 1e-9)]
     if not moved:
         return []
@@ -358,7 +359,8 @@ def stop_at_contact(doc, before, grabbed=None, touches=overlaps, memo=None):
 
     def known_clear():
         clear_places = (memo or {}).get("clear", {})
-        return all(name in clear_places and clear_places[name].isSame(place, 1e-12) for name, place in before.items())
+        return all(p.Name in clear_places and clear_places[p.Name].isSame(before[p.Name], 1e-12)
+                   for p in parts if p.Name in before)
 
     def remember_clear():
         if memo is not None:

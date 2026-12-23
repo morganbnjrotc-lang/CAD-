@@ -169,6 +169,71 @@ def relink(doc):
     return done
 
 
+def mend(doc):
+    """The design's joints whose spot on a part was lost as the part changed ("?Edge2": engine batch 10, the tappet's
+    Helix deleted) named again by a face (or a circle) of the part that fits where the joint was, its frame kept
+    exactly (its offset set to make up the difference): FreeCAD leaves a joint with a lost spot out of the solve,
+    and the tappet swung round on its cam. Returns the joints mended."""
+    import JointObject  # FreeCAD's Assembly
+    import UtilsAssembly
+
+    mended = []
+    for joint in doc.Objects:
+        if not isinstance(getattr(joint, "Proxy", None), JointObject.Joint):
+            continue
+        changed = False
+        for index in (1, 2):
+            ref = getattr(joint, f"Reference{index}", None)
+            if not ref or ref[0] is None or not any(sub.startswith("?") for sub in ref[1]):
+                continue
+            frame = FreeCAD.Placement(getattr(joint, f"Placement{index}"))  # kept by FreeCAD, which can't find it
+            sub = _fitting(ref[0], [sub.lstrip("?") for sub in ref[1]], frame)
+            if sub is None:
+                continue
+            spot = (ref[0], [sub, sub])
+            base = UtilsAssembly.findPlacement(spot, joint.JointType == "Distance")
+            setattr(joint, f"Reference{index}", spot)
+            setattr(joint, f"Offset{index}", base.inverse().multiply(frame))
+            setattr(joint, f"Placement{index}", frame)
+            changed = True
+        if changed:
+            mended.append(joint)
+    return mended
+
+
+def _fitting(part, plain, frame):
+    """The name of an element of `part` (in its own frame) that a joint's `frame` sits on as it sat on the lost
+    `plain` ones: a round face (or circle) round the frame's axis, or a flat face across it; the one of the same
+    name first."""
+    import Part
+
+    shape = Part.getShape(part, "", transform=False)
+    kind = "Edge" if plain and plain[0].startswith("Edge") else "Face"
+    at, axis = frame.Base, frame.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+
+    def fits(element):
+        if kind == "Face":
+            surface = element.Surface
+            if surface.TypeId == "Part::GeomCylinder":
+                return (abs(abs(surface.Axis.dot(axis)) - 1) < 1e-9
+                        and (at - surface.Center).cross(surface.Axis).Length < 1e-6)
+            if surface.TypeId == "Part::GeomPlane":
+                normal = element.normalAt(0, 0)
+                return abs(abs(normal.dot(axis)) - 1) < 1e-9 and abs((at - element.Vertexes[0].Point).dot(normal)) < 1e-6
+            return False
+        curve = element.Curve
+        return (curve.TypeId == "Part::GeomCircle" and (curve.Center - at).Length < 1e-6
+                and abs(abs(curve.Axis.dot(axis)) - 1) < 1e-9)
+
+    elements = shape.Faces if kind == "Face" else shape.Edges
+    named = plain[0] if plain else ""
+    order = sorted(range(1, len(elements) + 1), key=lambda n: f"{kind}{n}" != named)
+    for n in order:
+        if fits(elements[n - 1]):
+            return f"{kind}{n}"
+    return None
+
+
 def migrate(doc):
     """The design's joints saved before 2026-12-05 (docs/adr/0033), naming a body's elements through its features
     ("Hole001.Edge12"), named as FreeCAD's own are ("Edge12"): what they point at now (FreeCAD reads them so), then

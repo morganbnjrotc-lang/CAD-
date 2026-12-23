@@ -734,6 +734,30 @@ class _SnapTogether:
         snap.snap_picked()
 
 
+class _Play:
+    """The design's motion worked out first, then played smoothly, its springs squashing (PLAN 5R.7, POLISH #157)."""
+
+    def GetResources(self):
+        from studio.shell import play
+
+        return {
+            "MenuText": "Play",
+            "ToolTip": "Turns the picked part (a crank, a flywheel) and plays the motion, worked out first so it runs "
+                       "smoothly; springs squash. Everything goes back when the panel closes",
+            "Pixmap": play.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import play
+
+        return play.can_play()
+
+    def Activated(self):
+        from studio.shell import play
+
+        play.start()
+
+
 class _MeshGears:
     """Mesh Gears (PLAN 5.10, 5.11)."""
 
@@ -861,6 +885,7 @@ FreeCADGui.addCommand("Studio_BlockPoint", _BlockPoint())
 FreeCADGui.addCommand("Studio_SnapTogether", _SnapTogether())
 FreeCADGui.addCommand("Studio_MeshGears", _MeshGears())
 FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
+FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Clone", _Clone())
 FreeCADGui.addCommand("Studio_Library", _Library())
 FreeCADGui.addCommand("Studio_SaveToLibrary", _SaveToLibrary())

@@ -58,10 +58,11 @@ view, a section through the middle, its weight, and a STEP and an STL out.
 | 7 | 31–35 | Putting it together: bearings, crankshaft, rod, wrist pin, piston; it moves | **Ground, Insert Part, Library bearings, Snap Together, Joint (Revolute, Slider, Cylindrical, Rigid), Building Block Point, drag** |
 | 8 | 36–40 | Flywheel, its key and nut; intake and exhaust | **Spline, Hyperbola, Circular Pattern, Loft, Sweep, 3D Spline, Pipe, Intersect, library nut on the thread, Rotate (sketch), Fix, Put Back** |
 | 9 | 41–45 | Valve train: gears, cams, a tappet guide, tappets and springs | **Library gears (FreeCAD's Involute Gear), Mesh Gears, Follow Cam, Helix, Clone, Turn Constraints On or Off, Perpendicular, Parallel, Split, Move (sketch)** |
-| 10 | 46–50 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Join (sketch, moved from batch 9), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
+| 10 | 46–50 | Springs, Play, the oil pump's gears in inches | **Library springs (squeezed into their room), Play (the motion worked out first, springs squashing), Library inch gears (DP); Delete (a feature), Save and open again** |
+| 11 | 51–55 | Finishing | **Text and Emboss (the crankcase's name, moved from batch 2), Join (sketch, moved from batch 9), Spreadsheet (bore, stroke and rod length driving the sizes), Construction Solid (the crank's swing, to check room), Section, Measure, Mass Properties, Appearance, Material, Explode, Save to Library, Export (STEP, STL)** |
 
 Sketch tools not in a batch above are worked in where they fit (Chamfer in a sketch, Validate, Section View in a
-sketch, Remove Axes Alignment, Delete All); the coverage is checked again before batch 10.
+sketch, Remove Axes Alignment, Delete All); the coverage is checked again before batch 11.
 
 ## Batch 1: the crankcase's shape (steps 1–5)
 
@@ -502,3 +503,65 @@ Found while checking, and fixed before the user got it (POLISH #135–#142, #147
 Logged for later: Sketch Move gives no hint (#143), a library gear's tooth tips 0.02 mm off its center catch a
 click there (#144), a gear's face projects all 257 of its edges (#145), Split splits where clicked (#146), the
 Library on a clone's face (#148).
+
+### Batch 9's notes (2026-12-22)
+
+The user's try: "I liked it all" (steps 42 and 44), the building "works well". Three notes, all taken up (POLISH
+#153–#157):
+
+- "On this computer the animation is shuddery" (steps 43 and 45): each step of the flywheel's drag took 1.5 to 3 s,
+  14 s on the user's engine. The solve takes parts held rigidly together (the screws' loops of holds) as one body
+  each step (#153, a core edit), and whether moving parts run into each other is tried on their meshes, in
+  StudioGui, not by cutting solids (#154, #155).
+- "Some imperial sized spur gears would be nice" (step 41): the Library's spur gear in 48, 32, 24 and 20 DP, bores in
+  32nds (#156); the oil pump's gears in step 48.
+- "Will the springs be springy? … maybe we should have some sort of sim mode that does all the calculation and then
+  gives you an animation" (step 45): Play ([ADR 0041](adr/0041-play-worked-out-first.md), #157) and the Library's
+  compression spring, squashing in Play; steps 46–47.
+
+## Batch 10: springs, Play, the oil pump's gears in inches (steps 46–50)
+
+Each step done in the app with these clicks and keys first (18 checks), on the user's engine from batch 9, at
+top dead center, in inches.
+
+46. **The springs**: the Tappet's Helix picked in the Model tree, Delete (the exhaust tappet, its clone, loses its
+    too). Library: Compression spring, 1/4 in (Length 3/4 as it starts); a click on the intake tappet's foot (its top,
+    under the guide's arm), Ctrl+click on the exhaust tappet's; Insert: a spring round each stem, from the foot up to
+    the arm (squeezed into the room there, its free length kept in its name), held to its tappet (Rigid).
+47. **Play**: the flywheel's rim clicked, Assemble › Play: Turns 2, Seconds a turn 2 (as it starts); Play: the motion
+    worked out first (a note says how long), then played smoothly, the tappets rising and falling 3/16, their springs
+    squashing. Pause; a click on the slider, Home: the start, End: the end. Loop off, Play: to the end, and it stops.
+    Close: all back where it was.
+48. **The oil pump's gears**: a click on the crankcase's flat left side (above its round bottom), New Sketch; Circle
+    typed at 0, 5/8, 1/8; another at −1/2, 5/8 (1/2 along); Extrude 1/2: two axles. Library: Spur gear, 24 DP, a click in
+    Teeth, 12; a click on the first axle's end, Ctrl+click on the second's; Insert: a gear on each against the
+    crankcase, turning on it (Revolute). Both gears' outer faces picked, Assemble › Mesh Gears.
+49. **Play the pump**: a click on the first pump gear, Assemble › Play; Seconds a turn 1 typed; Play: the two gears
+    turn opposite ways, as fast as each other. Close: back where they were.
+50. **Save and open again**: Ctrl+S; the design closed and opened again; the flywheel's rim clicked, Play: the tappets
+    rise and fall, the springs squash, as before. Close.
+
+Moved: Join (sketch) to batch 11 with the finishing tools.
+
+Found while checking, and fixed before the user got it (POLISH #148, #159–#161, #163–#168):
+
+- Deleting the Tappet's Helix left both tappets' sliders naming an edge that had gone; FreeCAD leaves such a joint
+  out of the solve and the tappets swung 24 degrees round on their cams. After each recompute a joint whose spot was
+  lost is named again by the face (or circle) of its part that is where it was (#159).
+- A spring put where the view says (a hair off the face) stood off the foot, off its middle, joined to nothing and
+  not squeezed: it is put on the face, round the middle of the round face it's on (#160). A drag doesn't count a
+  spring as run into (#161). Squeezed, a spring's top seat failed and it wasn't drawn: the coils go half a
+  wire into each seat and run inside its sides (#167).
+- The Library took a face clicked on a clone as the original part's: the exhaust tappet's spring was held to the
+  intake tappet (#148, for a part put there; a screw's hole in a clone still to check).
+- A face picked with no point (as the checking first added the second foot to the picks) comes from FreeCAD with the
+  point (0, 0, 0): the second spring and the second pump gear went to the design's origin. A picked point off the
+  face is taken as none: the part goes at the face's middle (#163).
+- Mesh Gears read a gear's module from its size's name, and "24 DP" has none: the pump's gears didn't mesh (#164).
+- Play showed 21 frames a second, its 2 second turns taking 2.9: Qt's usual timer on Windows ticks in 15.6 ms steps.
+  A precise timer, and the frame shown is the one the clock says (#165).
+- Home on Play's slider went to Studio's keymap (Home view), not the slider: a slider, a list or a tree keeps the keys
+  it moves by while it has the keyboard (#166, in StudioGui). The toolbar over Play's panel said "Finish keeps
+  the changes": a panel whose only button is Close gets Close there (#168).
+
+Logged for later: a drag draws a spring as built, not squashed as Play does (#162).

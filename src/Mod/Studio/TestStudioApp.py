@@ -97,6 +97,7 @@ from StudioTests.test_names import TheUsersName as NamesTheUsersName  # noqa: F4
 from StudioTests.test_interactions import Cam as InteractionCam  # noqa: F401
 from StudioTests.test_interactions import Contact as InteractionContact  # noqa: F401
 from StudioTests.test_interactions import Gears as InteractionGears  # noqa: F401
+from StudioTests.test_play import Play as PlayMotion  # noqa: F401
 from StudioTests.test_snap import AfterASnap as SnapAfterASnap  # noqa: F401
 from StudioTests.test_snap import Centered as SnapCentered  # noqa: F401
 from StudioTests.test_snap import Fits as SnapFits  # noqa: F401
@@ -117,6 +118,7 @@ from StudioTests.test_joints import AsBuilt as JointAsBuilt  # noqa: F401
 from StudioTests.test_joints import FaceToFace as JointFaceToFace  # noqa: F401
 from StudioTests.test_joints import Grounded as JointGrounded  # noqa: F401
 from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401
+from StudioTests.test_joints import Mended as JointMended  # noqa: F401
 from StudioTests.test_joints import Mistakes as JointMistakes  # noqa: F401
 from StudioTests.test_joints import Motion as JointMotion  # noqa: F401
 from StudioTests.test_joints import Preview as JointPreview  # noqa: F401

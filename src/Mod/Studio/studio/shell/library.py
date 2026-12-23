@@ -62,6 +62,8 @@ def start():
 def spots(faces=False):
     """Where the picks say to put parts: [(origin, inward, the part picked on)] — each point of a picked sketch,
     or each picked face's spot (where it was clicked, else its middle); with `faces`, whether each is a face's too."""
+    import Part
+
     found = []
     for pick in FreeCADGui.Selection.getSelectionEx("", 0):
         obj = pick.Object
@@ -74,10 +76,13 @@ def spots(faces=False):
             element = sub.split(".")[-1] if sub else ""
             if element.startswith("Face"):
                 face = obj.getSubObject(sub)
+                if point is not None and face.distToShape(Part.Vertex(point))[0] > 0.1:
+                    point = None  # picked with no point: FreeCAD gives (0, 0, 0) (POLISH #163)
                 u0, u1, v0, v1 = face.ParameterRange
                 at = point if point is not None else face.CenterOfMass
                 u, v = face.Surface.parameter(at) if point is not None else ((u0 + u1) / 2, (v0 + v1) / 2)
-                found.append((at, face.normalAt(u, v) * -1, assembly.part_of(leaf), True))
+                # the part picked: a copy's own (Clone's link), not the part it is another of (POLISH #148)
+                found.append((at, face.normalAt(u, v) * -1, assembly.picked_part(obj, sub), True))
     return found if faces else [spot[:3] for spot in found]
 
 

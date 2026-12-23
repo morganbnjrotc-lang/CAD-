@@ -125,6 +125,32 @@ class LibraryPanel(_Design, unittest.TestCase):
         self.assertFalse(FreeCADGui.Control.activeDialog(), "closed")
         self.assertIsNone(library.current_panel())
 
+    def test_a_spot_on_a_copy_is_the_copys(self):
+        """The engine's exhaust tappet is the intake one's copy (Clone, a link): a click on its foot was taken as the
+        original's, and the spring put there was held to the intake tappet (POLISH #148, engine batch 10)."""
+        copy = assembly.another(self.plate)
+        made = assembly.assembly_of(self.doc)
+        top = copy.Placement.multVec(V(30, 20, 10))  # the copy's top face, its middle
+        face = next(n for n, f in enumerate(copy.Shape.Faces, 1) if f.BoundBox.ZMin > copy.Shape.BoundBox.ZMax - 1e-6)
+        # as a click gives it: through the copy, then the part's last feature (FreeCAD names a body's face so)
+        tip = self.plate.Tip.Name
+        FreeCADGui.Selection.addSelection(self.doc.Name, made.Name, f"{copy.Name}.{tip}.Face{face}", top.x, top.y, top.z)
+        settle()
+        (spot,) = library.spots()
+        self.assertEqual(spot[2], copy)
+        self.assertTrue((spot[0] - top).Length < 1e-3, spot[0])
+
+    def test_a_face_picked_without_a_point_is_its_middle(self):
+        """A face picked with no point (by a script, or as the engine's checking added its second foot) comes with
+        (0, 0, 0) from FreeCAD: the second spring went to the origin (POLISH #163, engine batch 10)."""
+        top = next(n for n, f in enumerate(self.plate.Shape.Faces, 1)
+                   if f.BoundBox.ZMin > self.plate.Shape.BoundBox.ZMax - 1e-6)
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.plate.Name, f"Face{top}")
+        settle()
+        (spot,) = library.spots()
+        middle = self.plate.Shape.Faces[top - 1].CenterOfMass
+        self.assertTrue((spot[0] - middle).Length < 1e-6, spot[0])
+
     def test_one_at_each_point_of_a_picked_sketch(self):
         sketch = self.plate.newObject("Sketcher::SketchObject", "Spots")
         sketch.AttachmentSupport = [(self.plate.Origin.OriginFeatures[3], "")]

@@ -46,6 +46,8 @@ TOOLS = {
     "hole": [("Studio_HoleChamfer", None), ("PartDesign_LinearPattern", "Pattern"), ("Std_ViewFitSelection", None)],
     # A panel is open (Extrude, Fillet, Measure…): its OK and Cancel, on the toolbar (PLAN 3.5).
     "task": [("Studio_Finish", None), ("Studio_Cancel", None)],
+    # A panel that only closes (Play: it changes nothing): its Close (POLISH #168).
+    "closing": [("Studio_Cancel", "Close")],
     "editing": [("Sketcher_CreateLine", None), ("Sketcher_CreateRectangle", None), ("Sketcher_CreateCircle", "Circle"),
                 ("Sketcher_CreateArc", "Arc"), ("Sketcher_CreateRegularPolygon", "Polygon"),
                 ("Sketcher_CreateSlot", None), ("Sketcher_CreateBSplineByInterpolation", "Spline"),
@@ -160,9 +162,11 @@ def _sub_kind(sub: str) -> str:
 
 def selection_kind(selected, editing=None, task=False) -> str:
     """One of TOOLS' kinds for the selection, the type of the object in edit (or None) and whether a
-    task panel is open (some open without an object in edit: Measure)."""
+    task panel is open (some open without an object in edit: Measure); `task` "close" for one that only closes."""
     if editing == SKETCH:
         return "editing"
+    if task == "close" and not editing:
+        return "closing"
     if editing or task:
         return "task"
     if not selected:
@@ -269,6 +273,7 @@ class ContextToolbar:
             "geometry": "Fillet and Chamfer work on the selected edges and faces",
             "feature": "Mirror or pattern the selected feature",
             "task": "Finish keeps the changes; Cancel takes them back",
+            "closing": "Close when you're done here",
             "hole": "Chamfer Hole bevels the hole's openings",
             "path": "Pipe makes a wire, cable or tube along the 3D spline; double-click it to move its points",
             "part": "Work on This Part puts new sketches and features into it",

@@ -234,6 +234,7 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "snap": "snap",  # snap together (PLAN 5.9)
                "gears": "gears", "cam": "cam",  # interactions (PLAN 5.10)
                "clone": "clone",  # Studio's Clone: another of a part of a design (engine batch 9)
+               "play": "play",  # Play: the motion worked out, then played (engine batch 10)
                "library": "library", "library-save": "library-save",  # the library (PLAN 5.11)
                # ways to draw FreeCAD has no command for (studio.viewmodels.context_toolbar.WAYS)
                "rectangle-3-point": "rectangle-3-point", "rectangle-3-point-center": "rectangle-3-point-center",

@@ -45,6 +45,12 @@ class Kinds(unittest.TestCase):
     def test_a_panel_open_without_an_object_in_edit_is_a_task(self):
         self.assertEqual(self.kind((PAD, ("Face3",)), task=True), "task")  # e.g. Measure
 
+    def test_a_panel_that_only_closes_is_closed(self):
+        """Play's panel (only Close: it changes nothing) had Finish and Cancel on the toolbar, "Finish keeps the
+        changes" (engine batch 10, POLISH #168)."""
+        self.assertEqual(self.kind((PAD, ("Face3",)), task="close"), "closing")
+        self.assertEqual(self.kind(editing=PAD, task="close"), "task")
+
     def test_sketches(self):
         self.assertEqual(self.kind((SKETCH,)), "sketch")
         self.assertEqual(self.kind((SKETCH,), (SKETCH,)), "sketch")
@@ -117,6 +123,7 @@ class Buttons(unittest.TestCase):
         self.assertEqual(self.labels("geometry"), ["Fillet", "Chamfer", "Measure", "Fit Selection"])
         self.assertEqual(self.labels("feature"), ["Pattern", "Fit Selection"])
         self.assertEqual(self.labels("task"), ["Finish", "Cancel"])
+        self.assertEqual(self.labels("closing"), ["Close"])
         self.assertEqual(self.labels("hole"), ["Chamfer Hole", "Pattern", "Fit Selection"])
         self.assertEqual(self.labels("path"), ["Pipe", "Fit Selection"])
         self.assertEqual(self.labels("part"), ["Work on This Part", "New Sketch", "Ground", "Fit Selection"])
@@ -147,6 +154,9 @@ class Buttons(unittest.TestCase):
         for kind in TOOLS:
             with self.subTest(kind=kind):
                 self.assertTrue(self.toolbar.hint(kind))
+
+    def test_the_closing_hint_says_nothing_is_kept(self):
+        self.assertNotIn("Finish", self.toolbar.hint("closing"))
 
     def test_the_task_hint_says_what_finish_and_cancel_do(self):
         hint = self.toolbar.hint("task")

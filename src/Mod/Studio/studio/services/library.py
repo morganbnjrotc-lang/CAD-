@@ -29,6 +29,7 @@ IN = 25.4
 ITEM = "StudioLibraryItem"  # on a part made from the library: what it is
 SIZE = "StudioLibrarySize"
 LENGTH = "StudioLibraryLength"
+FREE = "StudioSpringFree"  # a spring's own length, longer than LENGTH (as built) when squeezed into its room
 
 
 @dataclass(frozen=True)
@@ -122,11 +123,17 @@ ITEMS = {
     "Washer": [w.name for w in WASHERS],
     "Dowel pin": [f"{p} mm" for p in PINS] + [f"{p} in" for p in PINS_INCH],
     "Ball bearing": [b.name for b in BEARINGS],
-    "Spur gear": ["module 1", "module 1.5", "module 2", "module 0.5"],
+    "Spur gear": ["module 1", "module 1.5", "module 2", "module 0.5", "48 DP", "32 DP", "24 DP", "20 DP"],
+    # by its outside diameter; its length is its free length (POLISH #157)
+    "Compression spring": ["3/16 in", "1/4 in", "5/16 in", "3/8 in", "1/2 in", "4 mm", "6 mm", "8 mm", "10 mm",
+                           "12 mm"],
 }
-HAS_LENGTH = {"Socket head screw": 20.0, "Countersunk screw": 20.0, "Dowel pin": 20.0}  # to start with, mm
+HAS_LENGTH = {"Socket head screw": 20.0, "Countersunk screw": 20.0, "Dowel pin": 20.0,
+              "Compression spring": 20.0}  # to start with, mm
 LENGTH_INCH = 0.75 * IN  # an inch size's length to start with
 GEAR = {"teeth": 20, "width": 8.0, "bore": 5.0}
+SPRING = {"wire": 0.1, "pitch": 4.0}  # a spring's wire, of its outside diameter; its coils' pitch, of its wire
+SITS = {"Compression spring"}  # put on a part, held to it where it was put (no building block point to snap to)
 
 
 def items():
@@ -139,6 +146,14 @@ def length_to_start(item, size):
     if item not in HAS_LENGTH:
         return None
     return LENGTH_INCH if units_of(size) == "inches" else HAS_LENGTH[item]
+
+
+def module_of(size):
+    """A gear's module (mm, its pitch diameter over its teeth) from its size: "module 1"; or "32 DP", an inch gear's
+    diametral pitch (teeth an inch of pitch diameter, POLISH #156)."""
+    if size.endswith("DP"):
+        return IN / float(size.split()[0])
+    return float(size.split()[1])
 
 
 def pin_diameter(size):
@@ -189,6 +204,8 @@ def _name(part):
 def describe(part):
     """A part made from the library in words: "Socket head screw M6 x 20"."""
     item, size, length = getattr(part, ITEM), getattr(part, SIZE), getattr(part, LENGTH).Value
+    if item in SITS:
+        length = free_length(part)
     if item in HAS_LENGTH:
         if units_of(size) == "inches":
             return f"{item} {size} x {round(length / IN, 3):g} in"
@@ -196,6 +213,12 @@ def describe(part):
     if item == "Spur gear":
         return f"{item} {size}, {int(getattr(part, 'StudioLibraryTeeth', GEAR['teeth']))} teeth"
     return f"{item} {size}"
+
+
+def free_length(spring):
+    """A library spring's own length (mm), as it is when nothing presses it."""
+    free = getattr(spring, FREE, None)
+    return free.Value if free is not None and free.Value > 0 else getattr(spring, LENGTH).Value
 
 
 def is_library_part(part):
@@ -214,6 +237,8 @@ def resize(part, size=None, length=None, teeth=None):
 
     held = snap.take_off(part)  # its joints name faces about to go: taken off, made again after (polish #33)
     _remember(part, item, size, length, teeth)
+    if hasattr(part, FREE):
+        setattr(part, FREE, length)
     for feature in reversed(list(part.Group)):  # made again from scratch (its origin stays)
         part.Document.removeObject(feature.Name)
     _build(part)
@@ -303,8 +328,10 @@ def _build(body):
     elif item == "Ball bearing":
         row = _row(BEARINGS, size)
         _pad(body, "Bearing", _sketch(body, 0, _circle(row.outer / 2), _circle(row.bore / 2)), row.width)
+    elif item == "Compression spring":
+        _spring(body, pin_diameter(size), length)
     elif item == "Spur gear":
-        module = float(size.split()[1])
+        module = module_of(size)
         teeth = int(body.StudioLibraryTeeth or GEAR["teeth"])
         import InvoluteGearFeature  # Part Design's involute gear (no GUI needed to make it)
 
@@ -317,11 +344,59 @@ def _build(body):
         pad = body.newObject("PartDesign::Pad", "Gear")
         pad.Profile, pad.Length = gear, GEAR["width"] * module
         doc.recompute()
-        sketch = _sketch(body, GEAR["width"] * module, _circle(min(GEAR["bore"] * module, teeth * module / 4) / 2))
+        bore = min(GEAR["bore"] * module, teeth * module / 4)
+        if units_of(size) == "inches":  # in 32nds of an inch
+            bore = max(1, round(bore / (IN / 32))) * IN / 32
+        sketch = _sketch(body, GEAR["width"] * module, _circle(bore / 2))
         bore = body.newObject("PartDesign::Pocket", "Bore")
         bore.Profile = sketch
         bore.Type = "ThroughAll"
     doc.recompute()
+
+
+def _spring(body, outside, length):
+    """A compression spring standing on z = 0, `length` tall: a ring of wire at each end (closed ends, its seats),
+    open coils between."""
+    import Part
+
+    wire = outside * SPRING["wire"]
+    # the seats a hair wider than the wire, inward: the coils' sides only touching theirs, the top seat failed to
+    # join them at some lengths (POLISH #167)
+    seat = (_circle(outside / 2), _circle(outside / 2 - 1.1 * wire))
+    _pad(body, "Seat", _sketch(body, 0, *seat), wire)
+    profile = body.newObject("Sketcher::SketchObject", "Wire")
+    profile.Visibility = False
+    profile.AttachmentSupport = [(body.Origin.OriginFeatures[4], "")]  # the XZ plane: up is the sketch's up
+    profile.MapMode = "FlatFace"
+    # the coils start and end half a wire into each seat, and run inside its sides: ending on a seat's face, only
+    # touching it, the top seat failed at most lengths (the engine's springs drawn as nothing, POLISH #167)
+    profile.addGeometry(Part.Circle(V(outside / 2 - 0.55 * wire, wire, 0), V(0, 0, 1), wire / 2))
+    coils = body.newObject("PartDesign::AdditiveHelix", "Coils")
+    coils.Profile = profile
+    coils.ReferenceAxis = (body.Origin.OriginFeatures[2], [""])  # the Z axis
+    coils.Mode = "pitch-height-angle"
+    coils.Pitch = wire * SPRING["pitch"]
+    coils.Height = length - 2 * wire
+    _pad(body, "Top seat", _sketch(body, length - wire, *seat), wire)
+
+
+def _sit(part, on):
+    """`part` (a spring put on `on`) held to it Rigid where it is, by its bottom seat and the face of `on` it sits on;
+    if it sits on none, nothing."""
+    from studio.services import joints
+
+    def plane_faces(p):
+        return [(n, f) for n, f in enumerate(p.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomPlane"]
+
+    if not part.Shape.Faces:
+        return
+    bottom = min(plane_faces(part), key=lambda nf: part.Placement.inverse().multVec(nf[1].BoundBox.Center).z)
+    under = next((n for n, f in plane_faces(on) if bottom[1].distToShape(f)[0] < 1e-6), None)
+    if under is None:
+        return
+    target = on.getLinkedObject() if on.TypeId == "App::Link" else on
+    joints.make(part.Document, "Rigid", (on, [f"{target.Tip.Name}.Face{under}"]),
+                (part, [f"{part.Tip.Name}.Face{bottom[0]}"]))
 
 
 def _pad(body, name, sketch, length):
@@ -466,6 +541,9 @@ def insert(doc, item, size, length=None, teeth=None, at=None):
     existing = assembly.parts(doc)
     made = []
     for spot in places or [None]:
+        if item in SITS and spot is not None:
+            made.append(_put_spring(doc, size, length, *spot))
+            continue
         part = make(doc, item, size, length, teeth)
         if spot is not None:
             origin, inward, on = (tuple(spot) + (None,))[:3]
@@ -478,6 +556,83 @@ def insert(doc, item, size, length=None, teeth=None, at=None):
     if not places:  # in sight, not inside the design at the origin (engine batch 7, POLISH #107)
         assembly.beside(doc, existing, made)
     return made
+
+
+def _put_spring(doc, size, length, origin, inward, on=None):
+    """A spring put on a face at `origin` (`inward`: into it): standing out of it, round the middle of the round face
+    it was put on (the tappet's foot, its stem up its middle), squeezed into the room there is (up to the part
+    across from it: the guide's arm), held to the part it was put on. Its free length is `length`."""
+    up = -V(inward).normalize()
+    if on is not None:
+        origin = _round_middle(on, origin, up)
+    outside = pin_diameter(size)
+    wire = outside * SPRING["wire"]
+    built = length
+    room, _, _ = room_from(doc, origin, up, (outside - wire) / 2, length)
+    if 4 * wire < room < length:
+        built = room
+    part = make(doc, "Compression spring", size, built)
+    part.addProperty("App::PropertyLength", FREE, "Studio", "The library: a spring's own length, unsqueezed")
+    part.setEditorMode(FREE, 1)
+    setattr(part, FREE, length)
+    _name(part)
+    place_at(part, origin, up)
+    if on is not None:
+        _sit(part, on)
+    return part
+
+
+def _round_middle(on, at, up):
+    """`at` (a point picked on a face of `on`: a hair off it, the view's numbers being short) put on that face; at
+    the middle of the round face it is on (inside its outer circle), if it is round."""
+    import Part
+
+    point = Part.Vertex(at)
+    for face in Part.getShape(on).Faces:
+        if face.Surface.TypeId != "Part::GeomPlane" or abs(abs(face.normalAt(0, 0).dot(up)) - 1) > 1e-6:
+            continue
+        if face.distToShape(point)[0] > 1e-2:
+            continue
+        normal = face.normalAt(0, 0)
+        at = at - normal * (at - face.Vertexes[0].Point).dot(normal)
+        best = None
+        for edge in face.Edges:
+            curve = edge.Curve
+            if curve.TypeId == "Part::GeomCircle" and (at - curve.Center).Length < curve.Radius - 1e-6:
+                if best is None or curve.Radius < best.Radius:
+                    best = curve
+        return V(best.Center) if best is not None else at
+    return at
+
+
+def room_from(doc, at, up, radius, reach, skip=()):
+    """How far the nearest part is from `at` along `up`, looked for round a circle of `radius` about it (a spring's
+    coils), no further than `reach`: (the distance, that part, the point met on it), or (reach, None, None)."""
+    import math
+
+    import Part
+
+    turn = FreeCAD.Rotation(V(0, 0, 1), up)
+    found = (reach, None, None)
+    rays = []
+    for degrees in (0, 90, 180, 270):
+        a = math.radians(degrees)
+        start = at + turn.multVec(V(radius * math.cos(a), radius * math.sin(a), 0)) + up * 1e-3  # off the face
+        rays.append(Part.LineSegment(start, start + up * reach).toShape())
+    rays = Part.Compound(rays)  # one boolean a part, not one a ray
+    names = {p.Name for p in skip}
+    for part in assembly.parts(doc):
+        if part.Name in names:
+            continue
+        shape = Part.getShape(part)
+        if not shape.Solids or not shape.BoundBox.intersect(rays.BoundBox):
+            continue
+        for edge in shape.common(rays).Edges:
+            for vertex in edge.Vertexes:
+                far = (vertex.Point - at).dot(up)  # the rays start alike off `at`
+                if far < found[0]:
+                    found = (far, part, vertex.Point)
+    return found
 
 
 def loose(parts):

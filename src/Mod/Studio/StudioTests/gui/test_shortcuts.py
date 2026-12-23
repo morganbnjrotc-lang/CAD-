@@ -92,6 +92,7 @@ class Handler(unittest.TestCase):
         detach_session_handler(self)
         name = "Shortcuts" + uuid.uuid4().hex[:8]
         settings = Settings(root=f"{TEST_PARENT}/{name}")
+        self.settings = settings
         self.addCleanup(lambda: FreeCAD.ParamGet(TEST_PARENT).RemGroup(name))
         self.service = FakeService()
         self.inactive = set()
@@ -125,6 +126,42 @@ class Handler(unittest.TestCase):
         settle()
         self.assertEqual(self.service.ran, [])
         self.assertEqual(field.text(), "e")
+
+    def test_a_slider_or_a_list_keeps_the_keys_it_moves_by(self):
+        """Play's slider clicked, Home: the camera went to its home view (Home is Std_ViewHome's) and the slider
+        stayed put (engine batch 10, step 47, POLISH #166). A slider, a list or a tree moves by Home, End, the
+        arrows and Page Up/Down; elsewhere they are still the keymap's."""
+        Keymap(self.service.catalog, self.settings).set_sequences("Std_ViewFitAll", ["Home"])  # as Std_ViewHome's
+        main = FreeCADGui.getMainWindow()
+        slider = QtWidgets.QSlider(QtCore.Qt.Horizontal, main)
+        slider.setRange(0, 100)
+        slider.setValue(50)
+        rows = QtWidgets.QListWidget(main)
+        rows.addItems(["a", "b", "c"])
+        rows.setCurrentRow(1)
+        for widget in (slider, rows):
+            self.addCleanup(widget.deleteLater)
+        for widget in (slider, rows, self.target):
+            widget.show()  # a hidden widget can't take the keyboard
+        slider.setFocus()  # a click on it gives it the keyboard
+        self.assertIs(main.focusWidget(), slider)
+        self.assertFalse(press(slider, QtCore.Qt.Key_Home), "left to the slider")
+        settle()
+        self.assertEqual(slider.value(), 0)
+        press(slider, QtCore.Qt.Key_End)
+        settle()
+        self.assertEqual(slider.value(), 100)
+        rows.setFocus()
+        press(rows, QtCore.Qt.Key_Home)
+        settle()
+        self.assertEqual(rows.currentRow(), 0)
+        self.assertEqual(self.service.ran, [])
+        self.target.setFocusPolicy(QtCore.Qt.StrongFocus)  # as the 3D view it stands in for
+        self.target.setFocus()
+        self.assertIs(main.focusWidget(), self.target)
+        self.assertTrue(press(self.target, QtCore.Qt.Key_Home), "the view's, elsewhere")
+        settle()
+        self.assertEqual(self.service.ran, ["Std_ViewFitAll"])
 
     def test_contexts_change_what_keys_mean(self):
         self.handler.set_contexts(["SketcherWorkbench"])

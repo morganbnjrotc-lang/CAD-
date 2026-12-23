@@ -84,6 +84,12 @@ class _Quiet:
     def slotBeforeRecomputeDocument(self, doc):
         quiet_all(doc)
 
+    def slotRecomputedDocument(self, doc):
+        """A part changed: its joints whose spots were lost named again where they were (engine batch 10: the
+        tappet's Helix deleted, its slider left out of the solve). Once FreeCAD is done recomputing."""
+        name = doc.Name
+        QtCore.QTimer.singleShot(0, lambda: _mend(name))
+
     def slotUndoDocument(self, doc):
         self._after_undo(doc)
 
@@ -99,6 +105,17 @@ class _Quiet:
             service.relink(doc)
         except Exception as e:  # noqa: BLE001 (Ctrl+Z goes on whatever a joint says)
             FreeCAD.Console.PrintWarning(f"Studio: {doc.Label}'s joints couldn't be named again: {e}\n")
+
+
+def _mend(name):
+    doc = FreeCAD.listDocuments().get(name)
+    if doc is None:
+        return
+    try:
+        for joint in service.mend(doc):
+            FreeCAD.Console.PrintLog(f"Studio: {joint.Label} named again where it was\n")
+    except Exception as e:  # noqa: BLE001 (the design goes on whatever a joint says)
+        FreeCAD.Console.PrintWarning(f"Studio: {doc.Label}'s joints couldn't be mended: {e}\n")
 
 
 def _put_right(doc):

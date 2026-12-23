@@ -139,6 +139,23 @@ class Gears(_Design, unittest.TestCase):
         interactions.mesh(small, big)
         self.assertLess(overlap(), 0.01, "mm³")
 
+    def test_inch_gears_mesh(self):
+        """The engine's oil pump: two 24 DP gears (an inch size, POLISH #156) failed to mesh, their module read
+        from the size's name (engine batch 10, step 48)."""
+        from studio.services import library
+
+        for obj in (self.small_axle, self.big_axle, self.small, self.big):
+            self.doc.removeObject(obj.Name)
+        one = library.make(self.doc, "Spur gear", "24 DP", teeth=12)
+        two = library.make(self.doc, "Spur gear", "24 DP", teeth=12)
+        two.Placement = FreeCAD.Placement(V(12.7, 0, 0), FreeCAD.Rotation(UP, 2.0))  # 1/2 in: the pitch circles touch
+        self.doc.recompute()
+        self.held(one, "Revolute")
+        self.held(two, "Revolute")
+        mesh = interactions.mesh(one, two)
+        self.assertEqual(mesh.JointType, "Gears")
+        self.assertLess(Part.getShape(one).common(Part.getShape(two)).Volume, 0.01, "mm³: tooth in gap")
+
     def test_put_back_keeps_them_meshed(self):
         """Put Back brings each turning joint to where it was made: the gear Mesh Gears turned into the other's gaps
         went back to before it was turned, through the other's teeth, and the crankshaft with it 0.008 in off top
@@ -331,6 +348,22 @@ class Contact(_Design, unittest.TestCase):
         self.assertAlmostEqual(self.hammer.Shape.BoundBox.XMax, self.pin.Shape.BoundBox.XMin, delta=0.05)
         self.assertLessEqual(self.hammer.Shape.common(self.pin.Shape).Volume, 1e-3)
         self.assertTrue(self.pin.Placement.isSame(self.pin_place, 1e-9))
+
+    def test_a_spring_is_squashed_not_run_into(self):
+        """The engine's tappet spring, between the tappet's foot and the guide's arm (engine batch 10): the tappet
+        rising squashes it (Play draws it shorter); its solid, as built, ran into the arm and stopped the drag."""
+        from studio.services import library
+
+        self.held(self.hammer, "Slider", along=V(1, 0, 0))
+        (spring,) = library.insert(self.doc, "Compression spring", "6 mm", length=50,
+                                   at=[(V(10, 0, 5), V(-1, 0, 0), self.hammer)])
+        self.assertAlmostEqual(spring.Shape.optimalBoundingBox().XMax, 50, places=3, msg="up to the pin")
+        before = {p.Name: FreeCAD.Placement(p.Placement) for p in assembly.parts(self.doc)}
+        for part in (self.hammer, spring):  # moved together, as the solver moves them
+            part.Placement.Base += V(20, 0, 0)
+        self.doc.recompute()
+        self.assertEqual(interactions.stop_at_contact(self.doc, before), [])
+        self.assertAlmostEqual(self.hammer.Shape.BoundBox.XMin, 20, places=6)
 
     def test_a_loose_part_being_placed_isnt_stopped(self):
         """Only a part on a joint (a mechanism's) stops at contact: a loose one is being put somewhere, and may

@@ -30,6 +30,7 @@ KIND_WORDS = {
     "path": "for 3D splines",
     "part": "for parts",
     "task": "while a panel is open",
+    "closing": "while a panel that only closes is open",
     "editing": "while sketching",
 }
 
@@ -106,7 +107,7 @@ MODEL = (
         Tool("Studio_NewPart"), Tool("Studio_InsertPart"), Tool("Studio_Joint"), Tool("Studio_Explode"),
         Tool("Studio_PutBack"), Tool("Studio_ActivatePart"), Tool("Studio_Ground"), Tool("Studio_ConstructionSolid"),
         Tool("Studio_BlockPoint"), Tool("Studio_SnapTogether"), Tool("Studio_MeshGears"), Tool("Studio_FollowCam"),
-        Tool("Studio_Library"), Tool("Studio_SaveToLibrary"),
+        Tool("Studio_Play"), Tool("Studio_Library"), Tool("Studio_SaveToLibrary"),
     )),
     ("Construct", (
         Tool("PartDesign_Plane", "Plane"), Tool("PartDesign_Line", "Axis"), Tool("PartDesign_Point", "Point"),

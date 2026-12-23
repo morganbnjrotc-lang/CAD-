@@ -721,3 +721,71 @@ class ByThePart(unittest.TestCase):
         joint.Reference2 = (link, ["Thread.Face5", "Thread.Face5"])  # as batch 7 made the spark plug's
         self.assertEqual(joints.migrate(self.doc), [])
         self.assertEqual(list(joint.Reference2[1]), ["Thread.Face5", "Thread.Face5"])
+
+
+class Mended(unittest.TestCase):
+    """A joint whose spot on a part is lost when the part changes (engine batch 10: the tappet's Helix deleted, its
+    slider's reference became "?Edge2"): FreeCAD leaves the joint out of the solve, and the tappet swung round on
+    its cam, held by nothing else. Mended: the joint named again by a face that fits where it was, its frame kept,
+    and the part held again. A pin with a lug off its side (the lug splits the pin's round face), on a slider
+    through a grounded block; the lug deleted."""
+
+    def setUp(self):
+        import Part
+
+        self.doc = FreeCAD.newDocument(f"Mended_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(lambda: FreeCAD.closeDocument(self.doc.Name))
+        self.base = assembly.new_part(self.doc)
+        box = self.base.newObject("PartDesign::AdditiveBox", "Shape")
+        box.Length, box.Width, box.Height = 60, 60, 10
+        self.doc.recompute()
+        self.pin = assembly.new_part(self.doc)
+        self.stem = self.pad("Stem", [Part.Circle(V(0, 0, 0), Z, 5)], 20)
+        corners = [V(3, -1, 0), V(8, -1, 0), V(8, 1, 0), V(3, 1, 0)]
+        self.lug = self.pad("Lug", [Part.LineSegment(corners[i], corners[(i + 1) % 4]) for i in range(4)], 10)
+        self.pin.Placement.Base = V(30, 30, 10)
+        self.doc.recompute()
+        side = next(n for n, f in enumerate(self.pin.Shape.Faces, 1)
+                    if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 5) < 1e-6)
+        self.joint = joints.make(self.doc, "Slider", (self.base, ["Shape.Face6"]), (self.pin, [f"Lug.Face{side}"]))
+        self.frame = FreeCAD.Placement(self.joint.Placement2)
+
+    def pad(self, name, shapes, length):
+        sketch = self.pin.newObject("Sketcher::SketchObject", name + "Sketch")
+        sketch.AttachmentSupport = [(self.pin.Origin.OriginFeatures[3], "")]
+        sketch.MapMode = "FlatFace"
+        for shape in shapes:
+            sketch.addGeometry(shape)
+        pad = self.pin.newObject("PartDesign::Pad", name)
+        pad.Profile, pad.Length = sketch, length
+        self.doc.recompute()
+        return pad
+
+    def delete_lug(self):
+        self.pin.Tip = self.stem
+        self.doc.removeObject(self.lug.Name)
+        self.doc.recompute()
+
+    def tilted_and_solved(self):
+        """Whether the solver stands the pin up again once it is knocked over."""
+        was = FreeCAD.Placement(self.pin.Placement)
+        self.pin.Placement = FreeCAD.Placement(was.Base, FreeCAD.Rotation(V(1, 0, 0), 15))
+        assembly.assembly_of(self.doc).solve()
+        upright = abs(self.pin.Placement.Rotation.multVec(Z).dot(Z) - 1) < 1e-6
+        self.pin.Placement = was
+        return upright
+
+    def test_a_joint_whose_spot_was_lost_is_named_again_where_it_was(self):
+        self.assertTrue(self.tilted_and_solved(), "held, as made")
+        self.delete_lug()
+        lost = [s for s in self.joint.Reference2[1] if s.startswith("?")]
+        self.assertTrue(lost, f"FreeCAD lost the spot: {self.joint.Reference2[1]}")
+        self.assertFalse(self.tilted_and_solved(), "left out of the solve")
+        self.assertEqual(joints.mend(self.doc), [self.joint])
+        self.doc.recompute()
+        self.assertFalse([s for s in self.joint.Reference2[1] if s.startswith("?")], self.joint.Reference2[1])
+        self.assertTrue(self.joint.Placement2.isSame(self.frame, 1e-9), f"{self.joint.Placement2} was {self.frame}")
+        self.assertTrue(self.tilted_and_solved(), "held again")
+
+    def test_joints_whose_spots_are_found_are_left_alone(self):
+        self.assertEqual(joints.mend(self.doc), [])
