@@ -576,3 +576,60 @@ and opened again "this is amazing". One note, taken up (POLISH #169, #170):
   it, the file 9 s to open. Every solve takes parts held rigidly together as one body where each hold is met (#169, a
   core edit: the engine's solve 0.70 s to 0.045 s, a change to the crankcase 1.55 s to 0.45 s); the journal writes how
   long the app didn't answer when it was a second or more (#170).
+
+## Batch 11: finishing (steps 51–55)
+
+Each step done in the app with these clicks and keys first, on the probe's engine from batch 10, in inches.
+
+51. **The nameplate**: a click on the crankcase's back face, low; New Sketch (it opens sliced, the gears hidden);
+    Display › Section View: they're back; again: hidden. Rectangle typed, corner −7/8, −1 3/8, 1 3/4 by 1/2. Chamfer,
+    1/16 typed, a click on each corner. Text › Text Box, A&B typed, Finish: the name in the plate's middle; Fully
+    Constrain. Close Sketch; the sketch picked, Inspect › Validate Sketch, Find (missing coincidences): none. Emboss
+    1/32 on the back face: the plate stands out, the name cut through it.
+52. **The fuel tank**: New Part, F2, Tank; a sketch on its YZ plane. A Rectangle typed (a first try); Modify › Delete
+    All, Yes: empty. Line going on: the front 3/4 down, the bottom 2 along, the back 3/4 up; two Splines over the top,
+    meeting in the middle; the point where they meet, Modify › Join: one curve; Constrain › Fix, a click on it; Fully
+    Constrain (the two points the curves went through slide along it). Extrude, Symmetric, 2. A click on its right
+    side, New Sketch; Text › Along a Line: Text in its box typed over, FUEL; two clicks; the line under it picked,
+    Modify › Remove Axes Alignment; Constrain › Angle, 10. Close Sketch; Emboss 1/32 on the side.
+53. **The sizes in a spreadsheet**: Insert › Spreadsheet (it opens in its own tab). Bore, Stroke, Rod typed down
+    column A; 1.5 in, 1.5 in, 3 in down column B; each B cell picked and its name typed in the Alias box. Back to
+    the engine's tab; the cylinder's bore sketch opened, a double-click on its radius, = (the formula box),
+    Spreadsheet.Bore / 2, Enter, Enter; the piston's (Spreadsheet.Bore / 2 - 0.005 in), the crank pin's offset
+    (Spreadsheet.Stroke / 2) and the rod's length (Spreadsheet.Rod) the same way. Bore 1 5/8 in the sheet: the
+    cylinder and the piston grow; 1 1/2 again.
+54. **Room for the crank**: New Part, F2, Swing; a sketch on its XZ plane; Circle at the middle, 2 1/4 typed;
+    Extrude, Symmetric, 1 (the crank pin's top goes round 1 1/8 from the axis, the webs are 1 wide). The swing
+    picked, Assemble › Construction Solid: see-through, left out of the weight and the files. View from the right,
+    Section: the near half taken off, the swing inside the crankcase. Measure: the swing's round face, the
+    crankcase's left wall: 7/16 of room; Close; Section again: off. Modify › Material: the crankcase System › Standard ›
+    Metal › Aluminum › Aluminum-6061-T6, the crankshaft … › Steel › Steel-1C45 (a carbon steel, like 1045);
+    Appearance, Aluminum. Inspect › Mass Properties, nothing picked: the engine's weight, the swing not in it.
+55. **Show and share**: Assemble › Explode, OK: the parts spread along their joints. The piston picked, Assemble ›
+    Save to Library: kept in My Parts. File › Export: the design as STEP, the piston as STL; the threads modeled in
+    the files.
+
+Found while checking, and fixed before the user got it (POLISH #171–#180, #182, #183):
+
+- A sketch Chamfer typed 1/16 left each corner free: its setback is dimensioned now, as Fillet's rounds are (#171,
+  a core edit). A new text went to the middle of the whole view, half under the Tasks panel: it goes to the middle
+  of what shows (#172). Validate Sketch was always grey (FreeCAD validates a sketch picked, not one being edited):
+  it's under the model's Inspect (#173). Fully Constrain stopped on any sketch holding a text (#174). Esc in a new
+  sketch's Text panel deleted the sketch (#175).
+- Join at the point where two splines meet was grey for the point the spline tool leaves there, and the joined
+  curve left the second spline's through-point held by nothing (#176, core edits).
+- Emboss of FreeCAD's own text, turned on a side face, failed without saying why: a flat face's letters are pushed
+  straight out (#177).
+- Text typed over in Text › Along a Line before the pointer was over the view lost its first letters to the view's
+  size box ("Text" became "Tex") (#178, a core edit).
+- A spreadsheet's cell typed into ran Studio's one-letter keys (S opened the search, E would extrude, Return
+  repeated the last tool), also through the zoomable view the spreadsheet holds its cells in (#179).
+- An STL of the piston modeled every thread of the engine and warned of two it couldn't: only the threads of what
+  is written are modeled, and a thread whose chamfered edge broke the chamfer is cut from the finished part instead
+  (#180).
+- Save to Library on the saved engine's piston kept nothing and said nothing: the library's file is saved once
+  before the part is copied in (#182).
+- Material's list of materials started folded away under a single line: it opens the first time (#183).
+
+Logged: FreeCAD's Measure shows an angle (0.00 deg) for a round face and a wall its axis runs along; its Mode list,
+Distance, gives the room (#181).

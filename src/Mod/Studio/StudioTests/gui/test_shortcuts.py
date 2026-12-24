@@ -163,6 +163,65 @@ class Handler(unittest.TestCase):
         settle()
         self.assertEqual(self.service.ran, ["Std_ViewFitAll"])
 
+    def test_a_table_typed_into_keeps_the_letters_and_return(self):
+        """A spreadsheet's cell picked, Stroke typed: S opened the search for tools, and E would start Extrude, instead
+        of the cell taking them (engine batch 11, step 53, POLISH #179). A table that starts editing at any key, as
+        FreeCAD's spreadsheet does, keeps the keys that type and Return (its way to the next cell); Ctrl ones are
+        still the keymap's."""
+        Keymap(self.service.catalog, self.settings).set_sequences("Std_ViewFitAll", ["Return", "Ctrl+E"])
+        main = FreeCADGui.getMainWindow()
+        table = QtWidgets.QTableWidget(3, 2, main)
+        table.setEditTriggers(QtWidgets.QAbstractItemView.AnyKeyPressed | QtWidgets.QAbstractItemView.DoubleClicked)
+        self.addCleanup(table.deleteLater)
+        self.addCleanup(table.hide)  # it lets the keyboard go: it would keep the next tests' keys till deleted
+        table.show()  # a hidden widget can't take the keyboard
+        table.setCurrentCell(0, 0)
+        table.setFocus()  # a click on a cell gives it the keyboard
+        self.assertIs(main.focusWidget(), table)
+        self.assertFalse(press(table, QtCore.Qt.Key_Return, text="\r"), "Return left to the table")
+        self.assertFalse(press(table, QtCore.Qt.Key_E, text="e"), "a letter left to the table")
+        settle()
+        self.assertEqual(table.state(), QtWidgets.QAbstractItemView.EditingState, "the cell isn't being typed in")
+        self.assertEqual(self.service.ran, [])
+        table.setFocus()  # back from the cell's box
+        self.assertTrue(press(table, QtCore.Qt.Key_E, QtCore.Qt.ControlModifier, "\x05"), "Ctrl+E is the keymap's")
+        settle()
+        self.assertEqual(self.service.ran, ["Std_ViewFitAll"])
+
+    def test_a_table_inside_a_zoomable_view_keeps_the_letters(self):
+        """FreeCAD's spreadsheet zooms its table by holding it in a graphics view's scene: the view has the keyboard and
+        hands the keys to the table. They're the table's as much as when it has the keyboard itself (engine batch 11,
+        step 53, POLISH #179)."""
+        Keymap(self.service.catalog, self.settings).set_sequences("Std_ViewFitAll", ["Return", "Ctrl+E"])
+        main = FreeCADGui.getMainWindow()
+        scene = QtWidgets.QGraphicsScene()
+        view = QtWidgets.QGraphicsView(scene, main)
+        table = QtWidgets.QTableWidget(3, 2)
+        table.setEditTriggers(QtWidgets.QAbstractItemView.AnyKeyPressed | QtWidgets.QAbstractItemView.DoubleClicked)
+        proxy = scene.addWidget(table)
+        self.addCleanup(view.deleteLater)
+        self.addCleanup(view.hide)
+        view.show()
+        table.setCurrentCell(0, 0)
+        view.setFocus()
+        scene.setFocusItem(proxy)  # a click on a cell
+        settle()
+        self.assertIs(main.focusWidget(), view)
+        self.assertFalse(press(view, QtCore.Qt.Key_Return, text="\r"), "Return left to the table")
+        self.assertFalse(press(view, QtCore.Qt.Key_E, text="e"), "a letter left to the table")
+        settle()
+        self.assertEqual(table.state(), QtWidgets.QAbstractItemView.EditingState, "the cell isn't being typed in")
+        self.assertEqual(self.service.ran, [])
+        press(view, QtCore.Qt.Key_X, text="x")  # the box accepts the override itself: a line edit keeps letters
+        settle()
+        self.assertEqual(self.service.ran, [])
+        self.assertEqual(table.focusWidget().text(), "ex", "the letters typed in the cell's box")
+        table.setFocus()  # back from the cell's box
+        view.setFocus()
+        self.assertTrue(press(view, QtCore.Qt.Key_E, QtCore.Qt.ControlModifier, "\x05"), "Ctrl+E is the keymap's")
+        settle()
+        self.assertEqual(self.service.ran, ["Std_ViewFitAll"])
+
     def test_contexts_change_what_keys_mean(self):
         self.handler.set_contexts(["SketcherWorkbench"])
         press(self.target, QtCore.Qt.Key_E, text="e")

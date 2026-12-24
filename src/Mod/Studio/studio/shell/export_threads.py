@@ -41,8 +41,8 @@ def wrap(module):
         documents = {o.Document.Name: o.Document for o in objects if getattr(o, "Document", None) is not None}
         with ExitStack() as stack:
             made = []
-            for document in documents.values():
-                made += stack.enter_context(threads.modeled(document))
+            for document in documents.values():  # only the threads of what is written (POLISH #180)
+                made += stack.enter_context(threads.modeled(document, among=objects))
             plain = [_name(hole) for hole in threads.not_modeled(made)]
             result = original(objects, filename, *args, **kwargs)
         if plain:

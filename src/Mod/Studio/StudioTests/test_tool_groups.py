@@ -168,6 +168,12 @@ class Groups(_WithGroups):
             "Sketcher_Scale", "Sketcher_Offset", "Sketcher_JoinCurves", "Sketcher_RemoveAxesAlignment",
             "Sketcher_ToggleDrivingConstraint", "Sketcher_ToggleActiveConstraint"})
 
+    def test_validate_sketch_is_offered_where_it_runs(self):
+        # FreeCAD validates a sketch picked, never one being edited: under the sketch's Inspect it was always grey
+        # (engine batch 11, step 51)
+        self.assertIn("Sketcher_ValidateSketch", [i.command for i in self.items(False, "Inspect")])
+        self.assertNotIn("Sketcher_ValidateSketch", [i.command for i in self.flat(True)])
+
     def test_a_constraint_tool_asks_for_constraints(self):
         driving = next(i for i in self.flat(True) if i.command == "Sketcher_ToggleDrivingConstraint")
         self.assertIn("Select the constraints first", driving.tooltip)

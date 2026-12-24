@@ -212,8 +212,18 @@ def _projected(placement, regions, shape, target, depth, cut):
     patches = target.common(regions.extrude(normal * reach)).Faces
     if not patches:
         return Part.Compound([])
-    solids = [_solid(patch.makeOffsetShape(-depth if cut else depth, 1e-6, fill=True)) for patch in patches]
+    solids = [_thickened(patch, -depth if cut else depth) for patch in patches]
     return solids[0].fuse(solids[1:]) if len(solids) > 1 else solids[0]
+
+
+def _thickened(patch, depth):
+    """`patch` thickened `depth` along its normal (against it if negative). A flat one is extruded: OCC's offset
+    couldn't thicken some letters of FreeCAD's own text, turned 10° on a side face, and said nothing why (the e
+    and the x of "Tex": engine batch 11)."""
+    if isinstance(patch.Surface, Part.Plane):
+        u0, u1, v0, v1 = patch.ParameterRange
+        return patch.extrude(patch.normalAt((u0 + u1) / 2, (v0 + v1) / 2) * depth)
+    return _solid(patch.makeOffsetShape(depth, 1e-6, fill=True))
 
 
 def _solid(thick):

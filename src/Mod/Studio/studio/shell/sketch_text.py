@@ -2,11 +2,12 @@
 """The Text tool in the app, like Fusion's (PLAN 4.1, docs/adr/0015; studio.services.sketch_text lays the text
 out, studio.viewmodels.text_panel holds the panel's choices).
 
-While a sketch is edited, Text (on the sketch toolbar and under Create) puts "Text" in the middle of the view
-and opens the Text panel at the top of the Tasks panel (the sketch's own panel holds the rest): the text, one
-line or more, the font by family and style among the installed ones, the capitals' height, alignment, line
-spacing, and the box: fitted to the text, or of its own size. Every change shows straight away. Drag the text
-to place it (FreeCAD's sketcher drags a group whole). Finish keeps it as one undo step; Cancel takes it back.
+While a sketch is edited, Text (on the sketch toolbar and under Create) puts "Text" in the middle of what the
+view shows (beside the Tasks panel) and opens the Text panel at the top of the Tasks panel (the sketch's own
+panel holds the rest): the text, one line or more, the font by family and style among the installed ones, the
+capitals' height, alignment, line spacing, and the box: fitted to the text, or of its own size. Every change
+shows straight away. Drag the text to place it (FreeCAD's sketcher drags a group whole). Finish keeps it as one
+undo step; Cancel takes it back.
 With a text picked (a click on its letters picks it), Text edits it instead.
 
 A text's font is kept in its sketch (PLAN 4.2), so the fonts offered are the computer's and, where one isn't
@@ -64,9 +65,16 @@ def picked_text(sketch):
 
 
 def view_center(sketch):
-    """The middle of the 3D view, in the sketch's coordinates."""
+    """The middle of what the 3D view shows, left of the Tasks panel over it, in the sketch's coordinates (engine batch
+    11: the whole view's middle is near the panel's edge, a new text went half under it)."""
+    import StudioGui
+
     view = FreeCADGui.ActiveDocument.ActiveView
     width, height = view.getSize()
+    rect = StudioGui.tasks_panel_rect()
+    shown = StudioGui.view_size()[0]
+    if rect is not None and 0 < rect[0] < shown:
+        width = round(width * rect[0] / shown)  # the panel's edge, in the view's own pixels
     point = view.getPoint(width // 2, height // 2)
     local = sketch.getGlobalPlacement().inverse().multVec(point)
     return local.x, local.y
@@ -80,7 +88,7 @@ def _units():
 
 
 def start():
-    """Opens the Text panel: on the picked text, or on a new one in the middle of the view."""
+    """Opens the Text panel: on the picked text, or on a new one in the middle of what the view shows."""
     sketch = _sketch_in_edit()
     if sketch is None:
         return None
@@ -111,13 +119,17 @@ class TextPanelView:
         self.original = None if self.new else sketch_text.read(sketch, frame)
         self.found = with_kept(installed_fonts(), sketch_text.kept_fonts(sketch))
         self.model = TextPanel(self.found, _units(), box=self.original)
+        if self.doc.HasPendingTransaction:  # another's, as New Sketch's while its sketch is edited: Cancel undid it
+            self.doc.commitTransaction()
         self._step()
         if self.new:
             if self.model.font is None:
                 FreeCAD.Console.PrintError("Studio: no fonts found for Text\n")
                 self.doc.abortTransaction()
                 return
-            frame = sketch_text.add(sketch, self.model.box, self.model.font, at, step=False)
+            fitted = sketch_text.fit(self.model.box, self.model.font)  # its middle `at`, where the user looks
+            corner = (at[0] - fitted.width / 2, at[1] - fitted.depth / 2)
+            frame = sketch_text.add(sketch, self.model.box, self.model.font, corner, step=False)
             self.doc.recompute()
         self.frame = frame
         self._timer = QtCore.QTimer(singleShot=True, interval=DELAY_MS)

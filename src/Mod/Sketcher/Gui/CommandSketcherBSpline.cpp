@@ -24,6 +24,7 @@
 
 #include <Inventor/SbString.h>
 #include <QApplication>
+#include <Precision.hxx>
 
 #include <App/Application.h>
 #include <Base/Console.h>
@@ -1124,6 +1125,12 @@ void CmdSketcherJoinCurves::activated(int iMsg)
             // Find the right pair of coincident points
             size_t j = 0;
             for (size_t i = 0; i < GeoIdList.size(); ++i) {
+                // A&B CAD (CORE_PATCHES.md): a sketch point there isn't a curve ending there (the spline tool
+                // leaves one at each spot clicked, so a click where two splines meet picks it)
+                const Part::Geometry* geo = Obj->getGeometry(GeoIdList[i]);
+                if (geo && geo->is<Part::GeomPoint>()) {
+                    continue;
+                }
                 if (Sketcher::PointPos::start == PosIdList[i]
                     || Sketcher::PointPos::end == PosIdList[i]) {
                     if (j < 2) {
@@ -1144,6 +1151,36 @@ void CmdSketcherJoinCurves::activated(int iMsg)
                         return;
                     }
                 }
+            }
+            if (j < 2) {
+                // A&B CAD (CORE_PATCHES.md): the curves ending where the point is. A spline drawn through points
+                // holds its ends to its own points there, not by Coincident: where two splines meet, the ties name
+                // one curve, so Join said "too few curves"
+                const Base::Vector3d at = Obj->getPoint(selGeoId, selPosId);
+                j = 0;
+                for (int geoId = 0; geoId <= Obj->getHighestCurveIndex() && j <= 2; ++geoId) {
+                    const Part::Geometry* geo = Obj->getGeometry(geoId);
+                    if (!geo->isDerivedFrom<Part::GeomBoundedCurve>()) {
+                        continue;
+                    }
+                    for (auto pos : {Sketcher::PointPos::start, Sketcher::PointPos::end}) {
+                        if ((Obj->getPoint(geoId, pos) - at).Length() < Precision::Confusion()) {
+                            if (j < 2) {
+                                GeoIds[j] = geoId;
+                                PosIds[j] = pos;
+                            }
+                            ++j;
+                        }
+                    }
+                }
+            }
+            if (j > 2) {
+                Gui::TranslatedUserWarning(
+                    Obj,
+                    QObject::tr("Too many curves on point"),
+                    QObject::tr("Exactly two curves should end at the selected point to be able to join them.")
+                );
+                return;
             }
             if (j < 2) {
                 Gui::TranslatedUserWarning(
@@ -1229,7 +1266,29 @@ void CmdSketcherJoinCurves::activated(int iMsg)
 
 bool CmdSketcherJoinCurves::isActive()
 {
-    return isCommandNeedingBSplineActive(getActiveGuiDocument());
+    if (isCommandNeedingBSplineActive(getActiveGuiDocument())) {
+        return true;
+    }
+    // A&B CAD (CORE_PATCHES.md): a point picked, as the one the spline tool leaves where it ends (a click where two
+    // splines meet picks it, the splines' ends under it): Join was greyed for anything but a B-spline's own element,
+    // and it joins lines and arcs too
+    Gui::Document* doc = getActiveGuiDocument();
+    if (!isCommandActive(doc)) {
+        return false;
+    }
+    std::vector<Gui::SelectionObject> sel = Gui::Selection().getSelectionEx(
+        doc->getDocument()->getName(),
+        Sketcher::SketchObject::getClassTypeId()
+    );
+    if (sel.size() != 1) {
+        return false;
+    }
+    for (const std::string& name : sel[0].getSubNames()) {
+        if (name.rfind("Vertex", 0) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void CreateSketcherCommandsBSpline()

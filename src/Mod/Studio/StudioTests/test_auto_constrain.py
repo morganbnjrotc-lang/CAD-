@@ -142,6 +142,20 @@ class Shapes(Base):
         self.constrain()
         self.assertFullyConstrained()
 
+    def test_a_text_is_held_by_its_frame_beside_a_shape(self):
+        # engine batch 11: a nameplate's rectangle and its name, A&B; Fully Constrain stopped on the text's group (its
+        # letters, named in the group, weren't on the scratch sketch)
+        from StudioTests.test_sketch_text import NOTO, box
+        from studio.services import fonts, sketch_text
+
+        rectangle = self.polygon((-20, -6), (20, -6), (20, 6), (-20, 6))
+        frame = sketch_text.add(self.sketch, box("A&B", height=6.0, fit=True), fonts.read(NOTO), (-8.0, -3.0))
+        self.doc.recompute()
+        self.constrain()
+        self.assertFullyConstrained()
+        held = {g for c in self.sketch.Constraints if c.Type != "Group" for g in (c.First, c.Second, c.Third) if g >= 0}
+        self.assertEqual(held - set(rectangle), {frame}, "constraints on the text's letters or box (the frame holds it)")
+
 
 class Limits(Base):
     def test_a_sketch_point(self):

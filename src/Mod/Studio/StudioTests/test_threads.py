@@ -62,6 +62,17 @@ class ThreadedPart(unittest.TestCase):
         self.assertTrue(hole.isValid(), hole.getStatusString())
         return hole
 
+    def chamfered(self, size=0.5):
+        """A chamfer on the hole's top edge."""
+        top = next(n for n, edge in enumerate(self.hole.Shape.Edges, 1) if edge.Curve.TypeId == "Part::GeomCircle"
+                   and abs(edge.Curve.Radius - TAP_DRILL / 2) < 1e-6 and abs(edge.Curve.Center.z - 10) < 1e-6)
+        chamfer = self.body.newObject("PartDesign::Chamfer", "Chamfer")
+        chamfer.Base = (self.hole, [f"Edge{top}"])
+        chamfer.Size = size
+        self.doc.recompute()
+        self.assertTrue(chamfer.isValid(), chamfer.getStatusString())
+        return chamfer
+
 
 class Threads(ThreadedPart):
     def test_the_cosmetic_threaded_holes(self):
@@ -101,6 +112,45 @@ class Threads(ThreadedPart):
         self.doc.recompute()
         with threads.modeled(self.doc) as holes:
             self.assertEqual(holes, [])
+
+    def test_only_the_threads_of_what_is_exported(self):
+        # an STL of the piston modeled every thread of the engine, and said two of them couldn't be (engine batch 11,
+        # step 55, POLISH #180): the threads modeled are those of the objects exported and what they're made from
+        other = self.doc.addObject("PartDesign::Body", "Other")
+        box = other.newObject("PartDesign::AdditiveBox", "Box")
+        self.doc.recompute()
+        with threads.modeled(self.doc, among=[other]) as holes:
+            self.assertEqual(holes, [])
+            self.assertFalse(self.hole.ModelThread)
+        part = self.doc.addObject("App::Part", "Part")
+        part.addObject(self.body)
+        self.doc.recompute()
+        with threads.modeled(self.doc, among=[part]) as holes:
+            self.assertEqual(holes, [self.hole], "a part's bodies are what it's made from")
+        self.assertTrue(box.isValid())
+
+    def test_a_chamfered_threaded_edge_keeps_its_chamfer(self):
+        # modeling the thread changes the hole's faces, and a chamfer on its edge loses the edge: the head's spark plug
+        # hole and the crankshaft's threaded end stayed plain in the engine's STEP (engine batch 11, step 55,
+        # POLISH #180). The thread is cut from the finished part instead, as a machinist chamfers and then taps.
+        chamfer = self.chamfered()
+        self.body.Placement = FreeCAD.Placement(V(30, 0, 0), FreeCAD.Rotation())  # the cut placed as the body is
+        self.doc.recompute()
+        cosmetic = self.body.Shape.copy()
+        with threads.modeled(self.doc) as holes:
+            self.assertEqual(threads.not_modeled(holes), [], "the thread is plain in the export")
+            shape = self.body.Shape
+            self.assertTrue(shape.isValid())
+            self.assertEqual(len(shape.Solids), 1)
+            self.assertGreater(len(shape.Faces), len(cosmetic.Faces), "no thread cut")
+            self.assertLess(shape.Volume, cosmetic.Volume)
+            # the chamfer is still there: the top's opening is as wide as it made it
+            opening = max(e.Curve.Radius for e in shape.Edges if e.Curve.TypeId == "Part::GeomCircle"
+                          and abs(e.Curve.Center.z - 10) < 1e-6)
+            self.assertAlmostEqual(opening, TAP_DRILL / 2 + 0.5, places=6)
+        self.assertEqual(len(self.body.Shape.Faces), len(cosmetic.Faces), "the model keeps its cosmetic thread")
+        self.assertAlmostEqual(self.body.Shape.Volume, cosmetic.Volume, places=6)
+        self.assertTrue(chamfer.isValid())
 
     def test_an_exported_step_file_has_the_threads(self):
         path = os.path.join(tempfile.mkdtemp(), "part.step")

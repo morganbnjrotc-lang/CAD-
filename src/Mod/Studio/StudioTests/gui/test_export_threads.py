@@ -49,6 +49,16 @@ class ExportedThreads(ThreadedPart):
         self.assertGreater(self.stl_facets(True), self.stl_facets(False))
         self.assertFalse(self.hole.ModelThread)
 
+    def test_a_chamfered_thread_is_modeled_in_both(self):
+        # the engine's spark plug hole, chamfered, came out plain in its STEP (engine batch 11, step 55, POLISH #180)
+        self.chamfered()
+        self.assertGreater(self.step_faces(True), self.step_faces(False))
+        self.assertGreater(self.stl_facets(True), self.stl_facets(False))
+        settle(100)
+        self.assertEqual(not_modeled_boxes(), [])
+        self.assertFalse(self.hole.ModelThread)
+        self.assertTrue(self.body.isValid())
+
     def test_nothing_to_report_when_every_thread_is_modeled(self):
         self.step_faces(True)
         settle(100)
@@ -107,3 +117,14 @@ class AThreadNotModeled(unittest.TestCase):
         self.assertEqual(len(boxes), 1)
         self.assertIn(f"{self.thread.Label} in {self.body.Label}", boxes[0].text())
         self.assertFalse(self.thread.Modeled, "the model keeps its cosmetic thread")
+
+    def test_another_part_exported_says_nothing_of_it(self):
+        # the piston's STL said the crankshaft's thread couldn't be modeled (engine batch 11, step 55, POLISH #180)
+        other = self.doc.addObject("PartDesign::Body", "Piston")
+        other.newObject("PartDesign::AdditiveBox", "Box")
+        self.doc.recompute()
+        path = os.path.join(tempfile.mkdtemp(), "piston.stl")
+        Mesh.export([other], path)
+        settle(100)
+        self.assertTrue(os.path.exists(path))
+        self.assertEqual(not_modeled_boxes(), [])

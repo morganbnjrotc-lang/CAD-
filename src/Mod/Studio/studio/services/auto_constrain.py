@@ -23,6 +23,7 @@ same within `TOLERANCE`: things drawn with the sketch tools' snapping are exact.
 """
 
 import math
+import re
 from dataclasses import dataclass, field
 
 import FreeCAD
@@ -33,6 +34,21 @@ H_AXIS, V_AXIS = -1, -2  # FreeCAD's geometry ids for the sketch's axes; the ori
 EXTERNAL_LAST, GEO_UNDEF = -3, -2000  # outside geometry has ids -3 and below; -2000 is "none"
 START, END, CENTER = 1, 2, 3
 TRANSACTION = "Fully Constrain"
+
+
+_ELEMENTS = re.compile(r'ElementIds="([^"]*)"')
+
+
+def _held_groups(sketch) -> list:
+    """The geometry ids of each of the sketch's groups (a text: its frame first, then its box and letters), which
+    the solver moves as one by its first: the rest is never constrained, and a scratch sketch can't hold them."""
+    held = []
+    for c in sketch.Constraints:
+        if c.Type == "Group":
+            found = _ELEMENTS.search(c.Content)
+            ids = [int(i) for i in found.group(1).split()] if found else []
+            held.append([c.First] + [i for i in ids if i != c.First])
+    return held
 
 
 class SketchHasProblems(Exception):
@@ -59,7 +75,9 @@ def fully_constrain(sketch) -> Result:
     try:
         before = _points(sketch)
         groups = _groups(sketch)
-        by_shape, in_sketch = _by_shape(sketch, groups, _candidates(sketch))
+        held = {g for members in _held_groups(sketch) for g in members[1:]}
+        candidates = (c for c in _candidates(sketch) if not held & {c.First, c.Second, c.Third})
+        by_shape, in_sketch = _by_shape(sketch, groups, candidates)
         kept = _tried_alone(sketch, groups, by_shape)
         if kept:
             first = len(sketch.Constraints)
@@ -102,8 +120,9 @@ def _outside(constraint) -> bool:
 
 def _by_shape(sketch, groups, candidates):
     """({shape: its candidates, in order}, the candidates to try in the sketch itself: those of shapes tied
-    to outside geometry)."""
+    to outside geometry or holding a group, which a scratch sketch can't hold)."""
     tied = {groups[g] for c in sketch.Constraints if _outside(c) for g in (c.First, c.Second, c.Third) if g in groups}
+    tied |= {groups[members[0]] for members in _held_groups(sketch) if members[0] in groups}
     by_shape, in_sketch = {}, []
     for constraint in candidates:
         shape = _shape_of(constraint, groups)
@@ -339,6 +358,9 @@ def _groups(sketch) -> dict:
     for c in sketch.Constraints:
         join(c.First, c.Second)
         join(c.First, c.Third)
+    for members in _held_groups(sketch):
+        for g in members[1:]:
+            join(g, members[0])
     return {i: find(i) for i in range(len(geometry))}
 
 

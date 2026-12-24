@@ -494,14 +494,22 @@ def save(part, name=None):
     name = name or part.Label
     safe = re.sub(r'[<>:"/\\|?*]+', "-", name).strip() or "Part"
     path = os.path.join(folder(), f"{safe}.FCStd")
+    import shutil
+    import tempfile
+
     active = FreeCAD.ActiveDocument
     copy = FreeCAD.newDocument("StudioLibraryCopy", hidden=True)
+    first = tempfile.mkdtemp()
     try:
+        # saved once first: FreeCAD won't copy into an unsaved file from a design that links another file (the
+        # engine's piston, its spark plug linked: POLISH #182)
+        copy.saveAs(os.path.join(first, "copy.FCStd"))
         copy.copyObject(part, True)
         copy.recompute()
         copy.saveAs(path)
     finally:
         FreeCAD.closeDocument(copy.Name)
+        shutil.rmtree(first, ignore_errors=True)
         if active is not None and active.Name in FreeCAD.listDocuments():
             FreeCAD.setActiveDocument(active.Name)  # the design stays the one worked on
     return path

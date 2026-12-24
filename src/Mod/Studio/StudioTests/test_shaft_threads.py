@@ -187,16 +187,21 @@ class OnAShaft(unittest.TestCase):
         self.assertTrue(breaks.isValid(), breaks.getStatusString())
         return breaks
 
-    def test_an_export_tells_when_a_feature_after_the_thread_fails(self):
+    def test_a_thread_that_breaks_a_feature_after_it_is_cut_last(self):
+        # it stayed plain in the export, which said so; it's cut from the finished part instead, as a machinist
+        # chamfers and then cuts the thread (engine batch 11, POLISH #180)
         from studio.services import threads
 
         thread = self.thread()
-        self.breaks_when_modeled()
+        breaks = self.breaks_when_modeled()
         with threads.modeled(self.doc) as made:
-            self.assertTrue(thread.isValid())
-            self.assertEqual(threads.not_modeled(made), [thread])
+            self.assertEqual(threads.not_modeled(made), [])
+            self.assertTrue(breaks.isValid())
+            self.assertLess(self.body.Shape.Volume, self.volume - 1, "the thread is in what an export writes")
+        self.assertAlmostEqual(self.body.Shape.Volume, self.volume, places=6, msg="the model's thread cosmetic")
+        self.assertFalse(thread.Modeled)
 
-    def test_an_export_tells_when_a_thread_waits_on_a_failed_body(self):
+    def test_a_thread_waiting_on_a_body_whose_thread_is_cut_last(self):
         # the user's stem is drawn on the flower's hole: when the flower fails, FreeCAD skips the stem, which
         # keeps its cosmetic shape with no error of its own
         from studio.services import threads
@@ -220,8 +225,11 @@ class OnAShaft(unittest.TestCase):
         waits.setExpression("Length", f"{breaks.Name}.Size")
         doc.recompute()
         self.assertTrue(waits.isValid(), waits.getStatusString())
+        # the first thread is cut last (POLISH #180), so nothing fails and the stem's is modeled too
         with threads.modeled(doc) as made:
-            self.assertEqual(set(threads.not_modeled(made)), {thread, waits})
+            self.assertEqual(threads.not_modeled(made), [])
+            self.assertTrue(waits.isValid() and waits.Modeled)
+            self.assertLess(self.body.Shape.Volume, self.volume - 1)
 
 
 class OnAPlacedShaft(unittest.TestCase):

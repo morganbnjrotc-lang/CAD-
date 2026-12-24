@@ -118,6 +118,8 @@ MODEL = (
     ("Inspect", (
         Tool("Std_Measure", "Measure"), Tool("Studio_Section"), Tool("Std_MassProperties"),
         Tool("Part_CheckGeometry"),
+        # FreeCAD validates a sketch picked, not one being edited (engine batch 11)
+        Tool("Sketcher_ValidateSketch", "Validate Sketch"),
     )),
     ("Insert", (
         Tool("Std_Import", "Import"), Tool("Studio_InsertPart"), Tool("Std_Export", "Export"),
@@ -175,7 +177,6 @@ SKETCH = (
     ("Inspect", (
         Tool("Sketcher_SelectElementsWithDoFs", "Show Unconstrained"),
         Tool("Sketcher_SelectConflictingConstraints"), Tool("Sketcher_SelectRedundantConstraints"),
-        Tool("Sketcher_ValidateSketch"),
         _,
         Tool("Sketcher_ViewSketch", "Look at Sketch"), Tool("Sketcher_ViewSection", "Section View"),
         Tool("Std_Measure", "Measure"),

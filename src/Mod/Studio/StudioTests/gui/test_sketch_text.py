@@ -55,14 +55,24 @@ class TextTool(ToolbarDrawing):
     def test_text_lists_its_ways(self):
         self.assertEqual([a.text() for a in self.button("Text").menu().actions()], ["Text Box", "Along a Line"])
 
-    def test_a_new_text_in_the_middle_of_the_view(self):
+    def test_a_new_text_in_the_middle_of_what_shows(self):
+        # its middle at the middle of the view beside the Tasks panel (engine batch 11: its corner went at the middle of
+        # the whole view, under the panel's edge, the name half off the plate it was for)
+        import StudioGui
+
         panel = self.start()
         self.assertTrue(panel.form.isVisible(), "the panel isn't shown")
         self.assertEqual(self.settings().text, "Text")
-        x, y = text_tool.view_center(self.sketch)
+        box = self.settings()
         corner = self.sketch.Geometry[self.texts()[0]].StartPoint
-        self.assertAlmostEqual(corner.x, x, places=3)
-        self.assertAlmostEqual(corner.y, y, places=3)
+        middle = self.sketch.getGlobalPlacement().multVec(
+            FreeCAD.Vector(corner.x + box.width / 2, corner.y + box.depth / 2, 0))
+        x, y = StudioGui.view_point(middle.x, middle.y, middle.z)
+        rect = StudioGui.tasks_panel_rect()
+        self.assertIsNotNone(rect, "precondition: the sketch's Tasks panel over the view")
+        width, height = StudioGui.view_size()
+        self.assertLess(abs(x - rect[0] / 2), 4, f"the text's middle at {x} px, the view showing 0 to {rect[0]} px")
+        self.assertLess(abs(y - height / 2), 4, f"the text's middle at {y} px of {height}")
 
     def test_a_quarter_inch_to_start_with(self):
         self.start()
@@ -94,6 +104,19 @@ class TextTool(ToolbarDrawing):
         settle(200)
         self.assertIsNone(text_tool.current_panel())
         self.assertEqual(len(self.sketch.Geometry), 0)
+
+    def test_cancel_leaves_what_was_done_before(self):
+        # a step still open when Text starts: New Sketch's, open while its sketch is edited (engine batch 11: Esc in
+        # the Text panel of a sketch just made deleted the sketch)
+        import Part
+
+        self.doc.openTransaction("Sketch on Face")
+        self.sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0)))
+        panel = self.start()
+        panel.cancel()
+        settle(200)
+        self.assertEqual(len(self.sketch.Geometry), 1, "what was done before the text went with it")
+        self.assertEqual(self.texts(), [])
 
     def test_cancel_after_a_drag(self):
         # a drag is an undo step of its own: it closes the panel's, so Cancel removes the text by hand

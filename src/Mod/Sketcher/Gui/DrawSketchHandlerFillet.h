@@ -210,10 +210,20 @@ private:
         if (firstRound < 0 || firstRound > obj->getHighestCurveIndex()) {
             return false;
         }
-        auto* geo = obj->getGeometry(firstRound);
-        return geo && geo->is<Part::GeomArcOfCircle>()
-            && std::abs(static_cast<const Part::GeomArcOfCircle*>(geo)->getRadius() - setRadius)
-            < Precision::Confusion();
+        return std::abs(sizeOf(obj->getGeometry(firstRound)) - setRadius) < Precision::Confusion();
+    }
+
+    /// A round's size: a fillet's radius, or a chamfer's setback (the length of a line from the corner it keeps).
+    static double sizeOf(const Part::Geometry* geo)
+    {
+        if (geo && geo->is<Part::GeomArcOfCircle>()) {
+            return static_cast<const Part::GeomArcOfCircle*>(geo)->getRadius();
+        }
+        if (geo && geo->is<Part::GeomLineSegment>()) {
+            auto* line = static_cast<const Part::GeomLineSegment*>(geo);
+            return (line->getEndPoint() - line->getStartPoint()).Length();
+        }
+        return -1.0;
     }
 
     /// The size to make: the typed one, else that of this go's first round, else FreeCAD's guess.
@@ -229,11 +239,10 @@ private:
     }
 
     /// The round just made (a geometry after `before`): Equal to this go's first if the same size, else dimensioned.
+    /// A chamfer is held by its setback, along a side from the corner it keeps (its arc, construction, is the size
+    /// typed only at a square corner); with the corner not kept, by its arc.
     void dimensionRound(SketchObject* obj, int before)
     {
-        if (constructionMethod() != ConstructionMethod::Fillet) {
-            return;
-        }
         int arc = GeoEnum::GeoUndef;
         for (int i = before + 1; i <= obj->getHighestCurveIndex(); ++i) {
             if (obj->getGeometry(i)->is<Part::GeomArcOfCircle>()) {
@@ -244,14 +253,36 @@ private:
         if (arc == GeoEnum::GeoUndef) {
             return;
         }
-        double radius = static_cast<const Part::GeomArcOfCircle*>(obj->getGeometry(arc))->getRadius();
-        if (firstRoundStands(obj) && std::abs(radius - setRadius) < Precision::Confusion()) {
-            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('Equal',%d,%d))", firstRound, arc);
+        int round = arc;
+        if (constructionMethod() == ConstructionMethod::Chamfer) {
+            // the corner kept: construction lines from it to the arc's ends (old ids or new, as FreeCAD split the sides)
+            auto* curve = static_cast<const Part::GeomArcOfCircle*>(obj->getGeometry(arc));
+            const Base::Vector3d ends[] = {curve->getStartPoint(true), curve->getEndPoint(true)};
+            for (int i = 0; i <= obj->getHighestCurveIndex() && round == arc; ++i) {
+                const Part::Geometry* geo = obj->getGeometry(i);
+                if (!geo->is<Part::GeomLineSegment>() || !GeometryFacade::getConstruction(geo)) {
+                    continue;
+                }
+                auto* line = static_cast<const Part::GeomLineSegment*>(geo);
+                for (const auto& end : ends) {
+                    if ((line->getStartPoint() - end).Length() < Precision::Confusion()
+                        || (line->getEndPoint() - end).Length() < Precision::Confusion()) {
+                        round = i;
+                    }
+                }
+            }
+        }
+        const Part::Geometry* made = obj->getGeometry(round);
+        const double size = sizeOf(made);
+        if (firstRoundStands(obj) && std::abs(size - setRadius) < Precision::Confusion()
+            && obj->getGeometry(firstRound)->getTypeId() == made->getTypeId()) {
+            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('Equal',%d,%d))", firstRound, round);
         }
         else {
-            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('Radius',%d,%f))", arc, radius);
-            firstRound = arc;
-            setRadius = radius;
+            Gui::cmdAppObjectArgs(obj, "addConstraint(Sketcher.Constraint('%s',%d,%f))",
+                                  made->is<Part::GeomLineSegment>() ? "Distance" : "Radius", round, size);
+            firstRound = round;
+            setRadius = size;
         }
     }
 

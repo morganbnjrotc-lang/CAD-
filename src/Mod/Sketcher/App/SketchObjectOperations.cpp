@@ -1461,6 +1461,27 @@ int SketchObject::join(
         true
     );
 
+    // The second curve's points held only on it, as the spline tool holds the points it was drawn through
+    // between its ends, stay on the joined curve, which passes through them: deleted with the curve, their
+    // hold left them loose (Studio, POLISH #176)
+    {
+        const std::vector<Constraint*>& vals = Constraints.getValues();
+        std::vector<Constraint*> newVals(vals);
+        bool changed = false;
+        for (size_t i = 0; i < vals.size(); ++i) {
+            if (vals[i]->Type == Sketcher::PointOnObject && vals[i]->Second == geoId2
+                && vals[i]->First != geoId1) {
+                std::unique_ptr<Constraint> moved(vals[i]->clone());
+                moved->Second = geoId1;
+                newVals[i] = moved.release();
+                changed = true;
+            }
+        }
+        if (changed) {
+            Constraints.setValues(std::move(newVals));
+        }
+    }
+
     // int newGeoId = addGeometry(newSpline);
     std::vector<Part::Geometry*> newGeos {newSpline};
     replaceGeometries({geoId1, geoId2}, newGeos);

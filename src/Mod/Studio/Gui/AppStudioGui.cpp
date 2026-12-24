@@ -34,6 +34,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QContextMenuEvent>
+#include <QGraphicsProxyWidget>
+#include <QGraphicsScene>
+#include <QGraphicsView>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QStatusBar>
@@ -166,6 +169,47 @@ bool movesByKey(QWidget* widget, const QKeyEvent* key)
         || qobject_cast<QComboBox*>(widget) || qobject_cast<QTabBar*>(widget);
 }
 
+// A table whose cell starts being typed in at any key, as a spreadsheet's does: the keys that type are its, and
+// Return, its way to the next cell (a spreadsheet's cell picked, Stroke typed: S opened the search for tools, and E
+// would start Extrude: engine batch 11, POLISH #179). Ctrl and Alt keys are still the keymap's. The key that opens
+// a cell's box comes twice: the table hands it to the box, then lets it go on to the window, the box having the focus.
+bool typesInto(QWidget* focus, const QKeyEvent* key)
+{
+    auto* view = qobject_cast<QAbstractItemView*>(focus);
+    const bool typing = !view && isTextInput(focus);  // in a cell's box, if a table holds it
+    for (QWidget* up = typing ? focus->parentWidget() : nullptr; up && !view; up = up->parentWidget()) {
+        view = qobject_cast<QAbstractItemView*>(up);
+    }
+    if (!view || !(view->editTriggers() & QAbstractItemView::AnyKeyPressed) || !view->model()
+        || key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) {
+        return false;
+    }
+    const QModelIndex cell = view->currentIndex();
+    if (!typing && (!cell.isValid() || !(view->model()->flags(cell) & Qt::ItemIsEditable))) {
+        return false;
+    }
+    if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+        return true;
+    }
+    const QString text = key->text();
+    return !text.isEmpty() && text.at(0).isPrint();
+}
+
+// A widget held in a graphics view's scene, as FreeCAD's spreadsheet holds its table to zoom it (ZoomableView): the
+// view has the keyboard and hands the keys on to it. The widget in there that takes them; else `focus` itself.
+QWidget* keyboardHolder(QWidget* focus)
+{
+    auto* graphics = qobject_cast<QGraphicsView*>(focus);
+    QGraphicsItem* item = graphics && graphics->scene() ? graphics->scene()->focusItem() : nullptr;
+    auto* proxy = item ? qgraphicsitem_cast<QGraphicsProxyWidget*>(item) : nullptr;
+    QWidget* inside = proxy ? proxy->widget() : nullptr;
+    if (!inside) {
+        return focus;
+    }
+    QWidget* held = inside->focusWidget();
+    return held ? held : inside;
+}
+
 // Synthetic input for tests (PLAN 3.2): the active 3D view's viewer, and keys by character.
 Gui::View3DInventorViewer* activeViewer()
 {
@@ -198,6 +242,20 @@ int keyForCharacter(QChar c)
             return Qt::Key_QuoteDbl;
         case '/':
             return Qt::Key_Slash;  // fractions, 1 1/4 (engine batch 1)
+        case '&':
+            return Qt::Key_Ampersand;  // a name, A&B (engine batch 11)
+        case '=':
+            return Qt::Key_Equal;  // a formula, =Spreadsheet.Bore (engine batch 11)
+        case '+':
+            return Qt::Key_Plus;
+        case '*':
+            return Qt::Key_Asterisk;
+        case '(':
+            return Qt::Key_ParenLeft;
+        case ')':
+            return Qt::Key_ParenRight;
+        case '_':
+            return Qt::Key_Underscore;
         default:
             return 0;
     }
@@ -385,7 +443,11 @@ public:
         // Other keys a field passes on are meant for the keys: a sketch's size boxes pass letters on (X).
         const bool done = keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter;
         // Keys a widget lets go on reach its parents, up to the main window: the focus widget is the one they're for
-        if (isTextInput(widget) || movesByKey(widget->window()->focusWidget(), keyEvent)
+        QWidget* windowFocus = widget->window()->focusWidget();
+        // and through a graphics view, the widget its scene holds (a spreadsheet's table: POLISH #179)
+        QWidget* focus = keyboardHolder(windowFocus);
+        if (isTextInput(widget) || (focus != windowFocus && isTextInput(focus)) || movesByKey(focus, keyEvent)
+            || typesInto(focus, keyEvent)
             || (done && isTextInput(QApplication::focusWidget()))
             || QApplication::activeModalWidget() || widget->window() != Gui::getMainWindow()) {
             return false;
@@ -2127,6 +2189,28 @@ public:
             "text, right of the middle. False if none shows."
         );
         add_varargs_method(
+            "click_cell",
+            &Module::clickCell,
+            "click_cell(object_name, row, column) -> bool\n\n"
+            "For tests: a click in the middle of that cell (counted from 0) of the main window's visible table or\n"
+            "list with that object name, as the user's: it takes the keys. False if none shows or no such cell."
+        );
+        add_varargs_method(
+            "click_tab",
+            &Module::clickTab,
+            "click_tab(text) -> bool\n\n"
+            "For tests: a click on the first tab of the main window's visible tab bars whose text starts with\n"
+            "`text` (a document's 3D view, a spreadsheet). False if none."
+        );
+        add_varargs_method(
+            "click_item",
+            &Module::clickItem,
+            "click_item(object_name, text) -> str or None\n\n"
+            "For tests: a click on the first item whose text starts with `text` in a visible list or tree, the\n"
+            "main window's widget with that object name or one inside it (a tree's branches opened to it, as\n"
+            "the user would): it takes the keys. The item's whole text, or None if there is none."
+        );
+        add_varargs_method(
             "widget_state",
             &Module::widgetState,
             "widget_state(object_name) -> dict or None\n\n"
@@ -3668,10 +3752,31 @@ private:
         return Py::None();
     }
 
+    // The main window's widgets with that object name, and those held in its graphics views' scenes (a spreadsheet's
+    // table, held so to zoom it: ZoomableView)
+    static QList<QWidget*> namedWidgets(const QString& name)
+    {
+        Gui::MainWindow* main = Gui::getMainWindow();
+        QList<QWidget*> found = main->findChildren<QWidget*>(name);
+        for (QGraphicsView* graphics : main->findChildren<QGraphicsView*>()) {
+            const QList<QGraphicsItem*> items = graphics->scene() ? graphics->scene()->items() : QList<QGraphicsItem*>();
+            for (QGraphicsItem* item : items) {
+                auto* proxy = qgraphicsitem_cast<QGraphicsProxyWidget*>(item);
+                if (QWidget* inside = proxy ? proxy->widget() : nullptr) {
+                    if (inside->objectName() == name) {
+                        found << inside;
+                    }
+                    found << inside->findChildren<QWidget*>(name);
+                }
+            }
+        }
+        return found;
+    }
+
     static QWidget* namedWidget(const char* name, bool visibleOnly)
     {
         QWidget* hidden = nullptr;
-        for (QWidget* widget : Gui::getMainWindow()->findChildren<QWidget*>(QString::fromUtf8(name))) {
+        for (QWidget* widget : namedWidgets(QString::fromUtf8(name))) {
             if (widget->isVisible()) {
                 return widget;
             }
@@ -3728,6 +3833,120 @@ private:
         QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(target, &release);
         return Py::True();
+    }
+
+    static void pressAndRelease(QWidget* widget, const QPointF& at)
+    {
+        const QPointF global = widget->mapToGlobal(at);
+        QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(widget, &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(widget, &release);
+    }
+
+    Py::Object clickCell(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        int row = 0;
+        int column = 0;
+        if (!PyArg_ParseTuple(args.ptr(), "sii", &name, &row, &column)) {
+            throw Py::Exception();
+        }
+        auto* view = qobject_cast<QAbstractItemView*>(namedWidget(name, true));
+        if (view == nullptr || view->model() == nullptr) {
+            return Py::False();
+        }
+        const QModelIndex cell = view->model()->index(row, column);
+        if (!cell.isValid()) {
+            return Py::False();
+        }
+        view->scrollTo(cell);
+        const QRect rect = view->visualRect(cell);
+        if (rect.isEmpty()) {
+            return Py::False();
+        }
+        // held in a graphics view's scene (a spreadsheet's table): the click lands on the graphics view, which hands it on
+        QGraphicsProxyWidget* proxy = view->window()->graphicsProxyWidget();
+        QGraphicsScene* scene = proxy ? proxy->scene() : nullptr;
+        if (scene && !scene->views().isEmpty()) {
+            QGraphicsView* graphics = scene->views().constFirst();
+            const QPointF inScene = proxy->mapToScene(QPointF(view->viewport()->mapTo(view->window(), rect.center())));
+            graphics->setFocus(Qt::MouseFocusReason);
+            pressAndRelease(graphics->viewport(), QPointF(graphics->mapFromScene(inScene)));
+            return Py::True();
+        }
+        view->setFocus(Qt::MouseFocusReason);  // what Qt does before a real press reaches it
+        pressAndRelease(view->viewport(), QPointF(rect.center()));
+        return Py::True();
+    }
+
+    Py::Object clickItem(const Py::Tuple& args)
+    {
+        char* name = nullptr;
+        char* text = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "ss", &name, &text)) {
+            throw Py::Exception();
+        }
+        QWidget* holder = namedWidget(name, true);
+        if (holder == nullptr) {
+            return Py::None();
+        }
+        QList<QAbstractItemView*> views = holder->findChildren<QAbstractItemView*>();
+        if (auto* own = qobject_cast<QAbstractItemView*>(holder)) {
+            views.prepend(own);
+        }
+        for (QAbstractItemView* view : views) {
+            QAbstractItemModel* model = view->model();
+            if (!view->isVisible() || model == nullptr || model->rowCount() == 0) {
+                continue;
+            }
+            const QModelIndexList found = model->match(
+                model->index(0, 0),
+                Qt::DisplayRole,
+                QString::fromUtf8(text),
+                1,
+                Qt::MatchStartsWith | Qt::MatchRecursive | Qt::MatchWrap
+            );
+            if (found.isEmpty()) {
+                continue;
+            }
+            const QModelIndex item = found.first();
+            if (auto* tree = qobject_cast<QTreeView*>(view)) {
+                for (QModelIndex up = item.parent(); up.isValid(); up = up.parent()) {
+                    tree->expand(up);
+                }
+            }
+            view->scrollTo(item);
+            const QRect rect = view->visualRect(item);
+            if (rect.isEmpty()) {
+                continue;
+            }
+            view->setFocus(Qt::MouseFocusReason);  // what Qt does before a real press reaches it
+            pressAndRelease(view->viewport(), QPointF(rect.center()));
+            return Py::String(item.data(Qt::DisplayRole).toString().toStdString());
+        }
+        return Py::None();
+    }
+
+    Py::Object clickTab(const Py::Tuple& args)
+    {
+        char* text = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &text)) {
+            throw Py::Exception();
+        }
+        const QString wanted = QString::fromUtf8(text);
+        for (QTabBar* bar : Gui::getMainWindow()->findChildren<QTabBar*>()) {
+            if (!bar->isVisible()) {
+                continue;
+            }
+            for (int i = 0; i < bar->count(); ++i) {
+                if (bar->tabText(i).startsWith(wanted)) {
+                    pressAndRelease(bar, QPointF(bar->tabRect(i).center()));
+                    return Py::True();
+                }
+            }
+        }
+        return Py::False();
     }
 
     // Whether an icon is in colors, as FreeCAD's own are, not Studio's one gray or the mode's text color: a few strongly

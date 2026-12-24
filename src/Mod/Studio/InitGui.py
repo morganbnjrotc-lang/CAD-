@@ -32,6 +32,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
                                   pick_first, pipe, repeat, shaft_threads, shortcuts, sketching, snap, spline3d,
                                   tasks_panel, thread_fit, tool_groups, units, warmup, window)
         from studio.shell import journal
+        from studio.services import materials
 
         # One environment (docs/adr/0009): editing a sketch no longer switches workbench.
         environment.install_once()
@@ -57,6 +58,8 @@ class StudioWorkbench(FreeCADGui.Workbench):
         new_features.install_once()
         # Sketching like Fusion: typing into a size box replaces it, unit included (PLAN 3.2).
         sketching.install_once()
+        # Modify › Material and Appearance show their list of materials from the start (engine batch 11).
+        materials.open_list()
         # Fillet and Chamfer open ready to pick more edges (PLAN 3.11).
         feature_panels.install_once()
         # Extrude dragged into the part cuts; a cut dragged out of it extrudes (PLAN 3.5).

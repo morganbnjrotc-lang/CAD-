@@ -415,6 +415,34 @@ class OnAnyFace(_Sketches, unittest.TestCase):
         self.assertEqual(len(feature.Shape.Solids), 1)
         self.assertGreater(self.added(feature), 0.0)
 
+    def test_freecad_text_on_a_flat_face(self):
+        # Text › Along a Line (FreeCAD's own text) in its font, 1 in long, then turned 10° by an Angle: OCC couldn't
+        # offset the e and the x, and said nothing why: "The emboss couldn't be made ( )" (engine batch 11)
+        import os
+
+        import Sketcher
+
+        # a 2 in cube, the text on its right side (a sketch on the YZ plane, 2 in out), as on the engine's fuel tank
+        self.pad = self.body.newObject("PartDesign::AdditiveBox", "Box")
+        self.pad.Length = self.pad.Width = self.pad.Height = 50.8
+        self.doc.recompute()
+        self.volume = self.pad.Shape.Volume
+        self.face = next(f"Face{n}" for n, f in enumerate(self.pad.Shape.Faces, 1)
+                         if abs(f.CenterOfMass.x - 50.8) < 1e-9)
+        profile = self.sketch(plane=5, offset=50.8)
+        font = os.path.join(FreeCAD.getResourceDir(), "examples", "osifont-lgpl3fe.ttf")
+        profile.addGeometry(Part.LineSegment(V(12, 12, 0), V(37.4, 12, 0)), True)
+        profile.addConstraint(Sketcher.Constraint("Text", [0, 0], "Tex", font, False))
+        profile.setTextAndFont(len(profile.Constraints) - 1, "Tex", font, False, False)
+        profile.addConstraint(Sketcher.Constraint("Distance", 0, 25.4))
+        profile.addConstraint(Sketcher.Constraint("Angle", 0, math.radians(10)))
+        self.doc.recompute()
+        self.assertEqual(profile.solve(), 0)
+        raised = self.emboss(profile, depth=0.79375)
+        self.assertEqual(len(raised.Shape.Solids), 1)
+        self.assertAlmostEqual(raised.Shape.BoundBox.XMax, 50.8 + 0.79375, places=6)
+        self.assertGreater(self.added(raised), 0.0)
+
     def test_a_rounded_edge(self):
         # a cylinder's top edge rounded 5 mm (a torus): a dot under the rounding, looking up, raised out of it
         base = self.sketch(plane=3)

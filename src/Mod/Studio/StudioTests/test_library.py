@@ -435,6 +435,39 @@ class Placing(_Design, unittest.TestCase):
         (copy,) = assembly.insert(other, path, link=False)
         self.assertEqual([(p.kind, p.size) for p in blocks.placed(copy)], [("groove", 3)], "its points come along")
 
+    def test_one_from_a_saved_design(self):
+        # engine batch 11, step 55 (POLISH #182): the piston, picked in the saved engine, Save to Library: nothing
+        # kept and nothing said. FreeCAD wouldn't copy a part of a saved design into the library's new, unsaved file
+        # ("Document must be saved at least once before link to external objects").
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        original = library.folder
+        library.folder = lambda: folder
+        self.addCleanup(setattr, library, "folder", original)
+        elsewhere = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        # the engine links a part from another file (its spark plug)
+        other = FreeCAD.newDocument(f"Plug_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(lambda: FreeCAD.closeDocument(other.Name) if other.Name in FreeCAD.listDocuments() else None)
+        plug = other.addObject("Part::Box", "Plug")
+        other.recompute()
+        other.saveAs(os.path.join(elsewhere, "Plug.FCStd"))
+        design = os.path.join(elsewhere, "Design.FCStd")
+        self.doc.saveAs(design)
+        link = self.doc.addObject("App::Link", "Link")
+        link.LinkedObject = plug
+        self.doc.recompute()
+        self.doc.save()
+        volume, name = self.plate.Shape.Volume, self.plate.Name
+        FreeCAD.closeDocument(self.doc.Name)
+        self.doc = FreeCAD.openDocument(design)  # the design as it's opened from its file
+        path = library.save(self.doc.getObject(name), "Plate")
+        self.assertEqual(library.own_parts(), {"Plate": path})
+        kept = FreeCAD.openDocument(path, hidden=True)
+        self.addCleanup(FreeCAD.closeDocument, kept.Name)
+        (body,) = [o for o in kept.Objects if o.TypeId == "PartDesign::Body"]
+        self.assertAlmostEqual(body.Shape.Volume, volume, places=6)
+
 
 class Holes(_Design, unittest.TestCase):
     def screw_on_top(self, how="threaded", flush=True, size="M6", length=12):

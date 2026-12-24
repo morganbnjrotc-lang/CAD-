@@ -15,8 +15,10 @@
 import math
 
 import FreeCAD
+import FreeCADGui
 import Part
 import Sketcher
+import StudioGui
 
 from StudioTests.gui.sketch_input import INCH, SketchInput, settle
 
@@ -234,6 +236,122 @@ class Fillets(SketchInput):
         rounds = self.rounds()
         self.assertEqual(len(rounds), 2)
         self.check_two_equal_rounds(rounds[0].Radius / INCH)
+
+
+class Chamfers(SketchInput):
+    """A chamfer typed is held as a fillet is: the first one's setback dimensioned (along a side, from the corner it
+    keeps), the next ones of the same go Equal to it, fully constrained (engine batch 11: a nameplate's four 1/16
+    chamfers left the sketch 4 degrees of freedom short, each size held by nothing but a tiny corner to dimension)."""
+
+    rectangle = Fillets.rectangle
+
+    def cuts(self):
+        return [g for i, g in enumerate(self.sketch.Geometry) if g.TypeId == "Part::GeomLineSegment"
+                and not self.sketch.getConstruction(i) and g.length() < 0.5 * INCH]
+
+    def test_a_typed_chamfer_cuts_each_corner_clicked_and_holds_its_size(self):
+        self.rectangle()
+        self.tool("Sketcher_CreateChamfer")
+        self.move(1.5, 1.0)
+        self.type("1/16{Return}")
+        self.click(0.5, 0.5)
+        self.click(2.5, 0.5)
+        self.finish()
+        cuts = self.cuts()
+        self.assertEqual(len(cuts), 2, f"chamfers made: {len(cuts)}")
+        for cut in cuts:
+            self.assertAlmostEqual(cut.length() / INCH, 0.0625 * 2 ** 0.5, places=4)
+        setbacks = [round(c.Value / INCH, 4) for c in self.constraints("Distance")]
+        self.assertEqual(setbacks, [0.0625], f"the first chamfer's setback isn't dimensioned once: {self.kinds()}, "
+                         f"{[(g.TypeId[11:], self.sketch.getConstruction(i)) for i, g in enumerate(self.sketch.Geometry)]}")
+        self.assertEqual(len(self.constraints("Equal")), 1, "the second chamfer isn't Equal to the first")
+        self.assertEqual(self.sketch.solve(), 0)
+        self.assertEqual(self.sketch.DoF, 0, "the chamfers aren't fully placed")
+        self.assertFalse(self.sketch.RedundantConstraints, self.kinds())
+        self.assertFalse(self.sketch.ConflictingConstraints, self.kinds())
+
+
+class Joins(SketchInput):
+    """Join, the point where two splines meet picked: one curve (engine batch 11: the fuel tank's top). The spline tool
+    leaves a sketch point at each spot clicked; FreeCAD's Join counted those as curves ending there ("too many curves
+    on point"), and a click there picks one of them, the splines' own ends lying under it."""
+
+    def spline(self, *spots):
+        self.tool("Sketcher_CreateBSplineByInterpolation")
+        for x, y in spots:
+            self.click(x, y)
+        StudioGui.view_mouse("right_click", *self.at(spots[-1][0] + 0.2, spots[-1][1] + 0.3))
+        settle(400)
+        self.finish()
+
+    def curves(self):
+        return [g for i, g in enumerate(self.sketch.Geometry)
+                if g.TypeId == "Part::GeomBSplineCurve" and not self.sketch.getConstruction(i)]
+
+    def join_where_they_meet(self):
+        self.spline((0.25, 0.5), (0.75, 0.9), (1.25, 1.0))
+        self.spline((1.25, 1.0), (1.75, 0.9), (2.25, 0.5))
+        self.assertEqual(len(self.curves()), 2, "precondition: two splines")
+        FreeCADGui.Selection.clearSelection()
+        self.click(1.25, 1.0)
+        picked = FreeCADGui.Selection.getSelectionEx()
+        self.assertTrue(picked and picked[0].SubElementNames[0].startswith("Vertex"), "precondition: the point picked")
+        FreeCADGui.runCommand("Sketcher_JoinCurves", 0)
+        settle(300)
+        self.assertEqual(len(self.curves()), 1, "not joined")
+
+    def test_two_splines_joined_where_they_meet(self):
+        self.join_where_they_meet()
+        joined = self.curves()[0]
+        ends = sorted((joined.StartPoint.x / INCH, joined.EndPoint.x / INCH))
+        self.assertLess(abs(ends[0] - 0.25), 0.02, ends)  # where the first and last clicks were (a pixel's width)
+        self.assertLess(abs(ends[1] - 2.25), 0.02, ends)
+
+    def test_no_point_is_left_loose(self):
+        # The spline tool holds each point it was drawn through on its curve, between the ends (its knots are its own):
+        # the second curve's was let go when Join deleted that curve, held by nothing, so the fuel tank's top, fixed,
+        # was 2 more short of fully constrained (engine batch 11)
+        self.join_where_they_meet()
+        curve = next(i for i, g in enumerate(self.sketch.Geometry) if g.TypeId == "Part::GeomBSplineCurve")
+        held = {c.First for c in self.sketch.Constraints
+                if c.Type in ("InternalAlignment", "PointOnObject") and c.Second == curve}
+        points = [i for i, g in enumerate(self.sketch.Geometry) if g.TypeId == "Part::GeomPoint"]
+        self.assertEqual([i for i in points if i not in held], [],
+                         [(c.Type, c.First, c.FirstPos, c.Second) for c in self.sketch.Constraints])
+        through = [self.sketch.getPoint(i, 1) for i in points]
+        for x in (0.75, 1.75):  # the two clicked between the ends
+            self.assertTrue(any(abs(p.x / INCH - x) < 0.02 for p in through), (x, through))
+
+
+    def test_joined_with_a_splines_point_picked(self):
+        # the point the spline tool left there picked, as a click there may pick it
+        self.spline((0.25, 0.5), (0.75, 0.9), (1.25, 1.0))
+        self.spline((1.25, 1.0), (1.75, 0.9), (2.25, 0.5))
+        end = self.sketch.getPoint(next(i for i, g in enumerate(self.sketch.Geometry)
+                                        if g.TypeId == "Part::GeomBSplineCurve"), 2)
+        point = next(i for i, g in enumerate(self.sketch.Geometry)
+                     if g.TypeId == "Part::GeomPoint" and (self.sketch.getPoint(i, 1) - end).Length < 1e-6)
+        vertex = next(v for v in range(200) if self.sketch.getGeoVertexIndex(v) == (point, 1))
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.doc.Name, self.sketch.Name, f"Vertex{vertex + 1}")
+        self.assertTrue(FreeCADGui.Command.get("Sketcher_JoinCurves").isActive(), "Join greyed for the point")
+        FreeCADGui.runCommand("Sketcher_JoinCurves", 0)
+        settle(300)
+        self.assertEqual(len(self.curves()), 1, "not joined")
+
+
+class TextAlongALine(SketchInput):
+    """FreeCAD's own Text tool (Text › Along a Line): its Text box keeps the keyboard. Started from its menu or the
+    search, the pointer not yet over the view, the first key typed in the box changed the text, and FreeCAD handed
+    the keyboard to the size box in the view: "Text" became "Tex", and FUEL went on to the shortcuts (engine batch
+    11: F fitted the view, E started Extrude)."""
+
+    def test_typed_into_its_box_before_the_pointer_is_over_the_view(self):
+        self.tool("Sketcher_CreateText")
+        self.addCleanup(self.finish)
+        self.assertTrue(StudioGui.click_into("lineEdit1"), "no Text box")
+        self.type("{Backspace}" * 4 + "FUEL")
+        self.assertEqual(StudioGui.field_text("lineEdit1"), "FUEL")
 
 
 class Polygons(SketchInput):

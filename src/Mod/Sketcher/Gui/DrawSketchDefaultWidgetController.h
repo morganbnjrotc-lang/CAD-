@@ -24,6 +24,10 @@
 
 #pragma once
 
+#include <QApplication>
+#include <QPointer>
+#include <QTimer>
+
 #include <Base/Tools.h>
 #include <Gui/EditableDatumLabel.h>
 
@@ -200,8 +204,23 @@ public:
         // Temporarily disable auto-passing focus to OVP.
         // This prevents the focus from being stolen from the LineEdit when the text changes.
         ControllerBase::focusAutoPassing = false;
+        // Before the pointer has moved over the view, the first change sets up the on-view parameters, and
+        // starting their edit takes the keyboard: give it back to the box being typed in, or the next keys go to
+        // the view ("Text" typed over became "Tex"; Studio, POLISH #178).
+        const QPointer<QWidget> typing = QApplication::focusWidget();
 
         ControllerBase::finishControlsChanged();
+
+        if (typing && QApplication::focusWidget() != typing) {
+            typing->setFocus(Qt::OtherFocusReason);
+            // and after the size box takes it again, once the events queued now are handled
+            // (EditableDatumLabel::startEdit)
+            QTimer::singleShot(0, typing, [typing]() {
+                if (typing) {
+                    typing->setFocus(Qt::OtherFocusReason);
+                }
+            });
+        }
 
         // Restore the default behavior.
         ControllerBase::focusAutoPassing = true;
