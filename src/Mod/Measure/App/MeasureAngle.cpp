@@ -136,6 +136,23 @@ bool MeasureAngle::isPrioritizedSelection(const App::MeasureSelection& selection
     // Fold to the acute angle so anti-parallel reads as parallel.
     const double angle = vec1.GetAngle(vec2);
     const double acuteAngle = std::min(angle, std::numbers::pi - angle);
+
+    // A line (or a round face's axis) and a plane: vec1 and vec2 are the line's direction and
+    // the plane's normal, so the line runs along the plane when they are square. There the
+    // angle reads 0 and the distance between them is what is meant (as execute measures it).
+    auto lineLike = [](App::MeasureElementType type) {
+        return type == App::MeasureElementType::LINE || type == App::MeasureElementType::LINESEGMENT
+            || type == App::MeasureElementType::CYLINDER || type == App::MeasureElementType::CONE;
+    };
+    auto planeLike = [](App::MeasureElementType type) {
+        return type == App::MeasureElementType::PLANE || type == App::MeasureElementType::PLANESEGMENT
+            || type == App::MeasureElementType::DISC;
+    };
+    const auto type1 = App::MeasureManager::getMeasureElementType(element1);
+    const auto type2 = App::MeasureManager::getMeasureElementType(element2);
+    if ((lineLike(type1) && planeLike(type2)) || (planeLike(type1) && lineLike(type2))) {
+        return std::numbers::pi / 2.0 - acuteAngle > Base::Precision::Angular();
+    }
     return acuteAngle > Base::Precision::Angular();
 }
 

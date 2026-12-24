@@ -353,4 +353,70 @@ TEST_F(MeasureAngle, testPrioritizedSelectionUnreadableDirectionRejected)
     EXPECT_FALSE(Measure::MeasureAngle::isPrioritizedSelection(selection));
 }
 
+// A round face beside a wall its axis runs along: the axis is at 90 to the wall's
+// normal but at 0 to the wall, so the angle would read 0 and distance is meant.
+TEST_F(MeasureAngle, testPrioritizedSelectionAxisAlongAPlaneFallsToDistance)
+{
+    auto cylinder = addFeature("Cylinder", makeCylinderFace(1.0, 4.0));
+    auto wall = addFeature("Wall", makePlaneFace(gp_Dir(1.0, 0.0, 0.0)));
+    auto edge = addFeature("Edge", makeLine(gp_Pnt(2.0, 0.0, 0.0), gp_Pnt(2.0, 0.0, 1.0)));
+
+    const App::MeasureSelection roundAndWall {
+        {App::SubObjectT(cylinder, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(wall, "Face1"), Base::Vector3d()}
+    };
+    const App::MeasureSelection wallAndRound {
+        {App::SubObjectT(wall, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(cylinder, "Face1"), Base::Vector3d()}
+    };
+    const App::MeasureSelection edgeAndWall {
+        {App::SubObjectT(edge, "Edge1"), Base::Vector3d()},
+        {App::SubObjectT(wall, "Face1"), Base::Vector3d()}
+    };
+
+    EXPECT_FALSE(Measure::MeasureAngle::isPrioritizedSelection(roundAndWall));
+    EXPECT_FALSE(Measure::MeasureAngle::isPrioritizedSelection(wallAndRound));
+    EXPECT_FALSE(Measure::MeasureAngle::isPrioritizedSelection(edgeAndWall));
+}
+
+// An axis that crosses a plane, square or slanted, still gets the angle.
+TEST_F(MeasureAngle, testPrioritizedSelectionAxisCrossingAPlane)
+{
+    auto cylinder = addFeature("Cylinder", makeCylinderFace(1.0, 4.0));
+    auto floor = addFeature("Floor", makePlaneFace(gp_Dir(0.0, 0.0, 1.0)));
+    auto slope = addFeature("Slope", makePlaneFace(gp_Dir(0.0, 1.0, 1.0)));
+
+    const App::MeasureSelection square {
+        {App::SubObjectT(cylinder, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(floor, "Face1"), Base::Vector3d()}
+    };
+    const App::MeasureSelection slanted {
+        {App::SubObjectT(cylinder, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(slope, "Face1"), Base::Vector3d()}
+    };
+
+    EXPECT_TRUE(Measure::MeasureAngle::isPrioritizedSelection(square));
+    EXPECT_TRUE(Measure::MeasureAngle::isPrioritizedSelection(slanted));
+}
+
+// Two planes, as before: at a corner the angle, facing each other the distance.
+TEST_F(MeasureAngle, testPrioritizedSelectionTwoPlanes)
+{
+    auto wallX = addFeature("WallX", makePlaneFace(gp_Dir(1.0, 0.0, 0.0)));
+    auto wallY = addFeature("WallY", makePlaneFace(gp_Dir(0.0, 1.0, 0.0)));
+    auto facing = addFeature("Facing", makePlaneFace(gp_Dir(-1.0, 0.0, 0.0)));
+
+    const App::MeasureSelection corner {
+        {App::SubObjectT(wallX, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(wallY, "Face1"), Base::Vector3d()}
+    };
+    const App::MeasureSelection parallel {
+        {App::SubObjectT(wallX, "Face1"), Base::Vector3d()},
+        {App::SubObjectT(facing, "Face1"), Base::Vector3d()}
+    };
+
+    EXPECT_TRUE(Measure::MeasureAngle::isPrioritizedSelection(corner));
+    EXPECT_FALSE(Measure::MeasureAngle::isPrioritizedSelection(parallel));
+}
+
 // NOLINTEND(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)

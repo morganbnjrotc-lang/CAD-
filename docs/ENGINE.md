@@ -609,7 +609,7 @@ Each step done in the app with these clicks and keys first, on the probe's engin
     Save to Library: kept in My Parts. File › Export: the design as STEP, the piston as STL; the threads modeled in
     the files.
 
-Found while checking, and fixed before the user got it (POLISH #171–#180, #182, #183):
+Found while checking, and fixed before the user got it (POLISH #171–#183):
 
 - A sketch Chamfer typed 1/16 left each corner free: its setback is dimensioned now, as Fillet's rounds are (#171,
   a core edit). A new text went to the middle of the whole view, half under the Tasks panel: it goes to the middle
@@ -630,6 +630,5 @@ Found while checking, and fixed before the user got it (POLISH #171–#180, #182
 - Save to Library on the saved engine's piston kept nothing and said nothing: the library's file is saved once
   before the part is copied in (#182).
 - Material's list of materials started folded away under a single line: it opens the first time (#183).
-
-Logged: FreeCAD's Measure shows an angle (0.00 deg) for a round face and a wall its axis runs along; its Mode list,
-Distance, gives the room (#181).
+- Measure showed an angle (0.00 deg) for a round face and a wall its axis runs along: a line and a plane get the
+  angle only when the line crosses the plane (#181, a core edit, asked first).
