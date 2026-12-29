@@ -41,6 +41,14 @@ the unfolders carry the Lesser one. Code under the GPL in our app would put the 
   the bend's length out of the sheet on both sides, so laid flat it is the sheet it was. The strip under a bend is
   wrapped with its holes and slanted sides. Which piece stays still is kept as a point far from the lines, so dragging
   a line doesn't swap the sides. The lines of one Fold share an angle and a way to fold; a line on a piece another Fold
-  has moved is sketched on that piece. Fold and Flat Pattern both start at K 0.44; a sheet folded with one and laid flat
+  has moved is sketched on that piece. Fold and Flat Pattern both start at the metal's K, or 0.44;
+  a sheet folded with one and laid flat
   with another comes out a little longer or shorter.
-- A list of metals comes next.
+- `studio.services.metals` (2026-12-29): a list of metals. Picked once for a part, it sets the thickness of the sheet
+  (the Extrude's length, where that is a plain number), the radius of its bends and the K factor of its folds and flat
+  patterns. It is kept in plain properties on the Body, not as formulas: the features stay editable as they were, and a
+  Body can't be linked to by its own features. A bend whose radius was typed (`OwnRadius`) keeps it. Steel, galvanized
+  and stainless gauges are from the usual US charts (two published ones, Metal Supermarkets' and CNCCookbook's, agree);
+  aluminum, copper and brass go by decimal thickness. The K factors are the common air-bending table's (0.40 soft,
+  0.43 steel, 0.45 stainless); the radii are rules of thumb on which sources differ (5052 1 to 1.5 times the thickness,
+  6061-T6 3 to 8). They are where to start, and a shop's own numbers can be remembered over them.

@@ -392,7 +392,7 @@ sketch as thin as the metal, or bring one in from a file.
 | 6.2 | **Flange:** a wall folded up from each edge clicked: length, angle, bend radius, how far it stays from the edge's ends, and by itself a notch beside the bend there (seam relief). | Built 2026-12-28; the user tries it |
 | 6.3 | **Where the bend goes and corners:** the part's outside size kept instead of growing by the bend; walls that meet at a corner cut to a miter with a gap. | Built 2026-12-28: a box folded from four edges closes at its corners and lays flat without overlap; the user tries it |
 | 6.4 | **Fold along a line:** a line sketched on a flat sheet folds it there; the line dragged moves the fold. | Built 2026-12-29: the fold follows the line; the flat pattern is the sheet it was; the user tries it |
-| 6.5 | **Shops' settings:** a list of metals with thickness, bend radius and K factor, picked once for a part. | Flange starts from the part's metal |
+| 6.5 | **Shops' settings:** a list of metals with thickness, bend radius and K factor, picked once for a part. | Built 2026-12-29: Flange, Fold and Flat Pattern start from the part's metal, which gives the part its thickness; a shop's own numbers are remembered; the user tries it |
 
 *Tests first:* unfold area equals folded developed area within bend allowance; relief cuts
 generated per seam; DXF output parses.

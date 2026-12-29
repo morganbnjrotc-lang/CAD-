@@ -8,7 +8,7 @@ workbenches not loaded yet; these tests extrude with Part Design, which loads it
 
 import StudioTests.gui.stacks  # noqa: F401  (where a hung test is stuck: STUDIO_STACKS_FILE)
 from StudioTests.gui.test_project_from import ExtrudeUpToAnotherPart, ProjectFromAnotherPart  # noqa: F401
-from StudioTests.gui.test_sheet_metal import FlangeTool, FoldTool, FlatPatternTool  # noqa: F401
+from StudioTests.gui.test_sheet_metal import FlangeTool, FoldTool, MetalTool, FlatPatternTool  # noqa: F401
 from StudioTests.gui.test_context_menu import RightClick  # noqa: F401
 from StudioTests.gui.test_extrude import FinishOrCancel, StaysInStudio, TypedLength  # noqa: F401
 from StudioTests.gui.test_extrude_direction import LettingGo, Typing  # noqa: F401

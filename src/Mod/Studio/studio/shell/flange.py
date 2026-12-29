@@ -4,7 +4,8 @@
 Pick an edge along a thin plate's rim and press Flange (Sheet Metal), or press it first and pick the edge: the wall
 folds up straight away, and each further edge clicked gets one too. The panel sets the length, the angle, the bend's
 inside radius, how far the wall stays from the edge's ends and the notch cut beside the bend there; every change shows
-as it is typed. It starts at 1 in (25 mm) with a radius as big as the metal is thick, which most metal takes.
+as it is typed. It starts at 1 in (25 mm) with the radius of the part's
+metal (Sheet Metal › Metal), or one as big as the metal is thick, which most metal takes.
 OK keeps it as one step to undo, Cancel takes it away; double-click it in the model tree to change it.
 """
 
@@ -15,6 +16,7 @@ from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import flange as service
 from studio.services import icons as icon_service
+from studio.services import metals
 
 SAME = 1e-5  # mm: an edge of the folded part that is one of the sheet's
 WAIT = "Click an edge along the sheet's rim: the top's edge folds up, the bottom's folds down."
@@ -93,7 +95,7 @@ class FlangePanel:
         self.body = body if self.new else flange.getParentGeoFeatureGroup()
         self.doc = self.body.Document
         self.doc_name = self.doc.Name
-        self.radius_typed = not self.new
+        self.radius_typed = not self.new and self.flange.OwnRadius
         self.doc.openTransaction("Flange" if self.new else "Edit Flange")
         self.form = self._build()
         self._picks = _Picks(self)
@@ -121,6 +123,9 @@ class FlangePanel:
                                   "The inside of the bend; about the metal's thickness is safe for most metals")
         self.radius.valueChanged.connect(self._radius_changed)
         rows.addRow("Bend radius", self.radius)
+        metal = metals.of(self.body)
+        if metal is not None:
+            rows.addRow("", QtWidgets.QLabel(f"{metal.metal}, {metal.name}", objectName="flangeMetal"))
         self.position = QtWidgets.QComboBox(objectName="flangePosition")
         self.position.addItems(["Same outside size", "Grows by the bend"])  # as POSITIONS
         self.position.setToolTip("Same outside size: the bend is taken out of the sheet, so the part stays as big as "
@@ -220,7 +225,8 @@ class FlangePanel:
         old = list(self.flange.Edges[1]) if self.flange is not None else []
         edges = old + [s for s in subs if s not in old]
         if self.new and not self.radius_typed:
-            thick = _thickness(feature.Shape, edges[0])
+            metal = metals.of(self.body)
+            thick = metal.radius if metal is not None else _thickness(feature.Shape, edges[0])
             if thick is not None:
                 self.radius.blockSignals(True)
                 self.radius.setProperty("rawValue", thick)
@@ -230,6 +236,7 @@ class FlangePanel:
             if self.flange is None:
                 self.flange = service.make(self.body, feature, edges, **settings)
                 FlangeView(self.flange.ViewObject)
+                self.flange.OwnRadius = self.radius_typed
             else:
                 service.tool(feature.Shape, edges, **settings)
                 self.flange.Edges = (feature, edges)
@@ -266,6 +273,7 @@ class FlangePanel:
             self._show(str(e))
             return
         self.flange.Length, self.flange.Angle, self.flange.Radius = (settings[k] for k in ("length", "angle", "radius"))
+        self.flange.OwnRadius = self.radius_typed
         self.flange.Start, self.flange.End, self.flange.Relief = (settings[k] for k in ("start", "end", "relief"))
         self.flange.Position, self.flange.Closed = settings["position"], settings["gap"] is not None
         if settings["gap"] is not None:

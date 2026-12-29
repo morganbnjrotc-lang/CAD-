@@ -233,6 +233,8 @@ class FlangeFeature:
         add("App::PropertyLength", "Length", "From the outside of the sheet to the wall's end", 20.0)
         add("App::PropertyAngle", "Angle", "How far the wall folds from flat", 90.0)
         add("App::PropertyLength", "Radius", "The bend's inside radius", 1.0)
+        add("App::PropertyBool", "OwnRadius", "The radius was typed for this bend: it stays when the part's metal changes",
+            False)
         add("App::PropertyLength", "Start", "How far from the edge's one end the wall starts", 0.0)
         add("App::PropertyLength", "End", "How far from the edge's other end the wall stops", 0.0)
         if not hasattr(obj, "Relief"):

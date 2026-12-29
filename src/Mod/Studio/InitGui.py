@@ -765,6 +765,30 @@ class _Flange:
         flange.start()
 
 
+class _Metal:
+    """The metal a sheet metal part is made of (PLAN 6.5, docs/adr/0044)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Metal",
+            "ToolTip": "What a sheet metal part is made of: pick the metal and its thickness from a list, and the part, "
+                       "its bends and its flat pattern go by it",
+            "Pixmap": icons.icon_path("metal"),
+        }
+
+    def IsActive(self):
+        from studio.shell import metal
+
+        return metal.can_start()
+
+    def Activated(self):
+        from studio.shell import metal
+
+        metal.start()
+
+
 class _Fold:
     """A sheet folded along a sketched line (PLAN 6.4, docs/adr/0044)."""
 
@@ -990,6 +1014,7 @@ FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
 FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Align", _Align())
 FreeCADGui.addCommand("Studio_Flange", _Flange())
+FreeCADGui.addCommand("Studio_Metal", _Metal())
 FreeCADGui.addCommand("Studio_Fold", _Fold())
 FreeCADGui.addCommand("Studio_FlatPattern", _FlatPattern())
 FreeCADGui.addCommand("Studio_Clone", _Clone())

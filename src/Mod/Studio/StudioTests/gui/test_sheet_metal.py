@@ -13,14 +13,17 @@ import FreeCAD
 import FreeCADGui
 import Part
 import StudioGui
+from PySide import QtWidgets  # FreeCAD's PySide shim
 from pivy import coin  # noqa: F401  (FreeCAD hands out Coin nodes only once pivy is loaded)
 
 from StudioTests.gui.sketch_input import settle
 from studio.services import units as unit_service
+from studio.services import metals
 from studio.services.settings import Settings
 from studio.shell import flange as flange_shell
 from studio.shell import flat_pattern as flat_shell
 from studio.shell import fold as fold_shell
+from studio.shell import metal as metal_shell
 from studio.shell import units
 
 V = FreeCAD.Vector
@@ -48,7 +51,8 @@ class _Plate(unittest.TestCase):
         settle(200)
 
     def close(self):
-        for panel in (flange_shell.current_panel(), fold_shell.current_panel(), flat_shell.current_panel()):
+        for panel in (flange_shell.current_panel(), fold_shell.current_panel(), metal_shell.current_panel(),
+                      flat_shell.current_panel()):
             if panel is not None:
                 panel.reject()
                 settle(50)
@@ -258,6 +262,113 @@ class FoldTool(_Plate):
         panel.reject()
         settle(100)
         self.assertAlmostEqual(made.Angle.Value, 90)
+
+
+class MetalTool(_Plate):
+    def setUp(self):
+        super().setUp()
+        for setting in (metals.OWN, metals.LAST):
+            self.addCleanup(Settings().set, setting, Settings().get(setting))
+            Settings().reset(setting)
+
+    def start(self):
+        FreeCADGui.runCommand("Studio_Metal", 0)
+        settle(300)
+        panel = metal_shell.current_panel()
+        self.assertIsNotNone(panel, "no Metal panel")
+        end = time.perf_counter() + 5
+        while not panel.form.isVisible() and time.perf_counter() < end:  # reopened, it comes up a little later
+            settle(20)
+        self.assertTrue(panel.form.isVisible())
+        return panel
+
+    def test_picked_and_the_part_follows(self):
+        made = self.bracket()
+        panel = self.start()
+        self.assertEqual(panel.size.currentText(), "11 gauge (0.1196 in)", "the nearest to 1/8 in")
+        self.assertIn("now 0.1196 in thick; it was 0.125 in", panel.note.text())
+        panel.size.setCurrentText("16 gauge (0.0598 in)")
+        settle(200)
+        self.assertAlmostEqual(self.plate.Height.Value, 0.0598 * INCH, 6)
+        self.assertAlmostEqual(made.Radius.Value, 0.0598 * INCH, 6)
+        self.assertIn("Its bend takes this radius", panel.note.text())
+        self.assertEqual(panel.problem.text(), "")
+        self.assertIn("0.0598", panel.radius.findChild(QtWidgets.QLineEdit).text(), "not rounded to 0.06")
+        self.assertFalse(panel.other.isVisible() or panel.remember_button.isVisible())
+        panel.accept()
+        settle(200)
+        self.assertEqual(metals.of(self.body).name, "16 gauge")
+        FreeCADGui.runCommand("Studio_FlatPattern", 0)
+        flat = flat_shell.current_panel()
+        self.assertAlmostEqual(flat.k.value(), 0.43)
+        self.assertIn("Mild steel, 16 gauge", flat.what.text())
+        flat.reject()
+        settle(100)
+        self.doc.undo()
+        self.assertIsNone(metals.of(self.body), "one step to undo")
+        self.assertAlmostEqual(self.plate.Height.Value, INCH / 8, 6)
+
+    def test_cancel_leaves_the_part(self):
+        self.start().reject()
+        settle(100)
+        self.assertIsNone(metals.of(self.body))
+        self.assertAlmostEqual(self.plate.Height.Value, INCH / 8, 6)
+
+    def test_flange_starts_from_it(self):
+        """PLAN 6.5."""
+        panel = self.start()
+        panel.metal.setCurrentText("Aluminum 6061-T6")
+        settle(200)
+        panel.accept()
+        settle(200)
+        radius = metals.of(self.body).radius
+        self.assertAlmostEqual(radius, 4 * INCH / 8, 6)
+        thick = self.plate.Height.Value / INCH
+        made = self.bracket_at(thick)
+        self.assertAlmostEqual(made.Radius.Value, radius, 6)
+        self.assertFalse(made.OwnRadius)
+
+    def bracket_at(self, thick):
+        self.pick(self.plate, self.edge(self.plate, 3, 1, thick))
+        FreeCADGui.runCommand("Studio_Flange", 0)
+        settle(300)
+        panel = flange_shell.current_panel()
+        self.assertEqual(panel.form.findChild(type(panel.problem), "flangeMetal").text(), "Aluminum 6061-T6, 0.125 in")
+        panel.accept()
+        settle(200)
+        return self.body.Tip
+
+    def test_a_shops_own_numbers_remembered(self):
+        panel = self.start()
+        self.assertTrue(StudioGui.set_field("metalRadius", 2.0))
+        settle(200)
+        self.assertTrue(panel.remember_button.isVisible())
+        panel.remember_button.click()
+        settle(200)
+        self.assertFalse(panel.remember_button.isVisible())
+        self.assertTrue(panel.usual_button.isVisible())
+        panel.accept()
+        settle(200)
+        panel = self.start()
+        self.assertAlmostEqual(float(panel.radius.property("rawValue")), 2.0)
+        panel.usual_button.click()
+        settle(200)
+        self.assertAlmostEqual(float(panel.radius.property("rawValue")), 0.1196 * INCH, 6)
+
+    def test_another_thickness(self):
+        panel = self.start()
+        panel.size.setCurrentIndex(panel.size.count() - 1)
+        settle(100)
+        self.assertTrue(panel.other.isVisible())
+        self.assertTrue(StudioGui.set_field("metalOther", 0.07 * INCH))
+        settle(200)
+        self.assertAlmostEqual(self.plate.Height.Value, 0.07 * INCH, 6)
+        self.assertAlmostEqual(float(panel.radius.property("rawValue")), 0.07 * INCH, 6)
+        panel.accept()
+        settle(200)
+        panel = self.start()
+        self.assertTrue(panel.other.isVisible(), "it is the thickness it was, not the nearest in the list")
+        self.assertAlmostEqual(self.plate.Height.Value, 0.07 * INCH, 6)
 
 
 class FlatPatternTool(_Plate):

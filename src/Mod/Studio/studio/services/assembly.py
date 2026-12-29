@@ -26,7 +26,7 @@ JOINTS = "Assembly::JointGroup"
 BODY = "PartDesign::Body"
 # Studio's tools that model in a part, besides Part Design's (whose New Body makes a part instead).
 MODELING = frozenset({"Sketcher_NewSketch", "Studio_Thread", "Studio_Emboss", "Studio_Pipe", "Studio_HoleChamfer",
-                      "Studio_Spline3D", "Studio_Flange", "Studio_Fold"})
+                      "Studio_Spline3D", "Studio_Flange", "Studio_Fold", "Studio_Metal"})
 
 
 def wants_active_part(command):

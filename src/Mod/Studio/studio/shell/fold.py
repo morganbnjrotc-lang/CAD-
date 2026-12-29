@@ -14,6 +14,7 @@ from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import fold as service
 from studio.services import icons as icon_service
+from studio.services import metals
 
 WAIT = ("Click a line sketched across the sheet. None there yet? Press Cancel, sketch a straight line on the sheet's flat "
         "face where it should fold, and press Fold again.")
@@ -94,7 +95,7 @@ class FoldPanel:
         self.body = body if self.new else fold.getParentGeoFeatureGroup()
         self.doc = self.body.Document
         self.doc_name = self.doc.Name
-        self.radius_typed = not self.new
+        self.radius_typed = not self.new and self.fold.OwnRadius
         self.doc.openTransaction("Fold" if self.new else "Edit Fold")
         self.form = self._build()
         self._picks = _Picks(self)
@@ -119,6 +120,9 @@ class FoldPanel:
                                   "The inside of the bend; about the metal's thickness is safe for most metals")
         self.radius.valueChanged.connect(self._radius_changed)
         rows.addRow("Bend radius", self.radius)
+        metal = metals.of(self.body)
+        if metal is not None:
+            rows.addRow("", QtWidgets.QLabel(f"{metal.metal}, {metal.name}", objectName="foldMetal"))
         self.way = QtWidgets.QComboBox(objectName="foldWay")
         self.way.addItems(["Up from the sketch", "Down from the sketch"])
         self.way.setToolTip("Up: toward you, as you look at the sketch. Down: away from you")
@@ -194,8 +198,9 @@ class FoldPanel:
         settings = self._settings()
         try:
             if self.fold is None:
-                self.fold = service.make(self.body, feature, sketch, lines, **settings)
+                self.fold = service.make(self.body, feature, sketch, lines, k=metals.k_for(self.body), **settings)
                 FoldView(self.fold.ViewObject)
+                self.fold.OwnRadius = self.radius_typed
             else:
                 service.check(self.fold, subs=lines, **settings)
                 self.fold.Line = (sketch, lines)
@@ -206,8 +211,9 @@ class FoldPanel:
         self._show_line(True)
 
     def _start_radius(self, feature, sketch, lines):
+        metal = metals.of(self.body)
         try:
-            thick = service.thickness(feature.Shape, sketch, lines)
+            thick = metal.radius if metal is not None else service.thickness(feature.Shape, sketch, lines)
         except ValueError:
             return
         self.radius.blockSignals(True)
@@ -240,6 +246,7 @@ class FoldPanel:
             self._show(str(e))
             return
         self.fold.Angle, self.fold.Radius, self.fold.Down = (settings[k] for k in ("angle", "radius", "down"))
+        self.fold.OwnRadius = self.radius_typed
         self._recompute()
 
     def _recompute(self):

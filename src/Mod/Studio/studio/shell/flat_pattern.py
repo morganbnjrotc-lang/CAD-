@@ -16,6 +16,7 @@ from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import flat_dxf, flat_pattern
 from studio.services import icons as icon_service
+from studio.services import metals
 
 SHOWN = "StudioUnfolding"
 SECONDS = 1.4
@@ -61,7 +62,7 @@ def start():
     if source is None:
         return None
     try:
-        sheet = flat_pattern.sheet(source)
+        sheet = flat_pattern.sheet(source, metals.k_for(source))
     except ValueError as e:
         QtWidgets.QMessageBox.information(FreeCADGui.getMainWindow(), "Flat Pattern", f"{e}\n\n"
                                           "It works on one thickness of metal, flat but for plain round bends.")
@@ -265,9 +266,12 @@ class Panel:
             exact = "/" not in text and unit and factor  # 1/8 in is 0.125, not 0.12
             return f"{round(length / factor, 3):g} {unit}" if exact else text
 
+        metal, made_of = metals.of(self.source), ""
+        if metal is not None:
+            made_of = f" ({metal.metal}, {metal.name})"
         count = len(self.sheet.bends)
         self.what.setText(f"<b>{self.source.Label}</b> laid flat is <b>{said(box.XLength)} × {said(box.YLength)}</b>, "
-                          f"{said(self.sheet.thickness)} thick, with {count} bend{'' if count == 1 else 's'}.")
+                          f"{said(self.sheet.thickness)} thick{made_of}, with {count} bend{'' if count == 1 else 's'}.")
         self.legend.setText(_legend(self.sheet.bends))
         self.legend.setVisible(count > 0)
         self.problem.setText("Laid flat it overlaps itself, so it can't be cut from one piece." if self.flat.overlaps

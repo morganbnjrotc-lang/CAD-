@@ -323,6 +323,8 @@ class FoldFeature:
         add("App::PropertyLinkSub", "Line", "The sketch whose lines the sheet folds along, or some of its lines")
         add("App::PropertyAngle", "Angle", "How far the sheet folds from flat", 90.0)
         add("App::PropertyLength", "Radius", "The bend's inside radius", 1.0)
+        add("App::PropertyBool", "OwnRadius", "The radius was typed for this bend: it stays when the part's metal changes",
+            False)
         add("App::PropertyBool", "Down", "Folds away from the side the sketch is seen from", False)
         add("App::PropertyVector", "Held", "A point on the piece of the sheet that stays put")
         add("App::PropertyFloat", "KFactor", "Where in the metal the line is that doesn't stretch, from the inside of the "
@@ -352,15 +354,15 @@ def _asked(obj):
     return drawn(sketch, subs), seen_from(sketch), obj.Angle.Value, obj.Radius.Value, obj.Down
 
 
-def make(body, feature, sketch, subs=(), angle=90.0, radius=1.0, down=False):
+def make(body, feature, sketch, subs=(), angle=90.0, radius=1.0, down=False, k=unfold.K_FACTOR):
     """A Fold in `body` of `feature`'s sheet along `sketch`'s lines (`subs`: only those), the largest piece staying."""
     lines, normal = drawn(sketch, subs), seen_from(sketch)
-    folded(feature.Shape, lines, normal, angle, radius, down)  # says what is wrong before anything is made
-    held = spots(feature.Shape, lines, normal, angle, radius, down)[0]
+    folded(feature.Shape, lines, normal, angle, radius, down, k=k)  # says what is wrong before anything is made
+    held = spots(feature.Shape, lines, normal, angle, radius, down, k)[0]
     made = body.newObject(KIND, "Fold")
     FoldFeature(made)
     made.Line = (sketch, list(subs))
-    made.Angle, made.Radius, made.Down, made.Held = angle, radius, down, held
+    made.Angle, made.Radius, made.Down, made.Held, made.KFactor = angle, radius, down, held, k
     return made
 
 

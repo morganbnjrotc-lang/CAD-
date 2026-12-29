@@ -38,6 +38,7 @@ from StudioTests.test_align import Aligned, InTheAssembly as AlignInTheAssembly,
 from StudioTests.test_unfold import Unfolded, Unfolding  # noqa: F401
 from StudioTests.test_flange import Corners as FlangeCorners, Folded, Refused as FlangeRefused  # noqa: F401
 from StudioTests.test_fold import AlongALine, Ready as FoldReady, Refused as FoldRefused  # noqa: F401
+from StudioTests.test_metals import ForAPart as MetalForAPart, TheList as MetalList  # noqa: F401
 from StudioTests.test_flat_dxf import Dxf  # noqa: F401
 from StudioTests.test_flat_pattern import Kept, Overlapping  # noqa: F401
 from StudioTests.test_project_from import AnotherPart, InADesign, UpToAnotherPart  # noqa: F401
