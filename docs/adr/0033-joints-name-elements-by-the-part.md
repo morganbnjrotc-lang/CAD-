@@ -38,3 +38,6 @@ keep working with whatever names they have.
 - Tests: `test_library.py` (the user's four screws at a 4 × 2.5 × 1/2 in plate's corners, each in its own hole;
   red before: the third screw in the fourth hole). All of `TestStudioApp` (snap, joints, interactions, motion,
   explode) passes with the new names.
+- A part linked from its own file (the engine's spark plug): since 2026-12-28 a new joint names it by the part too.
+  Named by its feature, the feature's own turn counted twice and the part went to the wrong place (polish #195). Joints
+  already saved by the feature are left so by `migrate`: their offset makes up for that turn.

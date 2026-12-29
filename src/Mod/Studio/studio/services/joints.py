@@ -126,15 +126,10 @@ def _by_part(part, element):
     """`element` as FreeCAD's own joints keep it: a body's by the body ("Edge12"), not by its tip feature
     ("Hole002.Edge12"). FreeCAD reads a feature named there as the body anyway (fixBodyExtraFeatureInSub), but
     then its element names can't follow the body as it changes: a screw's joint went on to the next hole made in
-    the plate, two screws in one hole (the user's try-out, 2026-12-05). A link to a body of the design is the same
-    (Clone's copy, engine batch 9); one to a part in its own file (a Library part inserted linked) is kept as made:
-    named by the link, FreeCAD's solver no longer met the engine's spark plug's joint. A sketch's ("Sketch.Vertex1")
-    is kept."""
-    body = part
-    if getattr(part, "TypeId", "") == "App::Link":
-        body = part.getLinkedObject()
-        if body is None or body.Document != part.Document:
-            return element
+    the plate, two screws in one hole (the user's try-out, 2026-12-05). A link to a body is the same: Clone's copy
+    (engine batch 9), and a part in its own file, whose feature's own turn FreeCAD counted twice when named there
+    (POLISH #195). A sketch's ("Sketch.Vertex1") is kept."""
+    body = part.getLinkedObject() if getattr(part, "TypeId", "") == "App::Link" else part
     if getattr(body, "TypeId", "") != "PartDesign::Body" or "." not in element:
         return element
     import UtilsAssembly  # FreeCAD's Assembly
@@ -320,6 +315,11 @@ def _fitting(part, plain, frame):
     return None
 
 
+def _in_its_own_file(part):
+    linked = part.getLinkedObject() if getattr(part, "TypeId", "") == "App::Link" else None
+    return linked is not None and linked.Document != part.Document
+
+
 def migrate(doc):
     """The design's joints saved before 2026-12-05 (docs/adr/0033), naming a body's elements through its features
     ("Hole001.Edge12"), named as FreeCAD's own are ("Edge12"): what they point at now (FreeCAD reads them so), then
@@ -336,6 +336,8 @@ def migrate(doc):
             if not ref or ref[0] is None:
                 continue
             part, subs = ref[0], list(ref[1])
+            if _in_its_own_file(part):
+                continue  # its offset makes up for the feature's turn, counted twice (the engine's spark plug)
             plain = [_by_part(part, sub) for sub in subs]
             if plain != subs:
                 fixed[name] = (part, plain)

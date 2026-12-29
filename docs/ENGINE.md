@@ -639,9 +639,9 @@ The user tried steps 51–54; step 55 not on their engine. Step 54 "looks good".
 
 - Step 51: Section View wasn't under Display, where the page said: it is now (#184). The text was hard to center: a new
   one starts in the middle of the closed shape there and grows about its middle, and Center in Shape (#185). Validate
-  Sketch counted a text's letters as 75 mistakes (#186, open).
-- Step 52: drawing in line with a point hovered, as Fusion's (#187, open); Join refused where a construction line ends
-  too (#188, open).
+  Sketch counted a text's letters as 75 mistakes: left out now (#186, core).
+- Step 52: drawing in line with a point, as Fusion's: rest the pointer on it, move away level or plumb (#187, core).
+  Join refused where a construction line ends too: it is left out now (#188, core).
 - Step 53: "it worked but some errors popped up": three joints in error at the new bore, put right now as they are
   recomputed (#189). On this engine a 1 5/8 in barrel reaches the cylinder's screw holes.
 - Step 55: exploded, "some of the parts are inside each other": 14 pairs, none now (#192). The spark plug goes up out

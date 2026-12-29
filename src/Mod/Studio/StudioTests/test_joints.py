@@ -754,10 +754,11 @@ class ByThePart(unittest.TestCase):
         copy = assembly.another(self.body)
         self.assertEqual(joints._reference((copy, ["Box.Face1"])), [copy, ["Face1", "Face1"]])
 
-    def test_a_part_linked_from_its_own_file_kept_as_it_was(self):
-        """A Library part inserted linked, from its own file (the engine's spark plug, batch 7): its joints keep
-        naming its element by its feature, as they were made. Named by the link, FreeCAD's solver no longer met the
-        spark plug's joint, and every joint panel said "Over-constrained" (found checking engine batch 9)."""
+    def test_a_part_linked_from_its_own_file(self):
+        """A part linked from its own file (the engine's spark plug, batch 7): a new joint names its element by the
+        part too. Named by its feature, FreeCAD counted the feature's own turn twice and put the part in the wrong
+        place (POLISH #195). A joint saved named by the feature stays so: its offset makes up for that turn, and named
+        by the part, FreeCAD's solver no longer met it (found checking engine batch 9)."""
         other = FreeCAD.newDocument(f"Plug_{uuid.uuid4().hex[:8]}")
         self.addCleanup(FreeCAD.closeDocument, other.Name)
         plug = other.addObject("PartDesign::Body", "Body")
@@ -772,7 +773,7 @@ class ByThePart(unittest.TestCase):
         link.LinkedObject = plug
         assembly.assembly_of(self.doc).addObject(link)
         self.doc.recompute()
-        self.assertEqual(joints._reference((link, ["Thread.Edge2"])), [link, ["Thread.Edge2", "Thread.Edge2"]])
+        self.assertEqual(joints._reference((link, ["Thread.Edge2"])), [link, ["Edge2", "Edge2"]])
         joint = joints.make(self.doc, "Rigid", (self.body, ["Box.Face6"]), (link, ["Thread.Face5"]))
         joint.Reference2 = (link, ["Thread.Face5", "Thread.Face5"])  # as batch 7 made the spark plug's
         self.assertEqual(joints.migrate(self.doc), [])
@@ -938,7 +939,7 @@ class LinkedFromItsFile(unittest.TestCase):
     """A part linked from its own file, its shape made turned in it (the engine's spark plug): its spots are named by
     the feature ("Thread.Edge2"), and `outside` counted the feature's turn twice, so the exploded plug left sideways."""
 
-    def test_its_spot_faces_out_as_its_face_does(self):
+    def linked(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         plug = FreeCAD.newDocument(f"Plug_{uuid.uuid4().hex[:8]}")
@@ -956,8 +957,25 @@ class LinkedFromItsFile(unittest.TestCase):
         (part,) = assembly.insert(doc, plug.FileName, link=True)
         doc.recompute()
         part.Placement = FreeCAD.Placement(V(40, 0, 0), FreeCAD.Rotation(Z, 30))
+        return part
+
+    def test_its_spot_faces_out_as_its_face_does(self):
+        part = self.linked()
         for element in ("Thread.Face2", "Thread.Face3"):
             with self.subTest(element=element):
                 faces = part.getSubObject(element).normalAt(0, 0)
                 out = joints.outside((part, [element, element]))
                 self.assertTrue(out.isEqual(faces, 1e-9), f"{out}, the face's is {faces}")
+
+    def test_joined_by_its_end_it_stands_there(self):
+        """Its cylinder lies along y in its file; its end joined to a block's top: it stands on the block (it lay 12 mm
+        above, POLISH #195)."""
+        part = self.linked()
+        block = part.Document.getObject("Body")
+        joint = joints.make(part.Document, "Rigid", (block, ["Box.Face6"]), (part, ["Thread.Face3"]))
+        part.Document.recompute()
+        self.assertTrue(joints.is_met(joint))
+        box = part.getSubObject("Thread.").BoundBox
+        self.assertAlmostEqual(box.ZMin, block.Shape.BoundBox.ZMax, places=6)
+        self.assertAlmostEqual(box.ZLength, 10, places=6, msg="upright")
+        self.assertTrue(V(box.Center.x, box.Center.y, 0).isEqual(V(5, 5, 0), 1e-6), f"in the middle: {box}")

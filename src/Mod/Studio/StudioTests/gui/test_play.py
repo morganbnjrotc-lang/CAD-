@@ -16,7 +16,7 @@ from pivy import coin  # noqa: F401  (FreeCAD hands out Coin nodes only once piv
 
 from StudioTests.gui.sketch_input import settle
 from StudioTests.test_interactions import _Design
-from StudioTests.test_joints import Mended
+from StudioTests import test_joints
 from studio.services import assembly, interactions, library
 from studio.shell import play as shell
 
@@ -158,9 +158,12 @@ if __name__ == "__main__":
 
 
 
-class MendedInTheApp(Mended):
+class MendedInTheApp(test_joints.Mended):
     """In the app a joint whose spot was lost is mended once the part is recomputed (engine batch 10: the tappet's
     Helix deleted)."""
+
+    # Headless only: here the joint is mended as the part is recomputed (batch 11), so its spot is never found lost
+    test_a_joint_whose_spot_was_lost_is_named_again_where_it_was = None
 
     def test_a_feature_deleted_leaves_its_joints_holding(self):
         self.delete_lug()
