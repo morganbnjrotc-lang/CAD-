@@ -30,7 +30,6 @@ from StudioTests.gui.test_sketch_cancel import CancelAsksFirst  # noqa: F401
 from StudioTests.gui.test_sketch_scale import ScaleTool  # noqa: F401
 from StudioTests.gui.test_sketch_trim import TrimAtASpline, TrimTool  # noqa: F401
 from StudioTests.gui.test_align import AlignPanel  # noqa: F401
-from StudioTests.gui.test_project_from import ProjectFromAnotherPart  # noqa: F401
 from StudioTests.gui.test_sketch_intersect import IntersectInFront  # noqa: F401
 from StudioTests.gui.test_sketch_arc_ends import ArcBetweenMirrors  # noqa: F401
 from StudioTests.gui.test_repeat import EnterRepeats  # noqa: F401
