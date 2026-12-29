@@ -34,6 +34,9 @@ from StudioTests.test_units import Choice, FreeCADUnitSettings, Schemas  # noqa:
 from StudioTests.test_tasks_panel import FitsItsTask, FreeCADPanelSettings, Size  # noqa: F401
 from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # noqa: F401
 from StudioTests.test_extrude_direction import CutPicked, Switching, WhenToSwitch  # noqa: F401
+from StudioTests.test_align import Aligned, InTheAssembly as AlignInTheAssembly, Spots as AlignSpots, WhatMoves  # noqa: F401
+from StudioTests.test_project_from import AnotherPart, InADesign, UpToAnotherPart  # noqa: F401
+from StudioTests.test_trim import PastTheEnd as TrimPastTheEnd  # noqa: F401
 from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: F401
 from StudioTests.test_new_features import HoleStart, Names as NewFeatureNames  # noqa: F401
 from StudioTests.test_revolve_axis import MadeRevolve, StartAxis as RevolveStartAxis  # noqa: F401

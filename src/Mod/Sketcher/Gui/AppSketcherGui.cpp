@@ -95,6 +95,16 @@ public:
             "\n"
             "True while a tool (Line, Dimension...) is on in the sketch being edited.\n"
         );
+        // A&B CAD (CORE_PATCHES.md): Project takes another part's geometry too, through what is set here.
+        add_varargs_method(
+            "setOutsideProjector",
+            &Module::setOutsideProjectorPy,
+            "setOutsideProjector(callable or None)\n"
+            "\n"
+            "What Project and Intersect call for geometry the sketch can't take itself (another part's):\n"
+            "callable(sketch, root, subname, defining, intersection). It raises ValueError, with the words\n"
+            "to show, when it can't. None: such geometry is refused.\n"
+        );
         initialize("This module is the SketcherGui module.");  // register with Python
     }
 
@@ -112,6 +122,19 @@ private:
         }
 
         throw Py::RuntimeError("finding the Model TreeWidget failed");
+    }
+
+    Py::Object setOutsideProjectorPy(const Py::Tuple& args)
+    {
+        PyObject* projector;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &projector)) {
+            throw Py::Exception();
+        }
+        if (projector != Py_None && !PyCallable_Check(projector)) {
+            throw Py::TypeError("expected a callable or None");
+        }
+        SketcherGui::setOutsideProjector(Py::Object(projector));
+        return Py::None();
     }
 
     Py::Object isSketchToolActive(const Py::Tuple& /*args*/)

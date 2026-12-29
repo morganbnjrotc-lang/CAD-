@@ -12,12 +12,16 @@ studio.services.panel_titles).
 
 Rectangular Pattern, Draft and Multi-Transform are laid out Inventor's way, with a toolbar in the view
 (studio.viewmodels.feature_layouts; ADR 0039): Extrude, Cut and the Revolves are studio.shell.extrude_direction's.
+
+A face of another part picked for a panel's reference (Extrude's Up To Face) counts where that part is, through the
+same reference Project makes (studio.services.project_from, POLISH #200; `PartDesignGui.setOutsideReference`, a core
+patch).
 """
 
 import FreeCADGui
 from PySide import QtCore  # FreeCAD's PySide shim
 
-from studio.services import panel_titles
+from studio.services import panel_titles, project_from
 
 PICKING = {"PartDesign::Fillet", "PartDesign::Chamfer", "PartDesign::Thickness"}  # open ready to pick edges, faces
 
@@ -33,12 +37,21 @@ class _EditObserver:
             draft = view_provider.Object
             QtCore.QTimer.singleShot(0, lambda: _hinge(draft))
         if type_id.startswith("PartDesign::"):
+            _take_other_parts()
             QtCore.QTimer.singleShot(0, lambda: _retitle(type_id))
         from studio.viewmodels import feature_layouts
 
         layout = feature_layouts.for_type(type_id)
         if layout is not None and not layout.outputs:  # with Output: extrude_direction's
             QtCore.QTimer.singleShot(0, lambda: _restyle(layout))
+
+
+def _take_other_parts():
+    """Set as a panel opens: FreeCAD's Part Design is loaded then, and isn't at the start (startup time)."""
+    import PartDesignGui
+
+    if hasattr(PartDesignGui, "setOutsideReference"):  # a build without the core patch: FreeCAD's way
+        PartDesignGui.setOutsideReference(project_from.stand_in)
 
 
 def _start_picking():

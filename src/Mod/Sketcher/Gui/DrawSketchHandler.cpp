@@ -151,10 +151,11 @@ inline void ViewProviderSketchDrawSketchHandlerAttorney::drawLineExtensionAutoCo
 inline void ViewProviderSketchDrawSketchHandlerAttorney::drawParallelPerpendicularHint(
     ViewProviderSketch& vp,
     const std::vector<Base::Vector2d>& HintLines,
-    int activeLineIndex
+    int activeLineIndex,
+    const std::vector<Base::Vector2d>& squareMark
 )
 {
-    vp.drawParallelPerpendicularHint(HintLines, activeLineIndex);
+    vp.drawParallelPerpendicularHint(HintLines, activeLineIndex, squareMark);
 }
 
 inline bool ViewProviderSketchDrawSketchHandlerAttorney::isLineExtensionAutoConstraintHintVisible(
@@ -861,18 +862,29 @@ void DrawSketchHandler::renderDirectionalAutoConstraintHints() const
 
     const double halfLength = 1000.0 * sketchgui->getScaleFactor();
     std::vector<Base::Vector2d> hintLines;
-    int activeLineIndex = -1;
+    // Studio (POLISH #198): several may be active, drawn last; and a square corner's mark
+    std::vector<Base::Vector2d> activeLines;
+    std::vector<Base::Vector2d> squareMark;
+    auto addLine = [&](const Base::Vector2d& through, const Base::Vector2d& along, bool active) {
+        auto& lines = active ? activeLines : hintLines;
+        lines.push_back(through - halfLength * along);
+        lines.push_back(through + halfLength * along);
+    };
 
     if (tangentAutoConstraintHint.isValid) {
-        hintLines.push_back(
-            tangentAutoConstraintHint.start - halfLength * tangentAutoConstraintHint.direction
+        addLine(
+            tangentAutoConstraintHint.start,
+            tangentAutoConstraintHint.direction,
+            tangentAutoConstraintHint.isActive
         );
-        hintLines.push_back(
-            tangentAutoConstraintHint.start + halfLength * tangentAutoConstraintHint.direction
-        );
-        if (tangentAutoConstraintHint.isActive) {
-            activeLineIndex = 0;
-        }
+    }
+
+    Base::Vector2d segmentStart;
+    const bool drawing = getStartPointOfCurrentSegment(segmentStart);
+    if (drawing && heldAlongAxis != Sketcher::None) {
+        const bool level = heldAlongAxis == Sketcher::Horizontal;
+        addLine(segmentStart, Base::Vector2d(level ? 1. : 0., level ? 0. : 1.), true);
+        squareMark = squareMarkAt(segmentStart);
     }
 
     if (parallelPerpendicularRefGeoId != GeoEnum::GeoUndef) {
@@ -887,21 +899,125 @@ void DrawSketchHandler::renderDirectionalAutoConstraintHints() const
             if (lineDir.Sqr() > Precision::SquareConfusion()) {
                 lineDir.Normalize();
                 const Base::Vector2d perpDir(-lineDir.y, lineDir.x);
-                const int firstReferenceLineIndex = static_cast<int>(hintLines.size() / 2);
 
-                hintLines.push_back(startPoint - halfLength * lineDir);
-                hintLines.push_back(startPoint + halfLength * lineDir);
-                hintLines.push_back(startPoint - halfLength * perpDir);
-                hintLines.push_back(startPoint + halfLength * perpDir);
-
-                if (parallelPerpendicularActiveHintLine >= 0) {
-                    activeLineIndex = firstReferenceLineIndex + parallelPerpendicularActiveHintLine;
+                addLine(startPoint, lineDir, parallelPerpendicularActiveHintLine == 0);
+                addLine(startPoint, perpDir, parallelPerpendicularActiveHintLine == 1);
+                if (parallelPerpendicularActiveHintLine == 1) {
+                    squareMark = squareMarkAt(startPoint);
                 }
             }
         }
     }
 
-    drawParallelPerpendicularHint(hintLines, activeLineIndex);
+    const int firstActive = activeLines.empty() ? -1 : static_cast<int>(hintLines.size() / 2);
+    hintLines.insert(hintLines.end(), activeLines.begin(), activeLines.end());
+    drawParallelPerpendicularHint(hintLines, firstActive, squareMark);
+}
+
+std::vector<Base::Vector2d> DrawSketchHandler::squareMarkAt(const Base::Vector2d& start) const
+{
+    std::vector<Base::Vector2d> points;
+    SketchObject* obj = sketchgui->getSketchObject();
+    if (!obj || segmentDirection.Sqr() <= Precision::SquareConfusion()) {
+        return points;
+    }
+    Base::Vector2d along = segmentDirection;
+    along.Normalize();
+    auto mark = [&](const Part::Geometry* geometry) {
+        if (!geometry || !geometry->is<Part::GeomLineSegment>()) {
+            return false;
+        }
+        auto* line = static_cast<const Part::GeomLineSegment*>(geometry);
+        const Base::Vector2d a = toVector2d(line->getStartPoint());
+        const Base::Vector2d b = toVector2d(line->getEndPoint());
+        const bool fromStart = (a - start).Sqr() < Precision::SquareConfusion();
+        if (!fromStart && (b - start).Sqr() >= Precision::SquareConfusion()) {
+            return false;
+        }
+        Base::Vector2d other = fromStart ? b - a : a - b;
+        const double length = other.Length();
+        if (length < Precision::Confusion() || fabs(other * along) / length > 1e-6) {
+            return false;
+        }
+        other.Normalize();
+        // about the size of a cursor, on a short line less
+        const double side = std::min(
+            {1.0 * sketchgui->getScaleFactor(), 0.4 * length, 0.4 * segmentDirection.Length()}
+        );
+        points = {start + side * along, start + side * along + side * other, start + side * other};
+        return true;
+    };
+    for (int geoId = obj->getHighestCurveIndex(); geoId >= 0; --geoId) {
+        if (mark(obj->getGeometry(geoId))) {
+            return points;
+        }
+    }
+    for (int i = 0; i < obj->getExternalGeometryCount(); ++i) {
+        if (mark(obj->getGeometry(GeoEnum::RefExt - i))) {
+            return points;
+        }
+    }
+    return points;
+}
+
+bool DrawSketchHandler::moveAlong(
+    const Base::Vector2d& start,
+    const Base::Vector2d& direction,
+    Base::Vector2d& point
+) const
+{
+    Base::Vector2d projection;
+    projection.ProjectToLine(point - start, direction);
+    Base::Vector2d moved = start + projection;
+    SnapManager* snaps = ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(*sketchgui);
+    if (snaps && !snaps->crossSnappedCurve(start, direction, moved)) {
+        return false;
+    }
+    point = moved;
+    return true;
+}
+
+bool DrawSketchHandler::snapToLevelOrPlumb(Base::Vector2d& point)
+{
+    using std::numbers::pi;
+    constexpr double angleDevRad = Base::toRadians<double>(alignmentSnapDegrees);
+
+    Base::Vector2d startPoint;
+    if (!sketchgui->Autoconstraints.getValue() || !getStartPointOfCurrentSegment(startPoint)) {
+        return false;
+    }
+    const Base::Vector2d direction = point - startPoint;
+    if (direction.Sqr() <= Precision::SquareConfusion()) {
+        return false;
+    }
+    const double angle = std::abs(atan2(direction.y, direction.x));
+    const bool level = angle < angleDevRad || (pi - angle) < angleDevRad;
+    if (!level && std::abs(angle - pi / 2) >= angleDevRad) {
+        return false;
+    }
+    SnapManager* snaps = ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(*sketchgui);
+    const bool linedUp = snaps && snaps->linedUp();
+    if (linedUp && (level ? snaps->linedUp().level : snaps->linedUp().plumb)) {
+        return false;  // in line with a point rested on: that holds it already
+    }
+    if (!moveAlong(startPoint, Base::Vector2d(level ? 1. : 0., level ? 0. : 1.), point)) {
+        return false;
+    }
+    if (linedUp) {
+        snaps->moveLinedUp(point);  // plumb with a point and level with the line's start: both
+    }
+    return true;
+}
+
+bool DrawSketchHandler::snapToDirection(Base::Vector2d& point)
+{
+    parallelPerpendicularActiveHintLine = -1;
+    SnapManager* snaps = ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(*sketchgui);
+    if (snaps && snaps->onPoint()) {
+        return false;
+    }
+    // level and plumb before parallel and square, as they are suggested
+    return snapToTangentHint(point) || snapToLevelOrPlumb(point) || snapToParallelPerpendicularHint(point);
 }
 
 bool DrawSketchHandler::isDirectionCloseToTangentHint(const Base::Vector2d& direction) const
@@ -932,9 +1048,9 @@ bool DrawSketchHandler::snapToTangentHint(Base::Vector2d& point)
         return false;
     }
 
-    Base::Vector2d projection;
-    projection.ProjectToLine(cursorDir, tangentAutoConstraintHint.direction);
-    point = tangentAutoConstraintHint.start + projection;
+    if (!moveAlong(tangentAutoConstraintHint.start, tangentAutoConstraintHint.direction, point)) {
+        return false;
+    }
     tangentAutoConstraintHint.isActive = true;
     return true;
 }
@@ -1262,6 +1378,8 @@ int DrawSketchHandler::seekAutoConstraint(
     resetLineExtensionAutoConstraintHint();
     updateTangentAutoConstraintHint();
     parallelPerpendicularActiveHintLine = -1;
+    heldAlongAxis = Sketcher::None;
+    segmentDirection = Dir;
 
     if (!sketchgui->Autoconstraints.getValue()) {
         return 0;  // If Autoconstraints property is not set quit
@@ -1321,6 +1439,35 @@ int DrawSketchHandler::seekAutoConstraint(
                     && ((ac.Type == Sketcher::Horizontal && heldLevel && !isLevel)
                         || (ac.Type == Sketcher::Vertical && heldPlumb && !isPlumb));
             });
+            // Studio (POLISH #198): its end on a point, the line goes there as it is: made level, plumb or
+            // square too, it pulled the point off its place
+            SnapManager* snaps = ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(*sketchgui);
+            if (snaps && snaps->onPoint()) {
+                std::erase_if(suggestedConstraints, [&](const AutoConstraint& ac) {
+                    return ac.PosId == PointPos::none
+                        && ((ac.Type == Sketcher::Horizontal && !isLevel)
+                            || (ac.Type == Sketcher::Vertical && !isPlumb) || ac.Type == Sketcher::Parallel
+                            || ac.Type == Sketcher::Perpendicular);
+                });
+                parallelPerpendicularActiveHintLine = -1;
+            }
+            // and moved level from a point on the axis, it is on the axis by that: level says it better
+            SketchObject* obj = sketchgui->getSketchObject();
+            std::erase_if(suggestedConstraints, [&](const AutoConstraint& ac) {
+                if (ac.Type != Sketcher::PointOnObject || !snaps || snaps->onCurve() == ac.GeoId) {
+                    return false;
+                }
+                const Part::Geometry* geometry = obj->getGeometry(ac.GeoId);
+                return geometry && geometry->is<Part::GeomLineSegment>()
+                    && SnapManager::passesThrough(ac.GeoId, geometry, Pos - Dir, Precision::Confusion());
+            });
+            for (const AutoConstraint& ac : suggestedConstraints) {
+                if (ac.PosId == PointPos::none
+                    && ((ac.Type == Sketcher::Horizontal && isLevel)
+                        || (ac.Type == Sketcher::Vertical && isPlumb))) {
+                    heldAlongAxis = ac.Type;
+                }
+            }
         }
     }
 
@@ -2144,13 +2291,15 @@ bool DrawSketchHandler::getStartPointOfCurrentSegment(Base::Vector2d&) const
 
 void DrawSketchHandler::drawParallelPerpendicularHint(
     const std::vector<Base::Vector2d>& HintLines,
-    int activeLineIndex
+    int activeLineIndex,
+    const std::vector<Base::Vector2d>& squareMark
 ) const
 {
     ViewProviderSketchDrawSketchHandlerAttorney::drawParallelPerpendicularHint(
         *sketchgui,
         HintLines,
-        activeLineIndex
+        activeLineIndex,
+        squareMark
     );
 }
 
@@ -2299,9 +2448,10 @@ bool DrawSketchHandler::snapToParallelPerpendicularHint(Base::Vector2d& point)
         return false;
     }
 
-    Base::Vector2d projection;
-    projection.ProjectToLine(cursorDir, snapDir);
-    point = startPoint + projection;
+    if (!moveAlong(startPoint, snapDir, point)) {
+        parallelPerpendicularActiveHintLine = -1;
+        return false;
+    }
     return true;
 }
 

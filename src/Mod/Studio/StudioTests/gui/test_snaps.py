@@ -149,6 +149,97 @@ class SquareSnap(SketchInput):
         self.assertEqual(self.constraints(0), [])
 
 
+class SnapSeen(_Snapping):
+    """The user, 2026-12-28: "the 90 degree snap needs to be more visually obvious and have the line move to the
+    position" (POLISH #198): the line being drawn goes level, plumb or square before the click, a green line along
+    it and a square corner's mark where it is square to the line it starts from."""
+
+    def preview(self):
+        """The end of the line as it shows while drawn, in inches."""
+        from pivy import coin
+
+        x, y, _ = coin.SoNode.getByName("EditCurvesCoordinate").point.getValues()[-1].getValue()
+        return x / INCH, y / INCH
+
+    def guides(self):
+        """The guide lines shown active: [((x, y), (x, y))] in inches."""
+        from pivy import coin
+
+        points = [p.getValue() for p in coin.SoNode.getByName("ParallelPerpendicularHintCoordinate").point.getValues()]
+        colors = [tuple(c.getValue()) for c in
+                  coin.SoNode.getByName("ParallelPerpendicularHintMaterials").diffuseColor.getValues()]
+        lines = [tuple((x / INCH, y / INCH) for x, y, _ in points[i:i + 2]) for i in range(0, len(points) - 1, 2)]
+        return [line for line, color in zip(lines, colors) if color == (0.0, 1.0, 0.0)]
+
+    def mark(self):
+        """The square corner's mark shown: its points, in inches."""
+        from pivy import coin
+
+        points = coin.SoNode.getByName("SquareMarkCoordinate").point.getValues()
+        return [(x / INCH, y / INCH) for x, y, _ in (p.getValue() for p in points)]
+
+    def test_the_line_goes_level_before_the_click(self):
+        self.tool("Sketcher_CreateLine")
+        self.click(0.2, 1)
+        self.move(1.5, 1)
+        start = self.preview()
+        self.move(2.2, 1.1)
+        self.assertAlmostEqual(self.preview()[1], start[1], places=4)
+        self.assertAlmostEqual(self.preview()[0], 2.2, delta=0.02)
+        self.assertEqual(len(self.guides()), 1, "a line along it")
+        self.assertEqual(self.mark(), [], "no corner to mark")
+        self.move(2.2, 1.6)
+        self.assertAlmostEqual(self.preview()[1], 1.6, delta=0.02)
+        self.assertEqual(self.guides(), [])
+
+    def test_a_square_corner_is_marked(self):
+        self.line((0.3, 0.2), (0.3, 1.5))
+        corner = self.sketch.getPoint(0, 2).x / INCH, self.sketch.getPoint(0, 2).y / INCH
+        self.tool("Sketcher_CreateLine")
+        self.click(0.3, 1.5)
+        self.move(2.3, 1.58)
+        self.assertAlmostEqual(self.preview()[1], corner[1], places=4)
+        self.assertEqual(len(self.guides()), 1, "the line along it")
+        mark = self.mark()
+        self.assertEqual(len(mark), 3, "the mark's two sides")
+        for x, y in mark:
+            self.assertTrue(corner[0] - 1e-4 <= x < corner[0] + 0.4, mark)  # inside the corner
+            self.assertTrue(corner[1] - 0.4 < y <= corner[1] + 1e-4, mark)
+        self.move(2.3, 2.6)
+        self.assertEqual(self.mark(), [], "no longer square")
+
+    def test_square_to_a_slanted_line_is_marked(self):
+        self.line((0, 0), (2, 1))
+        self.tool("Sketcher_CreateLine")
+        self.click(2, 1)
+        self.move(1.38, 2.3)
+        self.assertEqual(len(self.guides()), 1)
+        self.assertEqual(len(self.mark()), 3)
+
+    def test_ending_on_a_line_it_stops_where_it_crosses(self):
+        self.line((1.7, 0.5), (3.2, 2.5))
+        a, b = self.sketch.Geometry[0].StartPoint / INCH, self.sketch.Geometry[0].EndPoint / INCH
+        self.tool("Sketcher_CreateLine")
+        self.click(0.2, 1)
+        self.move(1, 1)
+        y = self.preview()[1]
+        self.move(1.7 + 1.5 * 0.27, 0.5 + 2 * 0.27)  # on the line, 1.04 up, away from its middle
+        x = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)
+        self.assertAlmostEqual(self.preview()[0], x, places=4)
+        self.assertAlmostEqual(self.preview()[1], y, places=4)
+
+    def test_a_point_it_ends_on_stays_put(self):
+        """Its end put on another line's end 2 degrees off level: joined there, that line not pulled level with it."""
+        self.line((2.5, 1.1), (3, 2.2))
+        there = self.start_of(0)
+        self.tool("Sketcher_CreateLine")
+        self.click(0.2, 1)
+        self.click(2.5, 1.1)
+        self.finish()
+        self.assertAt(self.start_of(0), there)
+        self.assertEqual([c.Type for c in self.sketch.Constraints], ["Coincident"])
+
+
 class LinedUp(_Snapping):
     """In line with a point hovered, as in Fusion (engine batch 11, the user: "the ability to hover over a point or
     snap point and move away in a line, allowing you to place geometry in reference to that point"; core, POLISH

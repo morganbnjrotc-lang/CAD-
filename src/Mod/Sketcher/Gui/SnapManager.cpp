@@ -177,6 +177,8 @@ SnapManager::~SnapManager()
 Base::Vector2d SnapManager::snap(Base::Vector2d inputPos, SnapType mask)
 {
     dropLinedUp();
+    snappedPoint = false;
+    snappedCurve = GeoEnum::GeoUndef;
     if (!snapRequested) {
         return inputPos;
     }
@@ -204,6 +206,17 @@ Base::Vector2d SnapManager::snap(Base::Vector2d inputPos, SnapType mask)
         under.reset();
         onLineOfRested = false;
         snappedToObject = snapToObject(inputPos, snapPos, mask);
+        const int cross = ViewProviderSketchSnapAttorney::getPreselectCross(viewProvider);
+        const int curve = ViewProviderSketchSnapAttorney::getPreselectCurve(viewProvider);
+        if (!snappedToObject && (cross == 1 || cross == 2)) {
+            snappedCurve = cross == 1 ? GeoEnum::HAxis : GeoEnum::VAxis;
+        }
+        else if (snappedToObject && (curve >= 0 || curve <= GeoEnum::RefExt) && !under && !onLineOfRested) {
+            snappedCurve = curve;
+        }
+        else {
+            snappedPoint = snappedToObject;
+        }
         if (static_cast<int>(mask) & static_cast<int>(SnapType::Remember)) {
             followPointer();
         }
@@ -502,6 +515,36 @@ bool SnapManager::passesThrough(int geoId, const Part::Geometry* geo, Base::Vect
     const Base::Vector2d along = shape.b - shape.a;
     const Base::Vector2d off = point - shape.a;
     return fabs(along.x * off.y - along.y * off.x) / along.Length() < tolerance;
+}
+
+bool SnapManager::crossSnappedCurve(
+    const Base::Vector2d& from,
+    const Base::Vector2d& along,
+    Base::Vector2d& point
+) const
+{
+    if (snappedCurve == GeoEnum::GeoUndef) {
+        return true;
+    }
+    Shape curve;
+    if (!shapeOf(snappedCurve, viewProvider.getSketchObject()->getGeometry(snappedCurve), curve)) {
+        return false;
+    }
+    Shape line;
+    line.a = from;
+    line.b = from + along;
+    line.unbounded = true;
+    std::vector<Base::Vector2d> points;
+    crossings(line, curve, points);
+    const auto nearest = std::ranges::min_element(points, {}, [&](const Base::Vector2d& p) {
+        return (p - point).Length();
+    });
+    // nearly along the curve, the crossing is far from the pointer
+    if (nearest == points.end() || (*nearest - point).Length() > 4 * snapDistance()) {
+        return false;
+    }
+    point = *nearest;
+    return true;
 }
 
 bool SnapManager::snapToSpecialPoint(

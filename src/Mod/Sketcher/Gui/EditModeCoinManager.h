@@ -269,7 +269,12 @@ public:
     void drawEdit(const std::list<std::vector<Base::Vector2d>>& list, GeometryCreationMode mode);
     void updateEditCurveAppearance(GeometryCreationMode mode);
     void drawLineExtensionAutoConstraintHint(const std::vector<Base::Vector2d>& HintCurve);
-    void drawParallelPerpendicularHint(const std::vector<Base::Vector2d>& HintLines, int activeLineIndex);
+    /// Studio (POLISH #198): the lines from `activeLineIndex` on are active; `squareMark`, a square corner's mark
+    void drawParallelPerpendicularHint(
+        const std::vector<Base::Vector2d>& HintLines,
+        int activeLineIndex,
+        const std::vector<Base::Vector2d>& squareMark
+    );
     void setPositionText(const Base::Vector2d& Pos, const SbString& txt);
     void setPositionText(const Base::Vector2d& Pos);
     void resetPositionText();

@@ -24,6 +24,9 @@ opened again leaves it as the user has it.
 A sketch started on a face opens with the face's edges projected, like Fusion (studio.services.face_edges, engine
 batch 1): only a sketch made now, when it first opens; one edited again keeps what the user left.
 
+Project and Intersect take another part's edges, corners and faces too (studio.services.project_from, POLISH #196):
+FreeCAD's tools hand Studio what the sketch can't take itself (`SketcherGui.setOutsideProjector`, a core patch).
+
 Ways to draw FreeCAD has no command for (a 3-point rectangle, PLAN 3.12) start its tool and pick the way
 in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 """
@@ -31,7 +34,7 @@ in the tool's panel, the list FreeCAD's M key steps through (`use_method`).
 import FreeCAD
 import FreeCADGui
 
-from studio.services import auto_constrain, face_edges, sketch_typing
+from studio.services import auto_constrain, face_edges, project_from, sketch_typing
 
 last_message = ""  # what Fully Constrain last said, for tests
 PROJECT_STEP = "Project the face's edges"
@@ -66,6 +69,8 @@ class _SketchOpens:
     def slotInEdit(self, view_provider):
         sketch = getattr(view_provider, "Object", None)
         made, self._made.made = self._made.made, None
+        if getattr(sketch, "TypeId", "") == face_edges.SKETCH:
+            _take_other_parts()
         if sketch is None or made != (sketch.Document.Name, sketch.Name):
             return
         self._first = made
@@ -83,6 +88,15 @@ class _SketchOpens:
         for support, _subs in getattr(sketch, "AttachmentSupport", None) or []:
             if support.TypeId == PLANE:
                 support.Visibility = False
+
+
+def _take_other_parts():
+    """Project on another part's geometry goes to Studio. Set as a sketch opens: FreeCAD's sketcher is loaded then,
+    and isn't at the start (startup time)."""
+    import SketcherGui
+
+    if hasattr(SketcherGui, "setOutsideProjector"):  # a build without the core patch refuses it, as FreeCAD does
+        SketcherGui.setOutsideProjector(project_from.project)
 
 
 def _project(sketch):

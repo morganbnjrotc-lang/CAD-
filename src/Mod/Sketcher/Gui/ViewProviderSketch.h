@@ -1019,7 +1019,11 @@ private:
     void drawEdit(const std::list<std::vector<Base::Vector2d>>& list);
     void drawLineExtensionAutoConstraintHint(const std::vector<Base::Vector2d>& HintCurve);
     bool isLineExtensionAutoConstraintHintVisible(const std::vector<Base::Vector2d>& HintCurve) const;
-    void drawParallelPerpendicularHint(const std::vector<Base::Vector2d>& HintLines, int activeLineIndex);
+    void drawParallelPerpendicularHint(
+        const std::vector<Base::Vector2d>& HintLines,
+        int activeLineIndex,
+        const std::vector<Base::Vector2d>& squareMark  // Studio (POLISH #198)
+    );
     /// draw the edit markers
     void drawEditMarkers(
         const std::vector<Base::Vector2d>& EditMarkers,

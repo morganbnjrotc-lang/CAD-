@@ -27,6 +27,15 @@
 /** \file PartDesign/Gui/Utils.h
  *  This file contains some utility function used over PartDesignGui module
  */
+#include <string>
+
+#include <CXX/Objects.hxx>
+
+namespace Gui
+{
+class SelectionChanges;
+}
+
 namespace PartDesign
 {
 class Body;
@@ -121,5 +130,16 @@ std::vector<App::DocumentObject*> collectMovableDependencies(
 );
 /// Relink sketches and datums to target body's origin
 void relinkToOrigin(App::DocumentObject* feature, PartDesign::Body* body);
+
+/// A&B CAD (CORE_PATCHES.md): what gives a feature a stand-in for a face picked on another part (whose place FreeCAD
+/// doesn't count), a Python callable (feature, root object, sub-name) returning (stand-in, element) or None for a pick
+/// in the feature's own part; or None: FreeCAD's way. It raises ValueError with the words to show when it can't.
+void setOutsideReference(const Py::Object& callable);
+/// The stand-in for a pick, its element's name in `element`; null for FreeCAD's way.
+App::DocumentObject* outsideReference(
+    App::DocumentObject* feature,
+    const Gui::SelectionChanges& msg,
+    std::string& element
+);
 
 }  // namespace PartDesignGui

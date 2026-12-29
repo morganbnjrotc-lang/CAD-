@@ -525,9 +525,8 @@ void TaskRevolutionParameters::onSelectionChanged(const Gui::SelectionChanges& m
                 QString refText = onAddSelection(msg, *side.UpToFace);
                 if (refText.length() > 0) {
                     QSignalBlocker block(side.lineFaceName);
-                    side.lineFaceName->setText(refText);
-                    side.lineFaceName->setProperty("FeatureName", QByteArray(msg.pObjectName));
-                    side.lineFaceName->setProperty("FaceName", QByteArray(msg.pSubName));
+                    // A&B CAD (CORE_PATCHES.md): what it refers to, which may stand in for what was picked
+                    updateReferenceName(side.lineFaceName, *side.UpToFace, QString());
                     setSelectionMode(SelectionMode::None);
                 }
                 else {

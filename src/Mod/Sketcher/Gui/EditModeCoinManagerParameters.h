@@ -487,6 +487,8 @@ struct EditModeScenegraphNodes
     SoMaterial* ParallelPerpendicularHintMaterials;
     SoCoordinate3* ParallelPerpendicularHintCoordinate;
     SoLineSet* ParallelPerpendicularHintSet;
+    SoCoordinate3* SquareMarkCoordinate;  // Studio (POLISH #198)
+    SoLineSet* SquareMarkSet;
     //@}
 
     /** @name Temporal edit markers nodes- For operation rendering, such as trimming green circles*/

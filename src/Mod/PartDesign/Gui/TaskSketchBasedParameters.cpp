@@ -44,6 +44,7 @@
 
 #include "TaskSketchBasedParameters.h"
 #include "ReferenceSelection.h"
+#include "Utils.h"
 
 using namespace PartDesignGui;
 using namespace Gui;
@@ -95,6 +96,13 @@ const QString TaskSketchBasedParameters::onAddSelection(
         int faceId = std::atoi(&subname[4]);
         refStr = QString::fromUtf8(selObj->getNameInDocument()) + QStringLiteral(":")
             + QObject::tr("Face") + QString::number(faceId);
+    }
+
+    // A&B CAD (CORE_PATCHES.md): another part's face is referred to where that part is
+    std::string element;
+    if (auto* standIn = outsideReference(sketchBased, msg, element)) {
+        selObj = standIn;
+        subname = element;
     }
 
     std::vector<std::string> upToFaces(1, subname);

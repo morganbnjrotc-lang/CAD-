@@ -1149,9 +1149,30 @@ void EditModeCoinManager::drawLineExtensionAutoConstraintHint(
 
 void EditModeCoinManager::drawParallelPerpendicularHint(
     const std::vector<Base::Vector2d>& HintLines,
-    int activeLineIndex
+    int activeLineIndex,
+    const std::vector<Base::Vector2d>& squareMark
 )
 {
+    const int markPoints = static_cast<int>(squareMark.size());
+    editModeScenegraphNodes.SquareMarkCoordinate->point.setNum(markPoints);
+    for (int n = 0; n < markPoints; ++n) {
+        editModeScenegraphNodes.SquareMarkCoordinate->point.set1Value(
+            n,
+            SbVec3f(
+                static_cast<float>(squareMark[n].x),
+                static_cast<float>(squareMark[n].y),
+                static_cast<float>(
+                    ViewProviderSketchCoinAttorney::getViewOrientationFactor(viewProvider)
+                    * drawingParameters.zEdit
+                )
+            )
+        );
+    }
+    editModeScenegraphNodes.SquareMarkSet->numVertices.setNum(markPoints > 0 ? 1 : 0);
+    if (markPoints > 0) {
+        editModeScenegraphNodes.SquareMarkSet->numVertices.set1Value(0, markPoints);
+    }
+
     const int numPoints = static_cast<int>(HintLines.size());
 
     if (numPoints < 2) {
@@ -1192,7 +1213,8 @@ void EditModeCoinManager::drawParallelPerpendicularHint(
     for (int lineIndex = 0; lineIndex < numLines; ++lineIndex) {
         editModeScenegraphNodes.ParallelPerpendicularHintMaterials->diffuseColor.set1Value(
             lineIndex,
-            lineIndex == activeLineIndex ? drawingParameters.InformationColor
+            activeLineIndex >= 0 && lineIndex >= activeLineIndex  // Studio (POLISH #198): it and those after it
+                ? drawingParameters.InformationColor
                                          : drawingParameters.GridLineColor
         );
     }
@@ -2087,6 +2109,30 @@ void EditModeCoinManager::createEditModeInventorNodes()
     editModeScenegraphNodes.ParallelPerpendicularHintSet = new SoLineSet;
     editModeScenegraphNodes.ParallelPerpendicularHintSet->setName("ParallelPerpendicularHintLineSet");
     parallelPerpendicularHintRoot->addChild(editModeScenegraphNodes.ParallelPerpendicularHintSet);
+
+    // Studio (POLISH #198): a square corner's mark, thick and unbroken where the guide lines are thin and dashed
+    auto squareMarkRoot = new SoSeparator;
+    infoLayerRoot->addChild(squareMarkRoot);
+    auto squareMarkPickStyle = new SoPickStyle;
+    squareMarkPickStyle->style = SoPickStyle::UNPICKABLE;
+    squareMarkRoot->addChild(squareMarkPickStyle);
+    auto squareMarkStyle = new SoDrawStyle;
+    squareMarkStyle->lineWidth = 3 * drawingParameters.pixelScalingFactor;
+    squareMarkStyle->linePattern = 0xFFFF;
+    squareMarkRoot->addChild(squareMarkStyle);
+    auto squareMarkBinding = new SoMaterialBinding;
+    squareMarkBinding->value = SoMaterialBinding::OVERALL;
+    squareMarkRoot->addChild(squareMarkBinding);
+    auto squareMarkMaterial = new SoMaterial;
+    squareMarkMaterial->diffuseColor = drawingParameters.InformationColor;
+    squareMarkRoot->addChild(squareMarkMaterial);
+    editModeScenegraphNodes.SquareMarkCoordinate = new SoCoordinate3;
+    editModeScenegraphNodes.SquareMarkCoordinate->setName("SquareMarkCoordinate");
+    editModeScenegraphNodes.SquareMarkCoordinate->point.setNum(0);
+    squareMarkRoot->addChild(editModeScenegraphNodes.SquareMarkCoordinate);
+    editModeScenegraphNodes.SquareMarkSet = new SoLineSet;
+    editModeScenegraphNodes.SquareMarkSet->numVertices.setNum(0);
+    squareMarkRoot->addChild(editModeScenegraphNodes.SquareMarkSet);
 }
 
 void EditModeCoinManager::redrawViewProvider()

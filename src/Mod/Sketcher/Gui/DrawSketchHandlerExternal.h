@@ -63,10 +63,17 @@ public:
 
         this->notAllowedReason = "";
         Sketcher::SketchObject::eReasonList msg;
+        // A&B CAD (CORE_PATCHES.md): another part's geometry goes through the outside projector
+        const bool outside = isForOutsideProjector(sketch, pObj);
+        if (outside) {
+            return isElement(sSubName);
+        }
         if (!sketch->isExternalAllowed(pDoc, pObj, &msg)) {
             switch (msg) {
                 case Sketcher::SketchObject::rlCircularReference:
-                    this->notAllowedReason = QT_TR_NOOP("Linking this will cause circular dependency.");
+                    this->notAllowedReason = QT_TR_NOOP(
+                        "That is made from this sketch, so it can't be projected onto it."
+                    );
                     break;
                 case Sketcher::SketchObject::rlOtherDoc:
                     this->notAllowedReason = QT_TR_NOOP("This object is in another document.");
@@ -107,6 +114,12 @@ public:
             return true;
         }
 
+        return isElement(sSubName);
+    }
+
+private:
+    static bool isElement(const char* sSubName)
+    {
         if (Base::Tools::isNullOrEmpty(sSubName)) {
             return false;
         }
@@ -160,9 +173,17 @@ public:
         return true;
     }
 
+    bool takesOtherDocuments() const override
+    {
+        return hasOutsideProjector();
+    }
+
     bool onSelectionChanged(const Gui::SelectionChanges& msg) override
     {
         if (msg.Type == Gui::SelectionChanges::AddSelection) {
+            if (projectedFromOutside(msg)) {
+                return true;
+            }
             App::DocumentObject* obj = sketchgui->getObject()->getDocument()->getObject(
                 msg.pObjectName
             );
@@ -221,6 +242,30 @@ public:
     }
 
 private:
+    /// A&B CAD (CORE_PATCHES.md): another part's geometry, through the outside projector
+    bool projectedFromOutside(const Gui::SelectionChanges& msg)
+    {
+        auto* sketch = sketchgui->getObject<Sketcher::SketchObject>();
+        const Gui::SelectionChanges& whole = msg.pOriginalMsg ? *msg.pOriginalMsg : msg;
+        auto* root = whole.Object.getObject();
+        if (!root || !isForOutsideProjector(sketch, msg.Object.getObject())) {
+            return false;
+        }
+        const std::string sub = whole.pSubName ? whole.pSubName : "";  // before the selection is cleared
+        openCommand(QT_TRANSLATE_NOOP("Command", "Add external geometry"));
+        try {
+            projectFromOutside(sketch, root, sub.c_str(), !(alwaysReference || isConstructionMode()), intersection);
+            commitCommand();
+            tryAutoRecomputeIfNotSolve(sketch);
+        }
+        catch (const Base::Exception& e) {
+            abortCommand();
+            Gui::NotifyUserError(sketchgui, QT_TRANSLATE_NOOP("Notifications", "Project"), e.what());
+        }
+        Gui::Selection().clearSelection();
+        return true;
+    }
+
     void activated() override
     {
         setAxisPickStyle(false);

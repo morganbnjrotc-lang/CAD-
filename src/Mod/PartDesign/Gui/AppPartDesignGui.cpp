@@ -32,6 +32,7 @@
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
 
+#include "Utils.h"
 #include "Workbench.h"
 #include "ViewProviderBase.h"
 #include "ViewProviderBody.h"
@@ -89,10 +90,32 @@ public:
     Module()
         : Py::ExtensionModule<Module>("PartDesignGui")
     {
+        // A&B CAD (CORE_PATCHES.md): a face picked on another part counts where that part is.
+        add_varargs_method(
+            "setOutsideReference",
+            &Module::setOutsideReferencePy,
+            "setOutsideReference(callable or None)\n"
+            "\n"
+            "What a panel calls for a reference picked: callable(feature, root, subname) returns the stand-in to\n"
+            "refer to and its element's name, or None to refer to what was picked. It raises ValueError, with\n"
+            "the words to show, when it can't.\n"
+        );
         initialize("This module is the PartDesignGui module.");  // register with Python
     }
 
 private:
+    Py::Object setOutsideReferencePy(const Py::Tuple& args)
+    {
+        PyObject* callable;
+        if (!PyArg_ParseTuple(args.ptr(), "O", &callable)) {
+            throw Py::Exception();
+        }
+        if (callable != Py_None && !PyCallable_Check(callable)) {
+            throw Py::TypeError("expected a callable or None");
+        }
+        PartDesignGui::setOutsideReference(Py::Object(callable));
+        return Py::None();
+    }
 };
 
 PyObject* initModule()

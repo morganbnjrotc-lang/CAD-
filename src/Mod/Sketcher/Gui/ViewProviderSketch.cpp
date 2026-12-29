@@ -2752,8 +2752,13 @@ void ViewProviderSketch::onSelectionChanged(const Gui::SelectionChanges& msg)
     if (isInEditMode()) {
         // ignore external object
         if (!msg.Object.getObjectName().empty()
-            && msg.Object.getDocument() != getObject()->getDocument())
+            && msg.Object.getDocument() != getObject()->getDocument()) {
+            // A&B CAD (CORE_PATCHES.md): but Project takes a part linked from its own file
+            if (Mode == STATUS_SKETCH_UseHandler && sketchHandler->takesOtherDocuments()) {
+                sketchHandler->onSelectionChanged(msg);
+            }
             return;
+        }
 
         bool handled = false;
         if (Mode == STATUS_SKETCH_UseHandler) {
@@ -3846,10 +3851,11 @@ void ViewProviderSketch::drawLineExtensionAutoConstraintHint(
 
 void ViewProviderSketch::drawParallelPerpendicularHint(
     const std::vector<Base::Vector2d>& HintLines,
-    int activeLineIndex
+    int activeLineIndex,
+    const std::vector<Base::Vector2d>& squareMark
 )
 {
-    editCoinManager->drawParallelPerpendicularHint(HintLines, activeLineIndex);
+    editCoinManager->drawParallelPerpendicularHint(HintLines, activeLineIndex, squareMark);
 }
 
 bool ViewProviderSketch::isLineExtensionAutoConstraintHintVisible(

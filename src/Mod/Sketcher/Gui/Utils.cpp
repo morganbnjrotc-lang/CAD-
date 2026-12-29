@@ -27,6 +27,7 @@
 #include <QRegularExpression>
 
 #include <App/Transactions.h>
+#include <Base/Interpreter.h>
 #include <Base/Quantity.h>
 #include <Base/UnitsApi.h>
 #include <Gui/ComboView.h>
@@ -1011,6 +1012,57 @@ int SketcherGui::indexOfGeoId(const std::vector<int>& vec, int elem)
         }
     }
     return -1;
+}
+
+// A&B CAD (CORE_PATCHES.md): another part's geometry projected
+static Py::Object* outsideProjector = nullptr;  // never deleted: Python may be gone when statics are
+
+void SketcherGui::setOutsideProjector(const Py::Object& projector)
+{
+    if (!outsideProjector) {
+        outsideProjector = new Py::Object();
+    }
+    *outsideProjector = projector;
+}
+
+bool SketcherGui::hasOutsideProjector()
+{
+    return outsideProjector && !outsideProjector->isNone();
+}
+
+bool SketcherGui::isForOutsideProjector(const SketchObject* sketch, App::DocumentObject* picked)
+{
+    if (!picked || !hasOutsideProjector()) {
+        return false;
+    }
+    SketchObject::eReasonList reason = SketchObject::rlAllowed;
+    if (sketch->isExternalAllowed(picked->getDocument(), picked, &reason)) {
+        return false;
+    }
+    return reason != SketchObject::rlCircularReference;
+}
+
+void SketcherGui::projectFromOutside(
+    SketchObject* sketch,
+    App::DocumentObject* root,
+    const char* subName,
+    bool defining,
+    bool intersection
+)
+{
+    Base::PyGILStateLocker lock;
+    try {
+        Py::Tuple args(5);
+        args.setItem(0, Py::asObject(sketch->getPyObject()));
+        args.setItem(1, Py::asObject(root->getPyObject()));
+        args.setItem(2, Py::String(subName));
+        args.setItem(3, Py::Boolean(defining));
+        args.setItem(4, Py::Boolean(intersection));
+        Py::Callable(*outsideProjector).apply(args);
+    }
+    catch (Py::Exception&) {
+        Base::PyException::throwException();
+    }
 }
 
 Gui::TreeWidget* SketcherGui::findModelTreeWidget()

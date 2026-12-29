@@ -116,7 +116,8 @@ private:
     static inline void drawParallelPerpendicularHint(
         ViewProviderSketch& vp,
         const std::vector<Base::Vector2d>& HintLines,
-        int activeLineIndex
+        int activeLineIndex,
+        const std::vector<Base::Vector2d>& squareMark
     );
     static inline void drawLineExtensionAutoConstraintHint(
         ViewProviderSketch& vp,
@@ -195,6 +196,12 @@ public:
     virtual void pressRightButton(Base::Vector2d pos);
 
     virtual bool onSelectionChanged(const Gui::SelectionChanges&)
+    {
+        return false;
+    }
+
+    /// A&B CAD (CORE_PATCHES.md): whether the tool takes picks on parts linked from their own files
+    virtual bool takesOtherDocuments() const
     {
         return false;
     }
@@ -301,13 +308,17 @@ protected:
     virtual bool getStartPointOfCurrentSegment(Base::Vector2d& point) const;
     void drawParallelPerpendicularHint(
         const std::vector<Base::Vector2d>& HintLines,
-        int activeLineIndex = -1
+        int activeLineIndex = -1,
+        const std::vector<Base::Vector2d>& squareMark = {}
     ) const;
     bool areDirectionalAutoConstraintHintsVisible() const;
     void resetParallelPerpendicularHint();
     void clearParallelPerpendicularHintDrawing() const;
     bool updateParallelPerpendicularEndpointHint();
     bool snapToParallelPerpendicularHint(Base::Vector2d& point);
+    /// Studio (POLISH #198): the line being drawn turned to the direction it will be held to, tangent,
+    /// level, plumb, parallel or square, its end moved there; unless the pointer is on a point.
+    bool snapToDirection(Base::Vector2d& point);
     void startHoverTimer();
     void stopHoverTimer();
     void onHoverTimeout();
@@ -448,6 +459,11 @@ protected:
     void renderDirectionalAutoConstraintHints() const;
     bool isDirectionCloseToTangentHint(const Base::Vector2d& direction) const;
     bool snapToTangentHint(Base::Vector2d& point);
+    bool snapToLevelOrPlumb(Base::Vector2d& point);
+    /// `point` moved onto the line from `start` along `direction`, where that crosses the curve it is on
+    bool moveAlong(const Base::Vector2d& start, const Base::Vector2d& direction, Base::Vector2d& point) const;
+    /// The mark of a square corner at `start`, between the line being drawn and one ending there: three points, or none
+    std::vector<Base::Vector2d> squareMarkAt(const Base::Vector2d& start) const;
 
     bool isLineCenterAutoConstraint(int GeoId, const Base::Vector2d& Pos) const;
 
@@ -479,6 +495,9 @@ private:
     TangentAutoConstraintHint tangentAutoConstraintHint;
     int parallelPerpendicularRefGeoId {Sketcher::GeoEnum::GeoUndef};
     int parallelPerpendicularActiveHintLine {-1};
+    /// Studio (POLISH #198): the line being drawn as it is suggested now, and whether it is held level or plumb
+    Base::Vector2d segmentDirection;
+    Sketcher::ConstraintType heldAlongAxis {Sketcher::None};
     bool parallelPerpendicularRefFromEndpoint {false};
     int lastHoveredGeoId {Sketcher::GeoEnum::GeoUndef};
     QTimer* hoverTimer {nullptr};

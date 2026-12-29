@@ -42,6 +42,7 @@
 #include "TaskExtrudeParameters.h"
 #include "TaskTransformedParameters.h"
 #include "ReferenceSelection.h"
+#include "Utils.h"
 
 
 using namespace PartDesignGui;
@@ -594,9 +595,8 @@ void PartDesignGui::TaskExtrudeParameters::selectedFace(
     if (refText.length() > 0) {
         QSignalBlocker block(side.lineFaceName);
 
-        side.lineFaceName->setText(refText);
-        side.lineFaceName->setProperty("FeatureName", QByteArray(msg.pObjectName));
-        side.lineFaceName->setProperty("FaceName", QByteArray(msg.pSubName));
+        // A&B CAD (CORE_PATCHES.md): what it refers to, which may stand in for what was picked
+        updateReferenceName(side.lineFaceName, *side.UpToFace, QString());
 
         // Turn off reference selection mode
         side.buttonFace->setChecked(false);
@@ -629,9 +629,13 @@ void PartDesignGui::TaskExtrudeParameters::selectedShape(
         return;
     }
 
+    // A&B CAD (CORE_PATCHES.md): another part's shape is referred to where that part is
+    std::string element;
+    auto* standIn = outsideReference(getObject(), msg, element);
+
     Gui::Selection().clearSelection();
 
-    auto ref = document->getObject(msg.pObjectName);
+    auto ref = standIn ? standIn : document->getObject(msg.pObjectName);
 
     side.UpToShape->setValue(ref);
 

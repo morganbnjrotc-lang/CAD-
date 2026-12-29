@@ -27,7 +27,10 @@
 #include <gp_Pln.hxx>
 #include <Precision.hxx>
 
+#include <Base/Interpreter.h>
 
+
+#include <App/DocumentObjectPy.h>
 #include <App/Origin.h>
 #include <App/Datums.h>
 #include <App/Part.h>
@@ -35,6 +38,8 @@
 #include <Gui/CommandT.h>
 #include <Gui/MainWindow.h>
 #include <Gui/MDIView.h>
+#include <Gui/Notifications.h>
+#include <Gui/Selection/Selection.h>
 #include <Mod/PartDesign/App/Body.h>
 #include <Mod/PartDesign/App/Feature.h>
 #include <Mod/PartDesign/App/FeatureSketchBased.h>
@@ -700,6 +705,56 @@ void relinkToOrigin(App::DocumentObject* feat, PartDesign::Body* targetbody)
                 }
             }
         }
+    }
+}
+
+// A&B CAD (CORE_PATCHES.md): a face picked on another part
+static Py::Object* outsideReferenceMaker = nullptr;  // never deleted: Python may be gone when statics are
+
+void setOutsideReference(const Py::Object& callable)
+{
+    if (!outsideReferenceMaker) {
+        outsideReferenceMaker = new Py::Object();
+    }
+    *outsideReferenceMaker = callable;
+}
+
+App::DocumentObject* outsideReference(
+    App::DocumentObject* feature,
+    const Gui::SelectionChanges& msg,
+    std::string& element
+)
+{
+    if (!outsideReferenceMaker || outsideReferenceMaker->isNone()) {
+        return nullptr;
+    }
+    const Gui::SelectionChanges& whole = msg.pOriginalMsg ? *msg.pOriginalMsg : msg;
+    auto* root = whole.Object.getObject();
+    if (!feature || !root) {
+        return nullptr;
+    }
+    Base::PyGILStateLocker lock;
+    try {
+        Py::Tuple args(3);
+        args.setItem(0, Py::asObject(feature->getPyObject()));
+        args.setItem(1, Py::asObject(root->getPyObject()));
+        args.setItem(2, Py::String(whole.pSubName ? whole.pSubName : ""));
+        Py::Object found = Py::Callable(*outsideReferenceMaker).apply(args);
+        if (found.isNone()) {
+            return nullptr;
+        }
+        Py::Tuple pair(found);
+        element = Py::String(pair.getItem(1)).as_std_string("utf-8");
+        Py::Object object = pair.getItem(0);
+        if (!PyObject_TypeCheck(object.ptr(), &App::DocumentObjectPy::Type)) {
+            return nullptr;
+        }
+        return static_cast<App::DocumentObjectPy*>(object.ptr())->getDocumentObjectPtr();
+    }
+    catch (Py::Exception&) {
+        Base::PyException error;  // clears Python's error
+        Gui::NotifyUserError(feature, QT_TRANSLATE_NOOP("Notifications", "Another part"), error.what());
+        return nullptr;
     }
 }
 

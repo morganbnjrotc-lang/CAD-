@@ -179,6 +179,27 @@ public:
     {
         lined = LinedUp();
     }
+    /// The tool moved its point along what it is lined up with (POLISH #198).
+    void moveLinedUp(const Base::Vector2d& pos)
+    {
+        lined.at = pos;
+    }
+
+    /** Studio (POLISH #198): a line snaps level, plumb or square by moving its end there, but not off what
+     * the pointer is on: whether the last snap was onto a point (an end, a middle, a crossing); and where
+     * the line `from` `along` crosses the curve or axis it was onto, the crossing nearest `point`: false
+     * for no crossing there. True, `point` left as it is, when it was onto no curve. */
+    bool onPoint() const
+    {
+        return snappedPoint;
+    }
+    /// The curve or axis the last snap was onto, GeoUndef for none
+    int onCurve() const
+    {
+        return snappedCurve;
+    }
+    bool crossSnappedCurve(const Base::Vector2d& from, const Base::Vector2d& along, Base::Vector2d& point) const;
+
     /// The points rested on forgotten (a click, another tool); the one under the pointer isn't
     /// remembered again until it has been left.
     void forgetRestedOn();
@@ -224,6 +245,9 @@ private:
     bool restingUsed = false;
     std::vector<RestedOn> rested;  // most recent first
     LinedUp lined;
+
+    bool snappedPoint = false;
+    int snappedCurve = Sketcher::GeoEnum::GeoUndef;
 
     void followPointer();
     bool lineUp(Base::Vector2d inputPos, Base::Vector2d& snapPos);

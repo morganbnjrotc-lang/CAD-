@@ -141,7 +141,20 @@ bool Part2DObject::seekTrimPoints(
 
     // find the parameter of the picked point on the primary curve
     Projector.Init(gp_Pnt2d(point.x, point.y), primaryCurve);
-    double pickedParam = Projector.LowerDistanceParameter();
+    double pickedParam = 0.0;
+    if (Projector.NbPoints() > 0) {
+        pickedParam = Projector.LowerDistanceParameter();
+    }
+    else {
+        // A&B CAD (CORE_PATCHES.md): just past the end of an arc or a line nothing on it is square to
+        // the point, and LowerDistanceParameter() throws. The nearer end is meant.
+        gp_Pnt2d picked(point.x, point.y);
+        double first = primaryCurve->FirstParameter();
+        double last = primaryCurve->LastParameter();
+        bool nearFirst = picked.SquareDistance(primaryCurve->Value(first))
+            < picked.SquareDistance(primaryCurve->Value(last));
+        pickedParam = nearFirst ? first : last;
+    }
 
     // find intersection points
     geometryIndex1 = -1;
