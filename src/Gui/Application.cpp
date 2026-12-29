@@ -2627,6 +2627,11 @@ void Application::runApplication()
         defaultFormat.setRenderableType(QSurfaceFormat::OpenGL);
         defaultFormat.setProfile(QSurfaceFormat::CompatibilityProfile);
         defaultFormat.setOption(QSurfaceFormat::DeprecatedFunctions, true);
+#if defined(FC_OS_WIN32)
+        // A&B CAD (CORE_PATCHES.md): each drawing of the window, for a menu opening or closing too, waited
+        // for the screen's next frame. Windows puts whole frames on the screen without that.
+        defaultFormat.setSwapInterval(0);
+#endif
 #if defined(FC_OS_LINUX) || defined(FC_OS_BSD)
         // QGuiApplication::platformName() doesn't yet work at this point, so we use the env var
         if (getenv("WAYLAND_DISPLAY")) {

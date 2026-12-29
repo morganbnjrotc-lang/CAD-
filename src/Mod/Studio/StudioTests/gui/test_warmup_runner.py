@@ -50,6 +50,13 @@ class WarmUpRunnerTest(unittest.TestCase):
         self.assertEqual(warmup.failed, ["SketcherWorkbench"])
         self.assertEqual(warmup.loaded, ["PartDesignWorkbench"])
 
+    def test_then_what_comes_after_one_per_step(self):
+        warmup = self.make(["SketcherWorkbench"], after=lambda: [
+            lambda: self.backend.calls.append(("menu", 1)), lambda: self.backend.calls.append(("menu", 2))])
+        warmup.start(delay_ms=0)
+        self.assertTrue(run_until(lambda: warmup.done))
+        self.assertEqual(self.backend.calls, [("load", "SketcherWorkbench"), ("menu", 1), ("menu", 2)])
+
     def test_waits_while_the_user_is_busy(self):
         busy_checks = [True, True, True]  # e.g. a mouse button held during an orbit
         warmup = self.make(["SketcherWorkbench"], user_busy=lambda: bool(busy_checks and busy_checks.pop()))

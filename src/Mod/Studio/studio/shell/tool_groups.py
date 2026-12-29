@@ -69,6 +69,23 @@ class GroupBar:
                 button.setToolTip(f"Every {labels[n]} tool")
 
     # -- a group's menu ------------------------------------------------------------------------
+    def ready_steps(self):
+        """What makes the menus open at once the first time (studio.shell.warmup), one call per menu: the groups'
+        icons drawn, the menus laid out, the sketch's too."""
+        def model(n, menu):
+            self._fill(n, menu)
+            menu.ensurePolished()
+            menu.sizeHint()
+
+        def sketch(items):
+            for item in items:
+                for each in (item, *item.items) if isinstance(item, SubMenu) else (item,):
+                    if each is not None:
+                        self._window.icon(each.icon).pixmap(16, 16)
+
+        steps = [functools.partial(model, n, button.menu()) for n, button in enumerate(self.buttons)]
+        return steps + [functools.partial(sketch, group.items) for group in self._groups.groups(True, ())]
+
     def _fill(self, n, menu):
         window = self._window
         kind = window.kind

@@ -34,6 +34,7 @@
 #include "AutoSaver.h"
 #include "Application.h"
 #include "Document.h"
+#include "GuiApplication.h"
 #include "MainWindow.h"
 #include "WaitCursor.h"
 
@@ -208,15 +209,35 @@ void AutoSaver::timerEvent(QTimerEvent* event)
     int id = event->timerId();
     for (auto& it : saverMap) {
         if (it.second->timerId == id) {
-            try {
-                saveDocument(it.first, *it.second);
-                break;
+            if (!it.second->waitingForPause.isValid()) {  // else asked again already
+                saveInPause(QString::fromStdString(it.first));
             }
-            catch (...) {
-                Base::Console().error("Failed to auto-save document '{}'\n", it.first);
-            }
+            break;
         }
     }
+}
+
+void AutoSaver::saveInPause(const QString& documentName)
+{
+    constexpr qint64 pause = 4000;
+    constexpr qint64 longest = 5 * 60 * 1000;
+
+    auto it = saverMap.find(documentName.toStdString());
+    if (it == saverMap.end()) {
+        return;
+    }
+    QElapsedTimer& waiting = it->second->waitingForPause;
+    if (it->second->dirty && GUIApplication::idleTime() < pause) {
+        if (!waiting.isValid()) {
+            waiting.start();
+        }
+        if (waiting.elapsed() < longest) {
+            QTimer::singleShot(1000, this, [this, documentName]() { saveInPause(documentName); });
+            return;
+        }
+    }
+    waiting.invalidate();
+    flushPendingSave(documentName);
 }
 
 // ----------------------------------------------------------------------------

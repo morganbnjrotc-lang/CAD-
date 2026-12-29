@@ -51,6 +51,9 @@ public:
      */
     bool notify(QObject* receiver, QEvent* event) override;
 
+    /// A&B CAD (CORE_PATCHES.md): milliseconds since a key, a button, the wheel or the pointer was used
+    static qint64 idleTime();
+
     /// Pointer to exceptions caught in Qt event handler
     std::shared_ptr<Base::SystemExitException> caughtException;
 

@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 
 #include <map>
@@ -85,6 +86,8 @@ private:
     std::string documentName;
     // True when newer document state still needs a recovery snapshot.
     bool dirty {false};
+    // A&B CAD: when the save waiting for the user to pause was due.
+    QElapsedTimer waitingForPause;
     // True when a save attempt is waiting for a stable document.
     bool blockedUntilStable {false};
 };
@@ -121,6 +124,11 @@ protected:
 
 public Q_SLOTS:
     void flushPendingSave(const QString& documentName);
+    /*!
+     A&B CAD (CORE_PATCHES.md): the timer's save, once the user has paused for a few seconds, or after
+     waiting five minutes for that. Writing a big document blocks the application for seconds.
+     */
+    void saveInPause(const QString& documentName);
 
 private:
     int timeout; /*!< Timeout in milliseconds */

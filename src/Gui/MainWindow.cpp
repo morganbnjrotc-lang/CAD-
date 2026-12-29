@@ -21,6 +21,8 @@
  ***************************************************************************/
 
 
+#include <optional>
+
 #include <QActionGroup>
 #include <QApplication>
 #include <QByteArray>
@@ -331,6 +333,7 @@ struct MainWindowP
     QTimer* actionTimer;
     QTimer* statusTimer;
     QTimer* activityTimer;
+    std::optional<bool> clipboardInsertable;  // A&B CAD: what canInsertFromClipboard() found
     QTimer saveStateTimer;
     QTimer restoreStateTimer;
     QMdiArea* mdiArea;
@@ -611,6 +614,7 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
 
     // update view-sensitive commands when clipboard has changed
     QClipboard* clipbd = QApplication::clipboard();
+    connect(clipbd, &QClipboard::dataChanged, this, [this]() { d->clipboardInsertable.reset(); });
     connect(clipbd, &QClipboard::dataChanged, this, &MainWindow::updateEditorActions);
 
     d->windowMapper = new QSignalMapper(this);
@@ -2439,6 +2443,14 @@ bool MainWindow::canInsertFromMimeData(const QMimeData* source) const
     return source->hasUrls() || source->hasImage() || source->hasFormat(_MimeDocObj)
         || source->hasFormat(_MimeDocObjX) || source->hasFormat(_MimeDocObjFile)
         || source->hasFormat(_MimeDocObjXFile);
+}
+
+bool MainWindow::canInsertFromClipboard() const
+{
+    if (!d->clipboardInsertable) {
+        d->clipboardInsertable = canInsertFromMimeData(QApplication::clipboard()->mimeData());
+    }
+    return *d->clipboardInsertable;
 }
 
 void MainWindow::insertFromMimeData(const QMimeData* mimeData)

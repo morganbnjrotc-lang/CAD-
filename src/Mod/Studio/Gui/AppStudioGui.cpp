@@ -2078,6 +2078,12 @@ public:
             "widget's pixels from its top left."
         );
         add_varargs_method(
+            "recovery_file_due",
+            &Module::recoveryFileDue,
+            "recovery_file_due(document) -> whether FreeCAD's auto-saver was there to ask\n\n"
+            "For tests: as when the auto-saver's timer comes round for the document (by its name)."
+        );
+        add_varargs_method(
             "view_size",
             &Module::viewSize,
             "view_size() -> (width, height)\n\n"
@@ -2994,6 +3000,25 @@ private:
         result.setItem(0, Py::Float(point[0] / ratio));
         result.setItem(1, Py::Float((size[1] - point[1] - 1) / ratio));
         return result;
+    }
+
+    Py::Object recoveryFileDue(const Py::Tuple& args)
+    {
+        const char* name = nullptr;
+        if (!PyArg_ParseTuple(args.ptr(), "s", &name)) {
+            throw Py::Exception();
+        }
+        for (QObject* child : qApp->children()) {
+            if (qstrcmp(child->metaObject()->className(), "Gui::AutoSaver") == 0) {
+                return Py::Boolean(QMetaObject::invokeMethod(
+                    child,
+                    "saveInPause",
+                    Qt::DirectConnection,
+                    Q_ARG(QString, QString::fromUtf8(name))
+                ));
+            }
+        }
+        return Py::Boolean(false);
     }
 
     Py::Object viewSize(const Py::Tuple& args)

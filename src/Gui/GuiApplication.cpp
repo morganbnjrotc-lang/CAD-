@@ -31,9 +31,11 @@
 # include <unistd.h>
 #endif
 
+#include <limits>
 #include <sstream>
 #include <QAbstractSpinBox>
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QTextStream>
@@ -73,8 +75,31 @@ GUIApplication::GUIApplication(int& argc, char** argv)
 
 GUIApplication::~GUIApplication() = default;
 
+namespace
+{
+QElapsedTimer sinceInput;  // A&B CAD (CORE_PATCHES.md): not started before the first input
+}
+
+qint64 GUIApplication::idleTime()
+{
+    return sinceInput.isValid() ? sinceInput.elapsed() : std::numeric_limits<qint64>::max();
+}
+
 bool GUIApplication::notify(QObject* receiver, QEvent* event)
 {
+    switch (event->type()) {
+        case QEvent::MouseMove:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::Wheel:
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+            sinceInput.start();
+            break;
+        default:
+            break;
+    }
     if (!receiver) {
         Base::Console().log(
             "GUIApplication::notify: Unexpected null receiver, event type: {}\n",

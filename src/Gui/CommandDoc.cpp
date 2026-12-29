@@ -1408,12 +1408,7 @@ bool StdCmdPaste::isActive()
     if (getGuiApplication()->sendHasMsgToFocusView("Paste")) {
         return true;
     }
-    QClipboard* cb = QApplication::clipboard();
-    const QMimeData* mime = cb->mimeData();
-    if (!mime) {
-        return false;
-    }
-    return getMainWindow()->canInsertFromMimeData(mime);
+    return getMainWindow()->canInsertFromClipboard();
 }
 
 DEF_STD_CMD_A(StdCmdDuplicateSelection)

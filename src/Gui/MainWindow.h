@@ -207,6 +207,11 @@ public:
     QMimeData* createMimeDataFromSelection() const;
     /** Check if mime data contains object data */
     bool canInsertFromMimeData(const QMimeData* source) const;
+    /**
+     * A&B CAD (CORE_PATCHES.md): canInsertFromMimeData() for what is on the clipboard, asked again only
+     * once that has changed. Asking takes as long as the program it was copied in does to answer.
+     */
+    bool canInsertFromClipboard() const;
     /** Insert the objects into the active document. If no document exists
      * one gets created.
      */
