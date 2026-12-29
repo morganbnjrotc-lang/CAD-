@@ -1553,6 +1553,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/part-active.svg"
   },
   {
+   "name": "Studio_Align",
+   "workbench": null,
+   "menu_text": "Align",
+   "tooltip": "Moves a part, or a whole imported assembly, to another: click a spot on it, then where it goes (faces, holes, edges, corners). It only moves it: no joint is made",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/align.svg"
+  },
+  {
    "name": "Studio_BlockPoint",
    "workbench": null,
    "menu_text": "Building Block Point",

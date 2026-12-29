@@ -737,6 +737,30 @@ class _SnapTogether:
         snap.snap_picked()
 
 
+class _Align:
+    """A part, or a whole imported assembly, brought to another by a click on each (POLISH #197, ADR 0043)."""
+
+    def GetResources(self):
+        from studio.shell import align
+
+        return {
+            "MenuText": "Align",
+            "ToolTip": "Moves a part, or a whole imported assembly, to another: click a spot on it, then where it goes "
+                       "(faces, holes, edges, corners). It only moves it: no joint is made",
+            "Pixmap": align.icon_path(),
+        }
+
+    def IsActive(self):
+        from studio.shell import align
+
+        return align.can_align()
+
+    def Activated(self):
+        from studio.shell import align
+
+        align.start()
+
+
 class _Play:
     """The design's motion worked out first, then played smoothly, its springs squashing (PLAN 5R.7, POLISH #157)."""
 
@@ -889,6 +913,7 @@ FreeCADGui.addCommand("Studio_SnapTogether", _SnapTogether())
 FreeCADGui.addCommand("Studio_MeshGears", _MeshGears())
 FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
 FreeCADGui.addCommand("Studio_Play", _Play())
+FreeCADGui.addCommand("Studio_Align", _Align())
 FreeCADGui.addCommand("Studio_Clone", _Clone())
 FreeCADGui.addCommand("Studio_Library", _Library())
 FreeCADGui.addCommand("Studio_SaveToLibrary", _SaveToLibrary())
