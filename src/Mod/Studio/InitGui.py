@@ -28,7 +28,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
                                   export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
-                                  flange, flat_pattern, grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
+                                  flange, flat_pattern, fold, grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
                                   pick_first, pipe, repeat, shaft_threads, shortcuts, sketching, snap, spline3d,
                                   tasks_panel, thread_fit, tool_groups, units, warmup, window)
         from studio.shell import journal
@@ -77,8 +77,9 @@ class StudioWorkbench(FreeCADGui.Workbench):
         # 3D splines and pipes: theirs too (PLAN 4.5, 4.6).
         spline3d.install_once()
         pipe.install_once()
-        # Flanges and flat patterns: theirs too (PLAN 6).
+        # Flanges, folds and flat patterns: theirs too (PLAN 6).
         flange.install_once()
+        fold.install_once()
         flat_pattern.install_once()
         # A modeling tool started on another part's geometry works in that part (PLAN 5.1).
         assembly.install_once()
@@ -764,6 +765,29 @@ class _Flange:
         flange.start()
 
 
+class _Fold:
+    """A sheet folded along a sketched line (PLAN 6.4, docs/adr/0044)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Fold",
+            "ToolTip": "Folds a sheet along a line sketched across it. Drag the line later and the fold moves with it",
+            "Pixmap": icons.icon_path("fold"),
+        }
+
+    def IsActive(self):
+        from studio.shell import fold
+
+        return fold.can_start()
+
+    def Activated(self):
+        from studio.shell import fold
+
+        fold.start()
+
+
 class _FlatPattern:
     """A sheet metal part opened out flat (PLAN 6, docs/adr/0044)."""
 
@@ -966,6 +990,7 @@ FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
 FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Align", _Align())
 FreeCADGui.addCommand("Studio_Flange", _Flange())
+FreeCADGui.addCommand("Studio_Fold", _Fold())
 FreeCADGui.addCommand("Studio_FlatPattern", _FlatPattern())
 FreeCADGui.addCommand("Studio_Clone", _Clone())
 FreeCADGui.addCommand("Studio_Library", _Library())

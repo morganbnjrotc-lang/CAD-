@@ -37,4 +37,10 @@ the unfolders carry the Lesser one. Code under the GPL in our app would put the 
   the edge instead. Edges picked together that meet at a corner are cut to a miter on the plane halfway between them.
   Walls made one flange at a time don't close: neither knows of the other.
 - Two walls can't meet at an inside corner (both need the same metal): refused in words.
-- Folding along a sketched line and a list of metals come next.
+- `studio.services.fold` (2026-12-29): Fold bends a sheet along sketched lines, each the middle of its bend, and takes
+  the bend's length out of the sheet on both sides, so laid flat it is the sheet it was. The strip under a bend is
+  wrapped with its holes and slanted sides. Which piece stays still is kept as a point far from the lines, so dragging
+  a line doesn't swap the sides. The lines of one Fold share an angle and a way to fold; a line on a piece another Fold
+  has moved is sketched on that piece. Fold and Flat Pattern both start at K 0.44; a sheet folded with one and laid flat
+  with another comes out a little longer or shorter.
+- A list of metals comes next.

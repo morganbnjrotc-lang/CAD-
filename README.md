@@ -5,7 +5,7 @@ A fast, fully local, lightweight CAD/CAM application built on top of [FreeCAD](h
 > **Status:** Phases 1 (foundation) and 2 (the clean, unified shell) are done: one environment with a
 > toolbar that follows the selection, keyboard shortcuts by context, a command palette, a Home page
 > with recent files and its own look (light and dark following Windows, line icons), checked against
-> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect) is built and tried by the user: 5.1–5.7 and 5.9's snap box accepted. Phase 5R (the user's play testing and a polish pass over everything built so far, before anything new) is under way: their notes from each try go on the polish log and are fixed in batches; the library's screws, washers and nuts and the clamp are accepted (2026-12-06); countersunk screws and screws and pins through several parts (the user's play test) too; next, the engine project (5R.7). See [docs/PLAN.md](docs/PLAN.md).
+> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect) is built and tried by the user: 5.1–5.7 and 5.9's snap box accepted. Phase 5R (the user's play testing and a polish pass over everything built so far, before anything new) is under way: their notes from each try go on the polish log and are fixed in batches; the library's screws, washers and nuts and the clamp are accepted (2026-12-06); countersunk screws and screws and pins through several parts (the user's play test) too; next, the engine project (5R.7). Phase 6 (sheet metal) has started beside it: Flange, Fold and Flat Pattern are built. See [docs/PLAN.md](docs/PLAN.md).
 > Nothing below is implemented yet unless marked ✅.
 
 ## Principles
@@ -41,7 +41,7 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 | Threads: cosmetic or modeled, toggle anytime, "model all threads on export" | Partial — PartDesign Hole can model threads, per feature | Cosmetic by default (FreeCAD's) and modeled in every export ✅ |
 | Thread allowance/clearance scrubber (3D printing fits) | Partial — Hole has custom thread clearance, for modeled threads only | Fit box on the toolbar for a picked threaded hole: scroll to loosen or tighten, works on cosmetic + modeled ✅; threads on a shaft (Thread on a round face, cosmetic or modeled, with the fit) ✅ |
 | Auto hole chamfer | Partial — Hole countersink/countersink-ish options | One-click hole chamfer ✅ |
-| Sheet metal: unfold animation, movable fold lines, auto seam relief cutouts | Partial — SheetMetal is an external addon | Flange (closed corners, relief notches by itself) and an unfold you can play ✅; fold lines to come (PLAN 6) |
+| Sheet metal: unfold animation, movable fold lines, auto seam relief cutouts | Partial — SheetMetal is an external addon | Flange (closed corners, relief notches by itself) and an unfold you can play, Fold along a sketched line that can be dragged ✅ (PLAN 6) |
 
 ### Assemblies
 

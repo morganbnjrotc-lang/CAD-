@@ -20,6 +20,7 @@ from studio.services import units as unit_service
 from studio.services.settings import Settings
 from studio.shell import flange as flange_shell
 from studio.shell import flat_pattern as flat_shell
+from studio.shell import fold as fold_shell
 from studio.shell import units
 
 V = FreeCAD.Vector
@@ -47,7 +48,7 @@ class _Plate(unittest.TestCase):
         settle(200)
 
     def close(self):
-        for panel in (flange_shell.current_panel(), flat_shell.current_panel()):
+        for panel in (flange_shell.current_panel(), fold_shell.current_panel(), flat_shell.current_panel()):
             if panel is not None:
                 panel.reject()
                 settle(50)
@@ -160,6 +161,100 @@ class FlangeTool(_Plate):
         self.assertTrue(StudioGui.set_field("flangeAngle", 45.0))
         settle(100)
         self.assertAlmostEqual(made.Angle.Value, 45)
+        panel.reject()
+        settle(100)
+        self.assertAlmostEqual(made.Angle.Value, 90)
+
+
+class FoldTool(_Plate):
+    def sketch(self, *xs):
+        made = self.body.newObject("Sketcher::SketchObject", "Lines")
+        made.Placement.Base = V(0, 0, INCH / 8)
+        for x in xs:
+            made.addGeometry(Part.LineSegment(V(x, 0, 0) * INCH, V(x, 2, 0) * INCH))
+        self.doc.recompute()
+        return made
+
+    def start(self):
+        FreeCADGui.runCommand("Studio_Fold", 0)
+        settle(300)
+        panel = fold_shell.current_panel()
+        self.assertIsNotNone(panel, "no Fold panel")
+        return panel
+
+    def test_the_line_just_drawn_folds_at_once(self):
+        sketch = self.sketch(2)
+        panel = self.start()
+        made = panel.fold
+        self.assertIsNotNone(made, panel.problem.text())
+        self.assertTrue(made.isValid(), made.getStatusString())
+        self.assertAlmostEqual(made.Radius.Value, INCH / 8, 6, "a radius as big as the metal is thick")
+        self.assertIn("1 line.", panel.lines_label.text())
+        self.assertTrue(sketch.Visibility, "the line is in view while it can be clicked")
+        self.assertGreater(made.Shape.BoundBox.ZMax, 0.9 * INCH)
+        panel.way.setCurrentIndex(1)
+        settle(100)
+        self.assertLess(made.Shape.BoundBox.ZMin, -0.7 * INCH)
+        self.assertTrue(StudioGui.set_field("foldAngle", 45.0))
+        settle(100)
+        self.assertAlmostEqual(made.Angle.Value, 45)
+        low = made.Shape.BoundBox.XMin
+        panel.hold_button.click()
+        settle(100)
+        self.assertGreater(made.Shape.BoundBox.XMin, low + 1, "the other side folds")
+        panel.accept()
+        settle(200)
+        self.assertEqual(self.body.Tip, made)
+        self.assertFalse(sketch.Visibility)
+        self.doc.undo()
+        self.assertEqual(self.body.Tip, self.plate, "one step to undo")
+
+    def test_pressed_first_then_lines_clicked(self):
+        panel = self.start()
+        self.assertIn("Click a line", panel.lines_label.text())
+        sketch = self.sketch(1, 2)
+        self.pick(sketch, "Edge1")
+        self.assertIsNotNone(panel.fold, panel.problem.text())
+        self.assertIn("1 line.", panel.lines_label.text())
+        self.pick(sketch, "Edge2")
+        self.assertIn("2 lines", panel.lines_label.text(), panel.problem.text())
+        self.assertTrue(panel.fold.isValid())
+        panel.reject()
+        settle(100)
+        self.assertEqual(self.body.Tip, self.plate)
+
+    def test_wrong_numbers_are_said_and_wait(self):
+        self.sketch(2)
+        panel = self.start()
+        self.assertTrue(StudioGui.set_field("foldRadius", 2 * INCH))
+        settle(200)
+        self.assertIn("too near", panel.problem.text())
+        self.assertAlmostEqual(panel.fold.Radius.Value, INCH / 8, 6)
+        self.assertTrue(panel.fold.isValid())
+
+    def test_the_line_dragged_moves_the_fold(self):
+        sketch = self.sketch(2)
+        made = self.start().fold
+        fold_shell.current_panel().accept()
+        settle(200)
+        far = made.Shape.BoundBox.XMax
+        for end in (1, 2):
+            sketch.moveGeometry(0, end, V(1.75 * INCH, (end - 1) * 2 * INCH, 0))
+        self.doc.recompute()
+        self.assertAlmostEqual(made.Shape.BoundBox.XMax, far - INCH / 4, 3)
+
+    def test_edited_and_cancelled(self):
+        self.sketch(2)
+        made = self.start().fold
+        fold_shell.current_panel().accept()
+        settle(200)
+        FreeCADGui.ActiveDocument.setEdit(made.Name, 0)
+        settle(200)
+        panel = fold_shell.current_panel()
+        self.assertEqual(panel.fold, made)
+        self.assertTrue(StudioGui.set_field("foldAngle", 30.0))
+        settle(100)
+        self.assertAlmostEqual(made.Angle.Value, 30)
         panel.reject()
         settle(100)
         self.assertAlmostEqual(made.Angle.Value, 90)
