@@ -41,7 +41,7 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 | Threads: cosmetic or modeled, toggle anytime, "model all threads on export" | Partial — PartDesign Hole can model threads, per feature | Cosmetic by default (FreeCAD's) and modeled in every export ✅ |
 | Thread allowance/clearance scrubber (3D printing fits) | Partial — Hole has custom thread clearance, for modeled threads only | Fit box on the toolbar for a picked threaded hole: scroll to loosen or tighten, works on cosmetic + modeled ✅; threads on a shaft (Thread on a round face, cosmetic or modeled, with the fit) ✅ |
 | Auto hole chamfer | Partial — Hole countersink/countersink-ish options | One-click hole chamfer ✅ |
-| Sheet metal: unfold animation, movable fold lines, auto seam relief cutouts | Partial — SheetMetal is an external addon | Bring in built-in, add animated unfold + relief options |
+| Sheet metal: unfold animation, movable fold lines, auto seam relief cutouts | Partial — SheetMetal is an external addon | Flange (closed corners, relief notches by itself) and an unfold you can play ✅; fold lines to come (PLAN 6) |
 
 ### Assemblies
 
@@ -76,7 +76,7 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 | Live-linked 2D drawings | Has — TechDraw | Cleaner UX |
 | Auto views + auto scale-to-fit on "Create drawing" | Partial — projection groups, manual layout/scale | One-click drawing with auto layout |
 | Auto dimensioning (None / Basic / Thorough) | Missing (only manual / limited) | New |
-| Flat pattern view for sheet metal | Partial — via SheetMetal addon + TechDraw | Built-in |
+| Flat pattern view for sheet metal | Partial — via SheetMetal addon + TechDraw | Built-in, with a DXF for the shop ✅ |
 
 ### Visualization
 

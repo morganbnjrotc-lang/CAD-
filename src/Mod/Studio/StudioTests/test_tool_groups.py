@@ -97,6 +97,11 @@ class Groups(_WithGroups):
         self.assertEqual(self.labels(False, "Create")[:8],
                          ["New Sketch", "3D Spline", "Extrude", "Revolve", "Sweep", "Loft", "Helix", "Hole"])
 
+    def test_sheet_metal(self):
+        create = next(g for g in self.groups.groups(False) if g.label == "Create")
+        side = next(s for s in create.items if isinstance(s, SubMenu) and s.label == "Sheet Metal")
+        self.assertEqual([i.label for i in side.items], ["Flange", "Flat Pattern"])
+
     def test_plain_names_and_freecads_in_the_tooltip(self):
         extrude = next(i for i in self.flat(False) if i.command == "PartDesign_Pad")
         self.assertEqual(extrude.label, "Extrude")

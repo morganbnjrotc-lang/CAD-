@@ -84,6 +84,7 @@ MODEL = (
                          Tool("PartDesign_PathPattern"), Tool("PartDesign_PointPattern"),
                          Tool("PartDesign_MultiTransform"))),
         Side("Gear", (Tool("PartDesign_InvoluteGear"), Tool("PartDesign_Sprocket"))),
+        Side("Sheet Metal", (Tool("Studio_Flange"), Tool("Studio_FlatPattern"))),
         _,
         Tool("Studio_NewPart"),
     )),

@@ -187,7 +187,7 @@ class ActivePart(unittest.TestCase):
     def test_modeling_tools_want_the_picked_part_active(self):
         for command in ("PartDesign_Pad", "PartDesign_NewSketch", "PartDesign_Fillet", "PartDesign_Hole",
                         "Studio_Emboss", "Studio_Pipe", "Studio_Thread", "Studio_HoleChamfer", "Studio_Spline3D",
-                        "Sketcher_NewSketch"):
+                        "Studio_Flange", "Sketcher_NewSketch"):
             self.assertTrue(assembly.wants_active_part(command), command)
         for command in ("Std_ViewFitSelection", "Std_Measure", "Studio_Section", "Std_Delete", "Studio_Ground",
                         "Studio_NewPart", "PartDesign_Body", "Studio_CommandPalette", "Studio_ActivatePart"):

@@ -28,7 +28,7 @@ class StudioWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from studio.shell import (after_undo, appearance, assembly, construction, display, emboss, environment,
                                   export_threads, extrude_direction, extrude_regions, feature_panels, field_defaults,
-                                  grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
+                                  flange, flat_pattern, grounded, home, hover, interactions, joints, linked_files, new_features, part_drag,
                                   pick_first, pipe, repeat, shaft_threads, shortcuts, sketching, snap, spline3d,
                                   tasks_panel, thread_fit, tool_groups, units, warmup, window)
         from studio.shell import journal
@@ -77,6 +77,9 @@ class StudioWorkbench(FreeCADGui.Workbench):
         # 3D splines and pipes: theirs too (PLAN 4.5, 4.6).
         spline3d.install_once()
         pipe.install_once()
+        # Flanges and flat patterns: theirs too (PLAN 6).
+        flange.install_once()
+        flat_pattern.install_once()
         # A modeling tool started on another part's geometry works in that part (PLAN 5.1).
         assembly.install_once()
         # Back in the app, linked parts whose file was saved elsewhere get a badge and the Update bar (PLAN 5.3).
@@ -737,6 +740,54 @@ class _SnapTogether:
         snap.snap_picked()
 
 
+class _Flange:
+    """A wall folded up from a thin plate's edge (PLAN 6, docs/adr/0044)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Flange",
+            "ToolTip": "Folds a wall up from the picked edge of a thin plate, with a bend, as sheet metal is made. "
+                       "Any plate will do: Extrude a sketch as thin as the metal",
+            "Pixmap": icons.icon_path("flange"),
+        }
+
+    def IsActive(self):
+        from studio.shell import flange
+
+        return flange.can_start()
+
+    def Activated(self):
+        from studio.shell import flange
+
+        flange.start()
+
+
+class _FlatPattern:
+    """A sheet metal part opened out flat (PLAN 6, docs/adr/0044)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Flat Pattern",
+            "ToolTip": "Opens a sheet metal part out flat: how big a piece of metal it takes, where to bend it, and "
+                       "the DXF a laser shop cuts from",
+            "Pixmap": icons.icon_path("flat-pattern"),
+        }
+
+    def IsActive(self):
+        from studio.shell import flat_pattern
+
+        return flat_pattern.can_start()
+
+    def Activated(self):
+        from studio.shell import flat_pattern
+
+        flat_pattern.start()
+
+
 class _Align:
     """A part, or a whole imported assembly, brought to another by a click on each (POLISH #197, ADR 0043)."""
 
@@ -914,6 +965,8 @@ FreeCADGui.addCommand("Studio_MeshGears", _MeshGears())
 FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
 FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Align", _Align())
+FreeCADGui.addCommand("Studio_Flange", _Flange())
+FreeCADGui.addCommand("Studio_FlatPattern", _FlatPattern())
 FreeCADGui.addCommand("Studio_Clone", _Clone())
 FreeCADGui.addCommand("Studio_Library", _Library())
 FreeCADGui.addCommand("Studio_SaveToLibrary", _SaveToLibrary())

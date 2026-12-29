@@ -35,6 +35,10 @@ from StudioTests.test_tasks_panel import FitsItsTask, FreeCADPanelSettings, Size
 from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # noqa: F401
 from StudioTests.test_extrude_direction import CutPicked, Switching, WhenToSwitch  # noqa: F401
 from StudioTests.test_align import Aligned, InTheAssembly as AlignInTheAssembly, Spots as AlignSpots, WhatMoves  # noqa: F401
+from StudioTests.test_unfold import Unfolded, Unfolding  # noqa: F401
+from StudioTests.test_flange import Corners as FlangeCorners, Folded, Refused as FlangeRefused  # noqa: F401
+from StudioTests.test_flat_dxf import Dxf  # noqa: F401
+from StudioTests.test_flat_pattern import Kept, Overlapping  # noqa: F401
 from StudioTests.test_project_from import AnotherPart, InADesign, UpToAnotherPart  # noqa: F401
 from StudioTests.test_trim import PastTheEnd as TrimPastTheEnd  # noqa: F401
 from StudioTests.test_profile_regions import Regions as ProfileRegions  # noqa: F401

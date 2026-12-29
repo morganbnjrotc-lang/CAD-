@@ -380,10 +380,19 @@ it in chat; it is written down with where it happened.
 **Exit:** the user builds each play-test project without help, without meeting a FreeCAD dialog, word or error
 message, and says it's ready to move on; budgets checked on the slim Release build.
 
-### Phase 6 — Sheet metal (built in)
+### Phase 6 — Sheet metal (built in) *(started 2026-12-28, at the user's word, beside what is left of 5R)*
 
-- License-check, then port or rebuild sheet-metal features as a Studio service.
-- Animated unfold, movable fold lines, automatic seam relief cutouts, flat pattern export (DXF).
+License-checked 2026-12-28 ([ADR 0044](adr/0044-sheet-metal.md)): two of the SheetMetal add-on's main files carry the
+GPL's notice, so sheet metal is rebuilt here as Studio services. A sheet is any thin plate of one thickness: Extrude a
+sketch as thin as the metal, or bring one in from a file.
+
+| # | Task | Done when |
+|---|---|---|
+| 6.1 | **Unfold and Flat Pattern:** the part opens out flat in the view, a slider folds it back; the size of the piece it takes; the K factor; kept in the design, following the part; DXF with the outline, the holes and the bend lines on layers of their own. | Built 2026-12-28; the user tries it |
+| 6.2 | **Flange:** a wall folded up from each edge clicked: length, angle, bend radius, how far it stays from the edge's ends, and by itself a notch beside the bend there (seam relief). | Built 2026-12-28; the user tries it |
+| 6.3 | **Where the bend goes and corners:** the part's outside size kept instead of growing by the bend; walls that meet at a corner cut to a miter with a gap. | Built 2026-12-28: a box folded from four edges closes at its corners and lays flat without overlap; the user tries it |
+| 6.4 | **Fold along a line:** a line sketched on a flat sheet folds it there; the line dragged moves the fold. | The fold follows the line; the flat pattern is the sheet it was |
+| 6.5 | **Shops' settings:** a list of metals with thickness, bend radius and K factor, picked once for a part. | Flange starts from the part's metal |
 
 *Tests first:* unfold area equals folded developed area within bend allowance; relief cuts
 generated per seam; DXF output parses.

@@ -221,6 +221,7 @@ STUDIO_ONLY = {"Studio": "search", "fully-constrain": "fully-constrain",
                "text-box": "text-box",  # Studio's Text, a text box (PLAN 4.1)
                "emboss": "emboss",  # Emboss on a round face (PLAN 4.3)
                "spline-3d": "spline-3d",  # a 3D spline (PLAN 4.5)
+               "flange": "flange", "flat-pattern": "flat-pattern",  # sheet metal (PLAN 6)
                "pipe": "pipe",  # a pipe along a path (PLAN 4.6)
                "new-part": "new-part", "ground": "ground", "part-active": "part-active",  # many parts (PLAN 5.1)
                "insert-part": "insert-part",  # a part from another file (PLAN 5.2)

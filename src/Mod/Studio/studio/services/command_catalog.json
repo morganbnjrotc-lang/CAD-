@@ -1633,6 +1633,22 @@
    "icon": "src/Mod/Studio/Resources/icons/line/finish.svg"
   },
   {
+   "name": "Studio_Flange",
+   "workbench": null,
+   "menu_text": "Flange",
+   "tooltip": "Folds a wall up from the picked edge of a thin plate, with a bend, as sheet metal is made. Any plate will do: Extrude a sketch as thin as the metal",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/flange.svg"
+  },
+  {
+   "name": "Studio_FlatPattern",
+   "workbench": null,
+   "menu_text": "Flat Pattern",
+   "tooltip": "Opens a sheet metal part out flat: how big a piece of metal it takes, where to bend it, and the DXF a laser shop cuts from",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/flat-pattern.svg"
+  },
+  {
    "name": "Studio_FollowCam",
    "workbench": null,
    "menu_text": "Follow Cam",
