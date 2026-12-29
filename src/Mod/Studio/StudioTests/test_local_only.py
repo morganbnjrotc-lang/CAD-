@@ -35,6 +35,7 @@ class StudioIsLocalOnlyTest(unittest.TestCase):
     def test_importing_every_studio_module_makes_no_network_access(self):
         import studio
 
+        self.addCleanup(self._put_back, {n: m for n, m in sys.modules.items() if self._is_studios(n)})
         names = [studio.__name__] + [
             info.name for info in pkgutil.walk_packages(studio.__path__, "studio.")
         ]
@@ -43,3 +44,13 @@ class StudioIsLocalOnlyTest(unittest.TestCase):
                 with self.subTest(module=name):
                     sys.modules.pop(name, None)
                     importlib.import_module(name)
+
+    @staticmethod
+    def _is_studios(name):
+        return name == "studio" or name.startswith("studio.")
+
+    def _put_back(self, before):
+        """The modules as they were: the tests after this one hold their classes (a screw's thread wasn't one)."""
+        for name in [n for n in sys.modules if self._is_studios(n)]:
+            del sys.modules[name]
+        sys.modules.update(before)

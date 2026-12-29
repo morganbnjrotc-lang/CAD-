@@ -2,7 +2,8 @@
 """Display presets in the app (PLAN 3.8; studio.services.display keeps the choice).
 
 A Display menu on the top bar: Shaded with Edges, Shaded, Hidden Line, Wireframe; the presets Pretty, Gray
-Box and Realistic; and Perspective. The choice applies to every open document's 3D views and to documents
+Box and Realistic; Perspective; and Section View, the model cut open: a sketch's slice at its plane while one is
+edited, else the section plane (engine batch 11: looked for here, it was only in the sketch's Inspect). The choice applies to every open document's 3D views and to documents
 opened later (when one becomes the active document), through FreeCAD's own viewer calls (setOverrideMode,
 setCameraType) and, for the presets' shadows, floor and materials, StudioGui.set_look. The floor takes the
 3D background's color, also after a light/dark switch.
@@ -61,6 +62,12 @@ class DisplayMenu:
         self.perspective_action = self.menu.addAction("Perspective")
         self.perspective_action.setCheckable(True)
         self.perspective_action.triggered.connect(self.set_perspective)
+        self.menu.addSeparator()
+        self.section_action = self.menu.addAction("Section View")
+        self.section_action.setToolTip("Cuts the model open; again: whole")
+        self.section_action.setCheckable(True)
+        self.section_action.triggered.connect(lambda _checked=False: self.toggle_section())
+        self.menu.aboutToShow.connect(self._sync_section)
         self.button.setMenu(self.menu)
         self._sync()
 
@@ -71,6 +78,22 @@ class DisplayMenu:
     def set_perspective(self, on):
         self._store.set_perspective(bool(on))
         self.apply_everywhere()
+
+    def toggle_section(self):
+        from studio.shell import app, sketching
+
+        sketch = sketching.sketch_in_edit()
+        app.command_service().run(sketching.SECTION if sketch is not None else "Studio_Section")
+        self._sync_section()
+
+    def _sync_section(self):
+        import StudioGui  # Studio's C++ helpers
+        from studio.shell import sketching
+
+        sketch = sketching.sketch_in_edit()
+        on = sketch.ViewObject.SectionView if sketch is not None else StudioGui.section_plane() is not None
+        self.section_action.setChecked(bool(on))
+        self.section_action.setEnabled(FreeCADGui.ActiveDocument is not None)
 
     def apply_everywhere(self):
         import StudioGui  # Studio's C++ helpers

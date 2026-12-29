@@ -35,6 +35,18 @@ without the GUI (a panel class at the module's top needs Qt).
    back when the panel closes and for a save made meanwhile. OK is one undo step ("Exploded view"); Cancel leaves
    the design as it was.
 
+### Amended 2026-12-28 (engine batch 11: "some of the parts are inside each other")
+
+Decision 2's distances cleared only the part holding each one. Now:
+
+- **No part ends in another** at 100%: the parts are placed one after another, each past the part holding it and then
+  on until it is out of every part placed before it (by their boxes, so a part inside a hollow one ends outside it).
+  The nearer the holding part first; parts side by side (same size, same way) go as far as each other.
+- **Fasteners** (the library's screws, nuts, washers and dowel pins) hold no part here: the parts they hold together
+  come apart along them, the shorter way, and the fasteners come out once the last of those is placed.
+- The room left is a quarter of the part's size, at least 4% of the design's (it was the part's whole size, 15%):
+  with every part clear of the others, less room keeps the design in sight.
+
 ## Consequences
 
 - An exploded view is one per design (Fusion's storyboards, several views, come with Phase 9's animation).

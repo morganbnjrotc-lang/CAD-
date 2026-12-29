@@ -57,3 +57,14 @@ class IntersectInFront(SketchInput):
         self.assertTrue(self.sketch.ViewObject.SectionView)
         self.type("{Escape}")
         settle(300)
+
+    def test_the_display_menus_section_view_is_the_slice(self):
+        """Engine batch 11, the user: "I can't find Section View": looked for under Display."""
+        from studio.shell import display
+
+        menu = display.current()
+        for on in (False, True):
+            menu.section_action.trigger()
+            settle(200)
+            self.assertEqual(self.sketch.ViewObject.SectionView, on)
+            self.assertEqual(menu.section_action.isChecked(), on)

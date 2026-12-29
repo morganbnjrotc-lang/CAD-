@@ -9,6 +9,7 @@ closing the sketch finishes it. Fonts are the computer's (Arial and Times New Ro
 
 import FreeCAD
 import FreeCADGui
+import Part
 
 from StudioTests.gui.sketch_input import INCH, settle
 from StudioTests.gui.test_sketch_ways import ToolbarDrawing, tools
@@ -73,6 +74,55 @@ class TextTool(ToolbarDrawing):
         width, height = StudioGui.view_size()
         self.assertLess(abs(x - rect[0] / 2), 4, f"the text's middle at {x} px, the view showing 0 to {rect[0]} px")
         self.assertLess(abs(y - height / 2), 4, f"the text's middle at {y} px of {height}")
+
+    # Engine batch 11, the user: "I had a hard time placing the text centered". It started where the view's middle was
+    # and grew to the right from there as it was typed.
+
+    def plate(self, x, y, width, height):
+        """A closed rectangle in the sketch, its middle at (x, y), inches."""
+        left, right, low, high = ((x - width / 2) * INCH, (x + width / 2) * INCH, (y - height / 2) * INCH,
+                                  (y + height / 2) * INCH)
+        corners = [FreeCAD.Vector(*c, 0) for c in ((left, low), (right, low), (right, high), (left, high))]
+        for i in range(4):
+            self.sketch.addGeometry(Part.LineSegment(corners[i], corners[(i + 1) % 4]), False)
+        self.doc.recompute()
+        settle(100)
+
+    def middle(self):
+        at = sketch_text.middle(self.sketch, self.texts()[0])
+        return at[0] / INCH, at[1] / INCH
+
+    def shown_middle(self):
+        at = text_tool.view_center(self.sketch)
+        return at[0] / INCH, at[1] / INCH
+
+    def assertMiddle(self, x, y):
+        at = self.middle()
+        self.assertAlmostEqual(at[0], x, places=5)
+        self.assertAlmostEqual(at[1], y, places=5)
+
+    def test_a_new_text_starts_in_the_middle_of_the_shape_there_and_stays_there_typed(self):
+        x, y = self.shown_middle()
+        self.plate(x + 0.1, y - 0.05, 1.75, 0.5)
+        self.start()
+        self.assertMiddle(x + 0.1, y - 0.05)
+        self.type("Lesleigh")
+        settle(text_tool.DELAY_MS + 300)
+        self.assertEqual(self.settings().text, "Lesleigh")
+        self.assertMiddle(x + 0.1, y - 0.05)
+
+    def test_center_in_shape(self):
+        x, y = self.shown_middle()
+        panel = self.start()  # no shape there yet
+        self.assertFalse(panel.no_shape.isVisible())
+        panel.center.click()
+        settle(100)
+        self.assertTrue(panel.no_shape.isVisible(), "says there is no closed shape")
+        self.plate(x + 0.2, y + 0.1, 1.75, 1.0)
+        panel.center.click()
+        settle(200)
+        self.assertFalse(panel.no_shape.isVisible())
+        self.assertMiddle(x + 0.2, y + 0.1)
 
     def test_a_quarter_inch_to_start_with(self):
         self.start()

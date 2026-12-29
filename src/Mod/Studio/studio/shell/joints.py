@@ -83,10 +83,15 @@ class _Quiet:
 
     def slotBeforeRecomputeDocument(self, doc):
         quiet_all(doc)
+        try:
+            service.watch(doc)  # its joints put right as they are recomputed, not in error first
+        except Exception as e:  # noqa: BLE001 (the recompute goes on whatever a joint says)
+            FreeCAD.Console.PrintWarning(f"Studio: {doc.Label}'s joints aren't watched: {e}\n")
 
     def slotRecomputedDocument(self, doc):
         """A part changed: its joints whose spots were lost named again where they were (engine batch 10: the
         tappet's Helix deleted, its slider left out of the solve). Once FreeCAD is done recomputing."""
+        service.forget(doc)
         name = doc.Name
         QtCore.QTimer.singleShot(0, lambda: _mend(name))
 

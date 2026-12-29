@@ -60,6 +60,7 @@ from StudioTests.test_threads import Fit, Threads  # noqa: F401
 from StudioTests.test_palette import ShippedCatalog as PaletteShippedCatalog  # noqa: F401
 from StudioTests.test_warmup import WarmUpPlan  # noqa: F401
 from StudioTests.test_fonts import InstalledFonts, ReadingAFont, WindowsFonts  # noqa: F401
+from StudioTests.test_sketch_text import Centered as TextCentered  # noqa: F401
 from StudioTests.test_sketch_text import KeptFonts, SketchText  # noqa: F401
 from StudioTests.test_sketch_typing import LineChain, PositionBoxes, SectionView as SketchSectionView  # noqa: F401
 from StudioTests.test_materials import MaterialList  # noqa: F401
@@ -115,6 +116,7 @@ from StudioTests.test_tidy import AfterUndo as TidyAfterUndo  # noqa: F401
 from StudioTests.test_tidy import CatchUp as TidyCatchUp  # noqa: F401
 from StudioTests.test_explode import Kept as ExplodeKept  # noqa: F401
 from StudioTests.test_explode import Mistakes as ExplodeMistakes  # noqa: F401
+from StudioTests.test_explode import NothingInside as ExplodeNothingInside  # noqa: F401
 from StudioTests.test_explode import Spread as ExplodeSpread  # noqa: F401
 from StudioTests.test_joints import AsBuilt as JointAsBuilt  # noqa: F401
 from StudioTests.test_joints import FaceToFace as JointFaceToFace  # noqa: F401
@@ -124,6 +126,8 @@ from StudioTests.test_joints import Kinds as JointKinds  # noqa: F401
 from StudioTests.test_joints import Mended as JointMended  # noqa: F401
 from StudioTests.test_joints import Mistakes as JointMistakes  # noqa: F401
 from StudioTests.test_joints import Motion as JointMotion  # noqa: F401
+from StudioTests.test_joints import LinkedFromItsFile as JointLinkedFromItsFile  # noqa: F401
+from StudioTests.test_joints import OnAHolesEnd as JointOnAHolesEnd  # noqa: F401
 from StudioTests.test_joints import Preview as JointPreview  # noqa: F401
 from StudioTests.test_joints import Problems as JointProblems  # noqa: F401
 from StudioTests.test_insert import Iges as InsertIges  # noqa: F401

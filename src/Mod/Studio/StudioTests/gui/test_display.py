@@ -50,7 +50,7 @@ class DisplayMenu(WithDocument):
         self.assertEqual(display.current().button.text(), "Display")
         self.assertEqual(list(self.items()),
                          ["Shaded with Edges", "Shaded", "Hidden Line", "Wireframe", "Pretty", "Gray Box",
-                          "Realistic", "Perspective"])
+                          "Realistic", "Perspective", "Section View"])
 
     def test_picking_a_style_draws_the_model_that_way(self):
         self.items()["Hidden Line"].trigger()

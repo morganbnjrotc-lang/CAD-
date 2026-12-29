@@ -247,9 +247,57 @@ def read(sketch, frame):
     return dataclasses.replace(box, height=box.height * scale, width=box.width * scale, depth=box.depth * scale)
 
 
-def edit(sketch, frame, box, font, step=True):
-    """Gives the text at `frame` the settings `box`, at the same place and angle, its frame `box.width` long
-    and keeping the constraints on it; returns the frame's index (it moves when letters stood before it)."""
+def middle(sketch, frame):
+    """The middle (x, y) of the box of the text at `frame`."""
+    line = sketch.Geometry[frame]
+    along = line.EndPoint - line.StartPoint
+    at = line.StartPoint + along * 0.5 + V(-along.y, along.x, 0).normalize() * (read(sketch, frame).depth / 2)
+    return at.x, at.y
+
+
+def room_round(sketch, at):
+    """The middle (x, y) of the smallest closed shape drawn in `sketch` round the spot `at` (x, y), or None. The
+    texts' letters and construction are no such shape; what is projected into the sketch is, when nothing drawn is."""
+    held = {i for f in frames(sketch) for i in [f] + members(sketch, f)}
+    drawn = [g for i, g in enumerate(sketch.Geometry) if i not in held and not sketch.getConstruction(i)]
+    projected = list(sketch.ExternalGeo[2:])  # after the two axes
+    spot = V(at[0], at[1], 0)
+    for shapes in (drawn, projected):
+        edges = [g.toShape() for g in shapes if not isinstance(g, Part.Point)]
+        round_it = []
+        for chain in Part.sortEdges(edges) if edges else []:
+            wire = Part.Wire(chain)
+            if not wire.isClosed():
+                continue
+            face = Part.Face(wire)
+            if face.isInside(spot, 1e-6, True):
+                round_it.append(face)
+        if round_it:
+            bounds = min(round_it, key=lambda f: f.Area).BoundBox
+            return bounds.Center.x, bounds.Center.y
+    return None
+
+
+PLACING = {"DistanceX", "DistanceY", "Coincident", "PointOnObject", "Symmetric", "Block"}  # what holds a text's place
+
+
+def center(sketch, frame, font, step=True):
+    """The text at `frame` put in the middle of the smallest closed shape round it, what held it elsewhere let go
+    first; returns the frame's index, or None if no closed shape is round it."""
+    room = room_round(sketch, middle(sketch, frame))
+    if room is None:
+        return None
+    with _Step(sketch, "Center Text", step):
+        holding = [i for i, c in enumerate(sketch.Constraints)
+                   if c.Type in PLACING and frame in (c.First, c.Second, c.Third)]
+        for i in reversed(holding):
+            sketch.delConstraint(i)
+        return edit(sketch, frame, read(sketch, frame), font, step=False, middle=room)
+
+
+def edit(sketch, frame, box, font, step=True, middle=None):
+    """Gives the text at `frame` the settings `box`, at the same place (its corner; its middle at `middle`, x and y,
+    when given) and angle, its frame `box.width` long and keeping the constraints on it; returns the frame's index (it moves when letters stood before it)."""
     _check(box)
     box = fit(box, font)
     with _Step(sketch, "Edit Text", step):
@@ -262,6 +310,11 @@ def edit(sketch, frame, box, font, step=True):
         start = line.StartPoint
         angle = math.degrees(math.atan2(line.EndPoint.y - start.y, line.EndPoint.x - start.x))
         direction = (line.EndPoint - start).normalize()
+        if middle is not None:
+            up = V(-direction.y, direction.x, 0)
+            start = V(middle[0], middle[1], 0) - direction * (box.width / 2) - up * (box.depth / 2)
+            line.EndPoint = start + direction * box.width  # before its start: a line of no length is refused
+            line.StartPoint = start
         line.EndPoint = start + direction * box.width
         line.setExtension(Part.GeometryStringExtension(_encode(box), SETTINGS))
         sketch.Geometry = geometry

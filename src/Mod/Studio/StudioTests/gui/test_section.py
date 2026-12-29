@@ -69,6 +69,18 @@ class Section(unittest.TestCase):
         self.assertFalse(FreeCADGui.ActiveDocument.ActiveView.hasClippingPlane())
         self.assertFalse(self.button().isChecked())
 
+    def test_from_the_display_menu(self):
+        """The user, 2026-12-28: "I can't find Section View": looked for under Display."""
+        from studio.shell import display
+
+        menu = display.current()
+        for on in (True, False):
+            menu.section_action.trigger()
+            settle(400)
+            self.assertEqual(StudioGui.section_plane() is not None, on)
+            menu.menu.aboutToShow.emit()
+            self.assertEqual(menu.section_action.isChecked(), on)
+
     def test_from_a_flat_face_it_keeps_the_part_behind_it(self):
         top = next(f"Face{i + 1}" for i, f in enumerate(self.box.Shape.Faces) if close(f.normalAt(0, 0), (0, 0, 1)))
         FreeCADGui.Selection.addSelection(self.box, top)

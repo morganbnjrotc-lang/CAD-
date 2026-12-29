@@ -2,11 +2,12 @@
 """The Text tool in the app, like Fusion's (PLAN 4.1, docs/adr/0015; studio.services.sketch_text lays the text
 out, studio.viewmodels.text_panel holds the panel's choices).
 
-While a sketch is edited, Text (on the sketch toolbar and under Create) puts "Text" in the middle of what the
-view shows (beside the Tasks panel) and opens the Text panel at the top of the Tasks panel (the sketch's own
+While a sketch is edited, Text (on the sketch toolbar and under Create) puts "Text" in the middle of the closed shape
+drawn in the middle of what the view shows (there itself, beside the Tasks panel, when there is none) and opens the Text panel at the top of the Tasks panel (the sketch's own
 panel holds the rest): the text, one line or more, the font by family and style among the installed ones, the
 capitals' height, alignment, line spacing, and the box: fitted to the text, or of its own size. Every change
-shows straight away. Drag the text to place it (FreeCAD's sketcher drags a group whole). Finish keeps it as one
+shows straight away; a new text grows about its middle as it is typed, so it stays centered. Drag the text to place it
+(FreeCAD's sketcher drags a group whole), or Center in Shape puts it in the middle of the closed shape round it. Finish keeps it as one
 undo step; Cancel takes it back.
 With a text picked (a click on its letters picks it), Text edits it instead.
 
@@ -128,6 +129,7 @@ class TextPanelView:
                 self.doc.abortTransaction()
                 return
             fitted = sketch_text.fit(self.model.box, self.model.font)  # its middle `at`, where the user looks
+            at = self._room(at) or at
             corner = (at[0] - fitted.width / 2, at[1] - fitted.depth / 2)
             frame = sketch_text.add(sketch, self.model.box, self.model.font, corner, step=False)
             self.doc.recompute()
@@ -203,6 +205,15 @@ class TextPanelView:
         layout.addRow("Box width", self.width)
         layout.addRow("Box height", self.depth)
         self._box_fields()
+
+        self.center = QtWidgets.QPushButton("Center in Shape", objectName="textCenter")
+        self.center.setToolTip("Puts the text in the middle of the closed shape around it")
+        self.center.clicked.connect(self.center_in_shape)
+        layout.addRow(self.center)
+        self.no_shape = QtWidgets.QLabel("No closed shape around the text: drag it into one.",
+                                         objectName="textNoShape", wordWrap=True)
+        self.no_shape.setVisible(False)
+        layout.addRow(self.no_shape)
 
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
         buttons.button(QtWidgets.QDialogButtonBox.Ok).setText("Finish")
@@ -284,6 +295,21 @@ class TextPanelView:
         for field in (self.width, self.depth):
             field.setEnabled(not self.model.box.fit)
 
+    def _room(self, at):
+        """The middle of the closed shape round `at` in the sketch, if it shows beside the Tasks panel, or None."""
+        import StudioGui
+
+        room = sketch_text.room_round(self.sketch, at)
+        if room is None:
+            return None
+        there = self.sketch.getGlobalPlacement().multVec(FreeCAD.Vector(room[0], room[1], 0))
+        x, y = StudioGui.view_point(there.x, there.y, there.z)
+        width, height = StudioGui.view_size()
+        rect = StudioGui.tasks_panel_rect()
+        if rect is not None and rect[0] > 0:
+            width = min(width, rect[0])
+        return room if 0 < x < width and 0 < y < height else None
+
     # -- changes -----------------------------------------------------------------------------------
 
     def _step(self):
@@ -302,8 +328,21 @@ class TextPanelView:
         if font is None or self.frame is None:
             return
         self._step()
-        self.frame = sketch_text.edit(self.sketch, self.frame, self.model.box, font, step=False)
+        middle = sketch_text.middle(self.sketch, self.frame) if self.new else None  # where it was put or dragged
+        self.frame = sketch_text.edit(self.sketch, self.frame, self.model.box, font, step=False, middle=middle)
         self.doc.recompute()
+
+    def center_in_shape(self):
+        """The text in the middle of the closed shape round it."""
+        font = self.model.font
+        if font is None or self.frame is None:
+            return
+        self.apply()
+        frame = sketch_text.center(self.sketch, self.frame, font, step=False)
+        self.no_shape.setVisible(frame is None)
+        if frame is not None:
+            self.frame = frame
+            self.doc.recompute()
 
     def finish(self):
         if _panel is not self:

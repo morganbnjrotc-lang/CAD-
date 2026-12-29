@@ -175,36 +175,121 @@ def mend(doc):
     exactly (its offset set to make up the difference): FreeCAD leaves a joint with a lost spot out of the solve,
     and the tappet swung round on its cam. Returns the joints mended."""
     import JointObject  # FreeCAD's Assembly
-    import UtilsAssembly
 
-    mended = []
-    for joint in doc.Objects:
-        if not isinstance(getattr(joint, "Proxy", None), JointObject.Joint):
+    return [joint for joint in doc.Objects
+            if isinstance(getattr(joint, "Proxy", None), JointObject.Joint) and _mend(joint)]
+
+
+def _mend(joint):
+    """`joint`'s lost spots named again (`mend`); True if one was."""
+    import UtilsAssembly  # FreeCAD's Assembly
+
+    changed = False
+    for index in (1, 2):
+        ref = getattr(joint, f"Reference{index}", None)
+        if not ref or ref[0] is None or not any(sub.startswith("?") for sub in ref[1]):
             continue
-        changed = False
+        frame = FreeCAD.Placement(getattr(joint, f"Placement{index}"))  # kept by FreeCAD, which can't find it
+        sub = _fitting(ref[0], [sub.lstrip("?") for sub in ref[1]], frame)
+        if sub is None:
+            continue
+        spot = (ref[0], [sub, sub])
+        base = UtilsAssembly.findPlacement(spot, joint.JointType == "Distance")
+        setattr(joint, f"Reference{index}", spot)
+        setattr(joint, f"Offset{index}", base.inverse().multiply(frame))
+        setattr(joint, f"Placement{index}", frame)
+        changed = True
+    return changed
+
+
+_watched = set()  # the designs `watch` was asked to
+_circles = {}  # (design, joint's ID, 1 or 2): the circle its spot is at, by its round face ("Edge3"), before a recompute
+
+
+def watch(doc):
+    """Before `doc` recomputes: its joints are put right as each is, before FreeCAD looks for its spots, so a joint
+    whose part changed isn't in error on the way (engine batch 11, step 53: the bore made 1 5/8 in). A lost spot is
+    named again where it was (`mend`); a spot at one of a face's circles stays at that circle: FreeCAD names it by
+    the face ("Edge3" of Face39) but follows the part's own Edge3, so more edges on the part sent it to another
+    circle, or to none ("Shape index 10 out of bound 3")."""
+    joints = _joints(doc)
+    if not joints:
+        return
+    _install()
+    forget(doc)
+    _watched.add(doc.Name)
+    for joint in joints:
         for index in (1, 2):
-            ref = getattr(joint, f"Reference{index}", None)
-            if not ref or ref[0] is None or not any(sub.startswith("?") for sub in ref[1]):
-                continue
-            frame = FreeCAD.Placement(getattr(joint, f"Placement{index}"))  # kept by FreeCAD, which can't find it
-            sub = _fitting(ref[0], [sub.lstrip("?") for sub in ref[1]], frame)
-            if sub is None:
-                continue
-            spot = (ref[0], [sub, sub])
-            base = UtilsAssembly.findPlacement(spot, joint.JointType == "Distance")
-            setattr(joint, f"Reference{index}", spot)
-            setattr(joint, f"Offset{index}", base.inverse().multiply(frame))
-            setattr(joint, f"Placement{index}", frame)
-            changed = True
-        if changed:
-            mended.append(joint)
-    return mended
+            circle = _circle_named(joint, index)
+            if circle is not None:
+                _circles[doc.Name, joint.ID, index] = circle
+
+
+def forget(doc):
+    """`doc` recomputed: its joints' circles aren't kept to what they were (one may be picked anew)."""
+    _watched.discard(doc.Name)
+    for key in [k for k in _circles if k[0] == doc.Name]:
+        del _circles[key]
+
+
+def _joints(doc):
+    return [obj for obj in doc.Objects if hasattr(obj, "JointType") and hasattr(obj, "Reference1")]
+
+
+def _install():
+    """FreeCAD's joints put right before they are worked out, once a session. FreeCAD keeps a joint's `execute` from
+    when its Proxy is set, so the joints already there have theirs set again (left as touched as they were)."""
+    import JointObject  # FreeCAD's Assembly
+
+    if getattr(JointObject.Joint.execute, "studio", False):
+        return
+    JointObject.Joint.execute = _put_right_first(JointObject.Joint.execute)
+    for doc in FreeCAD.listDocuments().values():
+        for joint in _joints(doc):
+            touched = "Touched" in joint.State
+            joint.Proxy = joint.Proxy
+            if not touched:
+                joint.purgeTouched()
+
+
+def _put_right_first(execute):
+    def put_right_first(self, joint):
+        try:
+            if joint.Document.Name in _watched:
+                _keep_circles(joint)
+                _mend(joint)
+        except Exception as e:  # noqa: BLE001 (FreeCAD then says what it finds)
+            FreeCAD.Console.PrintLog(f"Studio: {joint.Label} couldn't be put right: {e}\n")
+        return execute(self, joint)
+
+    put_right_first.studio = True
+    return put_right_first
+
+
+def _circle_named(joint, index):
+    """The circle a joint's spot is at when it is named by its face, or None."""
+    ref = getattr(joint, f"Reference{index}", None)
+    if not ref or ref[0] is None or len(ref[1]) != 2:
+        return None
+    face, circle = (sub.rpartition(".")[2] for sub in ref[1])
+    return circle if face.startswith("Face") and circle.startswith("Edge") else None
+
+
+def _keep_circles(joint):
+    """The joint's spots at a face's circles back at the circles they were at before the recompute (`watch`)."""
+    for index in (1, 2):
+        now, before = _circle_named(joint, index), _circles.pop((joint.Document.Name, joint.ID, index), None)
+        if now is None or before is None or now == before:
+            continue
+        part, (face, circle) = getattr(joint, f"Reference{index}")
+        setattr(joint, f"Reference{index}", (part, [face, circle.rpartition(".")[0] + circle.rpartition(".")[1]
+                                                    + before]))
 
 
 def _fitting(part, plain, frame):
     """The name of an element of `part` (in its own frame) that a joint's `frame` sits on as it sat on the lost
     `plain` ones: a round face (or circle) round the frame's axis, or a flat face across it; the one of the same
-    name first."""
+    name first, then the one whose middle is nearest."""
     import Part
 
     shape = Part.getShape(part, "", transform=False)
@@ -227,7 +312,8 @@ def _fitting(part, plain, frame):
 
     elements = shape.Faces if kind == "Face" else shape.Edges
     named = plain[0] if plain else ""
-    order = sorted(range(1, len(elements) + 1), key=lambda n: f"{kind}{n}" != named)
+    order = sorted(range(1, len(elements) + 1),
+                   key=lambda n: (f"{kind}{n}" != named, (elements[n - 1].CenterOfMass - at).Length))
     for n in order:
         if fits(elements[n - 1]):
             return f"{kind}{n}"
@@ -284,7 +370,12 @@ def outside(ref):
     u0, u1, v0, v1 = spot.ParameterRange
     normal = spot.normalAt((u0 + u1) / 2, (v0 + v1) / 2)  # outward: the face's orientation counted
     in_part = part.Placement.Rotation.inverted().multVec(normal)  # the shape is placed as the part is
-    return UtilsAssembly.getGlobalPlacement(ref).Rotation.multVec(in_part)
+    # placed by the part, not by its feature named there ("Thread.Edge2" of a part linked from its own file): the
+    # shape has the feature's turn already
+    names = [ref[0].Name] + ref[1][0].split(".")[:-1]
+    path = names[1:names.index(part.Name) + 1] if part.Name in names else []
+    placed = UtilsAssembly.getGlobalPlacement((ref[0], ["".join(f"{name}." for name in path)]))
+    return placed.Rotation.multVec(in_part)
 
 
 def face_each_other(joint):

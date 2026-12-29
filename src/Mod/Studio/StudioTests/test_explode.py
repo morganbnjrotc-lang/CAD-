@@ -18,7 +18,7 @@ import uuid
 
 import FreeCAD
 
-from studio.services import assembly, explode, joints
+from studio.services import assembly, explode, joints, library
 
 V = FreeCAD.Vector
 
@@ -154,6 +154,131 @@ class Spread(_Design, unittest.TestCase):
         self.assertEqual(sorted(p.Name for p, _, _ in explode.steps(again)),
                          sorted(p.Name for p in (self.pin, self.wheel, self.block, self.free)))
         self.assertNotAlmostEqual(explode.distance(again, self.pin), 99)
+
+
+class NothingInside(unittest.TestCase):
+    """No part ends inside another (the user, 2026-12-28, of the engine exploded: "some of the parts are inside each
+    other"). Its cylinder, reached only through the screws holding it, left them the way they don't come out: down
+    through the crankcase; and each part cleared only the part holding it, not the others."""
+
+    def setUp(self):
+        self.addCleanup(self.close)
+        self.doc = FreeCAD.newDocument(f"Explode_{uuid.uuid4().hex[:8]}")
+
+    def close(self):
+        if self.doc.Name in FreeCAD.listDocuments():
+            FreeCAD.closeDocument(self.doc.Name)
+
+    LOW, HIGH = 6, 26  # where along y the plate's own screws are, and the lid's
+
+    def plate(self, z, holes=(), front=0, height=10):
+        """60 wide, from `front` to 40 deep, `height` high at `z`, with a hole 6 mm across at each end at each y of
+        `holes`."""
+        body = assembly.new_part(self.doc)
+        box = body.newObject("PartDesign::AdditiveBox", "Plate")
+        box.Length, box.Width, box.Height = 60, 40 - front, height
+        box.Placement.Base = V(0, front, 0)
+        for y in holes:
+            for x in (10, 50):
+                cut = body.newObject("PartDesign::SubtractiveCylinder", "Through")
+                cut.Radius, cut.Height = 3, height
+                cut.Placement.Base = V(x, y, 0)
+        self.doc.recompute()
+        body.Placement.Base = V(0, 0, z)
+        return body
+
+    def screw(self, x, y, top, parts):
+        """An M6 x 16 going down at (x, y), its head on the top (`top`) of the last of `parts`, held rigidly to each."""
+        screw = library.make(self.doc, "Socket head screw", "M6", length=16)
+        screw.Placement = FreeCAD.Placement(V(x, y, top), FreeCAD.Rotation(V(1, 0, 0), 180))
+        self.doc.recompute()
+        under = next(n for n, f in enumerate(screw.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomPlane"
+                     and abs(f.CenterOfMass.z - top) < 1e-6)
+        for part in reversed(parts):
+            rim = min((n for n, e in enumerate(part.Shape.Edges, 1) if e.Curve.TypeId == "Part::GeomCircle"),
+                      key=lambda n: (part.Shape.Edges[n - 1].Curve.Center - V(x, y, top)).Length)
+            before = joints.placements(self.doc)
+            joint = joints.make(self.doc, "Rigid", (part, [f"Edge{rim}"]), (screw, [f"Face{under}"]))
+            for name, place in joints.placements(self.doc).items():
+                self.assertTrue(place.isSame(before[name], 1e-6), f"precondition: {joint.Label} leaves {name} in place")
+        return screw
+
+    def stack(self):
+        """A base, a plate screwed down on it and a lid screwed down on the plate, no joint but the screws'."""
+        base = self.plate(0, [self.LOW])
+        plate = self.plate(10, [self.LOW, self.HIGH])
+        lid = self.plate(20, [self.HIGH], front=14)
+        low = [self.screw(x, self.LOW, 20, (base, plate)) for x in (10, 50)]
+        high = [self.screw(x, self.HIGH, 30, (plate, lid)) for x in (10, 50)]
+        self.doc.recompute()
+        return base, plate, lid, low, high
+
+    def exploded(self):
+        view = explode.make(self.doc)
+        explode.show(view)
+        self.addCleanup(lambda: self.doc.Name in FreeCAD.listDocuments() and explode.show(view, 0))
+        return {p.Name: FreeCAD.BoundBox(p.Shape.BoundBox) for p in assembly.parts(self.doc)}
+
+    def assertApart(self, boxes):
+        names = sorted(boxes)
+        inside = []
+        for i, one in enumerate(names):
+            for other in names[i + 1:]:
+                if boxes[one].intersect(boxes[other]):
+                    common = boxes[one].intersected(boxes[other])
+                    if min(common.XLength, common.YLength, common.ZLength) > 1e-6:
+                        inside.append(f"{self.doc.getObject(one).Label} and {self.doc.getObject(other).Label}")
+        self.assertEqual(inside, [])
+
+    def test_what_screws_hold_comes_off_the_way_the_screws_do(self):
+        base, plate, lid, low, high = self.stack()
+        at = self.exploded()
+        self.assertApart(at)
+        self.assertGreater(at[plate.Name].ZMin, at[base.Name].ZMax, "the plate up off the base")
+        self.assertGreater(at[lid.Name].ZMin, at[plate.Name].ZMax, "the lid above the plate")
+        for screw in low:
+            self.assertGreater(at[screw.Name].ZMin, at[plate.Name].ZMax, "the plate's screws out over it")
+        for screw in high:
+            self.assertGreater(at[screw.Name].ZMin, at[lid.Name].ZMax, "the lid's screws out over it")
+
+    def test_screws_side_by_side_come_out_as_far(self):
+        _, _, _, low, high = self.stack()
+        view = explode.make(self.doc)
+        for pair in (low, high):
+            self.assertAlmostEqual(explode.distance(view, pair[0]), explode.distance(view, pair[1]), places=6)
+
+    def test_a_screw_in_the_grounded_part_alone_comes_out_too(self):
+        base = self.plate(0, [self.LOW])
+        screw = self.screw(10, self.LOW, 10, (base,))
+        at = self.exploded()
+        self.assertGreater(at[screw.Name].ZMin, at[base.Name].ZMax)
+
+    def test_parts_leaving_the_same_way_do_not_end_in_each_other(self):
+        """Two meshing wheels on the base's side, as the oil pump's gears."""
+        base = self.plate(0, height=60)
+        for z in (15, 34):  # 1 mm into each other, as gears' teeth are
+            wheel = assembly.new_part(self.doc)
+            disc = wheel.newObject("PartDesign::AdditiveCylinder", "Wheel")
+            disc.Radius, disc.Height = 10, 5
+            self.doc.recompute()
+            wheel.Placement = FreeCAD.Placement(V(60, 20, z), FreeCAD.Rotation(V(0, 1, 0), 90))
+            flat = next(n for n, f in enumerate(wheel.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomPlane"
+                        and abs(f.CenterOfMass.x - 60) < 1e-6)
+            side = next(n for n, f in enumerate(base.Shape.Faces, 1) if abs(f.CenterOfMass.x - 60) < 1e-6)
+            before = joints.placements(self.doc)
+            joints.make(self.doc, "Rigid", (base, [f"Face{side}"]), (wheel, [f"Face{flat}"]))
+            self.assertTrue(joints.placements(self.doc)[wheel.Name].isSame(before[wheel.Name], 1e-6), "precondition")
+        self.assertApart(self.exploded())
+
+    def test_a_part_with_no_joint_ends_clear_of_the_others(self):
+        base, plate, lid, _, _ = self.stack()
+        loose = assembly.new_part(self.doc)
+        box = loose.newObject("PartDesign::AdditiveBox", "Loose")
+        box.Length, box.Width, box.Height = 20, 20, 20
+        self.doc.recompute()
+        loose.Placement.Base = V(20, 16, 30)  # on the lid: the way out from the middle is up, as the others go
+        self.doc.recompute()
+        self.assertApart(self.exploded())
 
 
 class Kept(_Design, unittest.TestCase):

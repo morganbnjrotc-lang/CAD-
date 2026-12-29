@@ -11,11 +11,13 @@ compared with what the kind allows.
 import math
 import os
 import shutil
+import tempfile
 import unittest
 import uuid
 
 import FreeCAD
 
+from StudioTests import console
 from studio.services import assembly, joints
 
 V = FreeCAD.Vector
@@ -761,7 +763,6 @@ class ByThePart(unittest.TestCase):
         plug = other.addObject("PartDesign::Body", "Body")
         plug.newObject("PartDesign::AdditiveBox", "Thread")
         other.recompute()
-        import tempfile
 
         folder = tempfile.mkdtemp()
         other.saveAs(os.path.join(folder, "Plug.FCStd"))  # FreeCAD links only saved files
@@ -842,5 +843,121 @@ class Mended(unittest.TestCase):
         self.assertTrue(self.joint.Placement2.isSame(self.frame, 1e-9), f"{self.joint.Placement2} was {self.frame}")
         self.assertTrue(self.tilted_and_solved(), "held again")
 
+    def test_mended_as_the_part_is_recomputed(self):
+        """Watched, the joint is put right as the design recomputes: no "Broken link" on the way (engine batch 11, step
+        53, the user: "it worked but some errors popped up")."""
+        joints.watch(self.doc)
+        self.pin.Tip = self.stem
+        self.doc.removeObject(self.lug.Name)
+        said = console.said_during(self.doc.recompute).splitlines()
+        self.assertEqual([line for line in said if "Broken" in line or "Error" in line], [])
+        self.assertTrue(self.joint.isValid(), self.joint.getStatusString())
+        self.assertFalse(self.joint.MustExecute if hasattr(self.joint, "MustExecute") else "Touched" in self.joint.State)
+        self.assertTrue(self.joint.Placement2.isSame(self.frame, 1e-9))
+        self.assertTrue(self.tilted_and_solved(), "held again")
+
     def test_joints_whose_spots_are_found_are_left_alone(self):
         self.assertEqual(joints.mend(self.doc), [])
+
+
+class OnAHolesEnd(unittest.TestCase):
+    """A joint on a round face, at the middle of one of its circles (a click near a hole's rim): FreeCAD names the
+    circle by the face ("Edge3" of Face39), but follows the part's Edge3 as the part changes. The engine's bore made
+    1 5/8 in (batch 11, step 53) gave the cylinder more edges, and the tappets' sliders asked their holes' faces for
+    an Edge10: "Shape index 10 out of bound 3"."""
+
+    def setUp(self):
+        self.addCleanup(lambda: FreeCAD.closeDocument(self.doc.Name))
+        self.doc = FreeCAD.newDocument(f"HolesEnd_{uuid.uuid4().hex[:8]}")
+        self.base = assembly.new_part(self.doc)
+        self.first = self.box("First", V(0, 0, 0), 60)
+        self.second = self.box("Second", V(50, 0, 0), 40)  # as high: one box; higher: a step, more edges
+        cut = self.base.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        cut.Radius, cut.Height = 5, 10
+        cut.Placement.Base = V(20, 30, 0)
+        self.doc.recompute()
+        self.pin = assembly.new_part(self.doc)
+        stem = self.pin.newObject("PartDesign::AdditiveCylinder", "Stem")
+        stem.Radius, stem.Height = 5, 30
+        self.doc.recompute()
+        self.pin.Placement.Base = V(20, 30, 0)
+        self.doc.recompute()
+
+    def box(self, name, at, length):
+        box = self.base.newObject("PartDesign::AdditiveBox", name)
+        box.Length, box.Width, box.Height = length, 60, 10
+        box.Placement.Base = at
+        self.doc.recompute()
+        return box
+
+    @staticmethod
+    def round_face(part):
+        return next(n for n, f in enumerate(part.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomCylinder")
+
+    def joined_at(self, z):
+        """A slider between the hole and the pin, at the middle of the hole's circle at `z`."""
+        hole = self.round_face(self.base)
+        circle = next(n for n, e in enumerate(self.base.Shape.Faces[hole - 1].Edges, 1)
+                      if e.Curve.TypeId == "Part::GeomCircle" and abs(e.Curve.Center.z - z) < 1e-6)
+        joint = joints.make(self.doc, "Slider", (self.base, [f"Face{hole}", f"Edge{circle}"]),
+                            (self.pin, [f"Face{self.round_face(self.pin)}"]))
+        self.doc.recompute()
+        self.assertAlmostEqual(joint.Placement1.Base.z, z, places=6, msg="precondition: at that end")
+        return joint
+
+    def test_a_circle_picked_since_stays_picked(self):
+        joint = self.joined_at(0)
+        joints.watch(self.doc)
+        self.second.Height = 15
+        self.doc.recompute()
+        joints.forget(self.doc)
+        face, circle = joint.Reference1[1]
+        ends = self.base.Shape.getElement(face).Edges
+        other = next(n for n, e in enumerate(ends, 1) if e.Curve.TypeId == "Part::GeomCircle" and f"Edge{n}" != circle)
+        joint.Reference1 = (self.base, [face, f"Edge{other}"])
+        joint.recompute()
+        self.assertEqual(joint.Reference1[1], [face, f"Edge{other}"])
+
+    def test_it_stays_at_its_end_as_the_part_changes(self):
+        for z in (0, 10):
+            with self.subTest(z=z):
+                joint = self.joined_at(z)
+                edges = len(self.base.Shape.Edges)
+                for height in (15, 10, 22, 10):
+                    self.second.Height = height
+                    joints.watch(self.doc)
+                    said = console.said_during(self.doc.recompute).splitlines()
+                    self.assertTrue(joint.isValid(), f"{height} high: {joint.getStatusString()}")
+                    self.assertAlmostEqual(joint.Placement1.Base.z, z, places=6, msg=f"{height} high")
+                    self.assertEqual([line for line in said if "Error" in line or "bound" in line], [])
+                self.assertEqual(len(self.base.Shape.Edges), edges)
+                self.doc.removeObject(joint.Name)
+
+
+class LinkedFromItsFile(unittest.TestCase):
+    """A part linked from its own file, its shape made turned in it (the engine's spark plug): its spots are named by
+    the feature ("Thread.Edge2"), and `outside` counted the feature's turn twice, so the exploded plug left sideways."""
+
+    def test_its_spot_faces_out_as_its_face_does(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        plug = FreeCAD.newDocument(f"Plug_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(FreeCAD.closeDocument, plug.Name)
+        body = plug.addObject("PartDesign::Body", "Body")
+        thread = body.newObject("PartDesign::AdditiveCylinder", "Thread")
+        thread.Placement.Rotation = FreeCAD.Rotation(V(1, 0, 0), 90)
+        plug.recompute()
+        plug.saveAs(os.path.join(folder, "Plug.FCStd"))
+        doc = FreeCAD.newDocument(f"Joints_{uuid.uuid4().hex[:8]}")
+        self.addCleanup(FreeCAD.closeDocument, doc.Name)
+        assembly.new_part(doc).newObject("PartDesign::AdditiveBox", "Box")
+        doc.recompute()
+        doc.saveAs(os.path.join(folder, "Design.FCStd"))
+        (part,) = assembly.insert(doc, plug.FileName, link=True)
+        doc.recompute()
+        part.Placement = FreeCAD.Placement(V(40, 0, 0), FreeCAD.Rotation(Z, 30))
+        for element in ("Thread.Face2", "Thread.Face3"):
+            with self.subTest(element=element):
+                faces = part.getSubObject(element).normalAt(0, 0)
+                out = joints.outside((part, [element, element]))
+                self.assertTrue(out.isEqual(faces, 1e-9), f"{out}, the face's is {faces}")

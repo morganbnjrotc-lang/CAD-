@@ -8,6 +8,7 @@ A text's font file is kept in its sketch (PLAN 4.2), so the text can be edited o
 Font: Noto Sans Regular (StudioTests/fonts), cap height 714 of 1000 units; Arial where it is (Windows).
 """
 
+import math
 import os
 import shutil
 import tempfile
@@ -296,6 +297,85 @@ class SketchText(InASketch):
         self.add(box("Hi"))
         self.assertEqual(len(sketch_text.frames(self.sketch)), 1)
         self.assertIsNone(sketch_text.read(self.sketch, 0))
+
+
+class Centered(InASketch):
+    """A text's middle put, and kept, in the middle of a shape (engine batch 11, the user: "I had a hard time placing
+    the text centered")."""
+
+    def outline(self, x, y, width, height):
+        corners = [V(x, y, 0), V(x + width, y, 0), V(x + width, y + height, 0), V(x, y + height, 0)]
+        for i in range(4):
+            self.sketch.addGeometry(Part.LineSegment(corners[i], corners[(i + 1) % 4]), False)
+        self.doc.recompute()
+
+    def assertMiddle(self, frame, x, y):
+        at = sketch_text.middle(self.sketch, frame)
+        self.assertAlmostEqual(at[0], x, places=6)
+        self.assertAlmostEqual(at[1], y, places=6)
+        ink = self.letters(frame).BoundBox
+        self.assertAlmostEqual((ink.XMin + ink.XMax) / 2, x, places=4, msg="the letters' own middle")
+
+    def test_the_smallest_closed_shape_round_a_spot(self):
+        self.outline(0, 0, 200, 100)
+        self.outline(20, 10, 60, 30)
+        self.sketch.addGeometry(Part.Circle(V(150, 50, 0), V(0, 0, 1), 20), False)
+        self.sketch.addGeometry(Part.LineSegment(V(0, 200, 0), V(50, 200, 0)), False)  # closes nothing
+        self.doc.recompute()
+        self.assertEqual([round(c, 6) for c in sketch_text.room_round(self.sketch, (30, 20))], [50, 25])
+        self.assertEqual([round(c, 6) for c in sketch_text.room_round(self.sketch, (140, 50))], [150, 50])
+        self.assertEqual([round(c, 6) for c in sketch_text.room_round(self.sketch, (10, 90))], [100, 50])
+        self.assertIsNone(sketch_text.room_round(self.sketch, (20, 201)))
+
+    def test_letters_and_construction_are_no_room(self):
+        self.add(box("O", height=50, fit=True))
+        frame = self.sketch.addGeometry(Part.Circle(V(25, 25, 0), V(0, 0, 1), 100), True)
+        self.doc.recompute()
+        self.assertTrue(self.sketch.getConstruction(frame))
+        self.assertIsNone(sketch_text.room_round(self.sketch, (20, 25)), "inside the O")
+
+    def test_an_edit_about_its_middle(self):
+        frame = self.add(box("Text", fit=True), corner=(7, 9))
+        x, y = sketch_text.middle(self.sketch, frame)
+        for text in ("A&B", "A much longer name"):
+            frame = sketch_text.edit(self.sketch, frame, box(text, fit=True), self.font, middle=(x, y))
+            self.doc.recompute()
+            self.assertMiddle(frame, x, y)
+
+    def test_a_turned_text_about_its_middle(self):
+        frame = self.add(box("Text", fit=True), corner=(7, 9), angle=30)
+        frame = sketch_text.edit(self.sketch, frame, box("Longer", fit=True), self.font, middle=(40, 50))
+        self.doc.recompute()
+        at = sketch_text.middle(self.sketch, frame)
+        self.assertAlmostEqual(at[0], 40, places=6)
+        self.assertAlmostEqual(at[1], 50, places=6)
+        way = self.sketch.Geometry[frame]
+        self.assertAlmostEqual((way.EndPoint - way.StartPoint).getAngle(V(1, 0, 0)), math.radians(30), places=6)
+
+    def test_centered_in_the_shape_round_it(self):
+        self.outline(0, 0, 200, 100)
+        frame = self.add(box("A&B", fit=True), corner=(20, 20))
+        frame = sketch_text.center(self.sketch, frame, self.font)
+        self.doc.recompute()
+        self.assertMiddle(frame, 100, 50)
+
+    def test_a_text_held_elsewhere_is_let_go_first(self):
+        self.outline(0, 0, 200, 100)
+        frame = self.add(box("A&B", fit=True), corner=(20, 20))
+        self.sketch.addConstraint([Sketcher.Constraint("DistanceX", -1, 1, frame, 1, 20.0),
+                                   Sketcher.Constraint("DistanceY", -1, 1, frame, 1, 20.0),
+                                   Sketcher.Constraint("Horizontal", frame)])
+        self.doc.recompute()
+        frame = sketch_text.center(self.sketch, frame, self.font)
+        self.doc.recompute()
+        self.assertMiddle(frame, 100, 50)
+        kinds = [c.Type for c in self.sketch.Constraints]
+        self.assertEqual((kinds.count("DistanceX"), kinds.count("DistanceY"), kinds.count("Horizontal")), (0, 0, 1))
+
+    def test_no_shape_round_it(self):
+        frame = self.add(box("A&B", fit=True), corner=(20, 20))
+        self.assertIsNone(sketch_text.center(self.sketch, frame, self.font))
+        self.assertAlmostEqual(self.sketch.Geometry[frame].StartPoint.x, 20, places=6)
 
 
 class KeptFonts(InASketch):

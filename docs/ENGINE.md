@@ -632,3 +632,17 @@ Found while checking, and fixed before the user got it (POLISH #171–#183):
 - Material's list of materials started folded away under a single line: it opens the first time (#183).
 - Measure showed an angle (0.00 deg) for a round face and a wall its axis runs along: a line and a plane get the
   angle only when the line crosses the plane (#181, a core edit, asked first).
+
+### Batch 11's notes (2026-12-28)
+
+The user tried steps 51–54; step 55 not on their engine. Step 54 "looks good".
+
+- Step 51: Section View wasn't under Display, where the page said: it is now (#184). The text was hard to center: a new
+  one starts in the middle of the closed shape there and grows about its middle, and Center in Shape (#185). Validate
+  Sketch counted a text's letters as 75 mistakes (#186, open).
+- Step 52: drawing in line with a point hovered, as Fusion's (#187, open); Join refused where a construction line ends
+  too (#188, open).
+- Step 53: "it worked but some errors popped up": three joints in error at the new bore, put right now as they are
+  recomputed (#189). On this engine a 1 5/8 in barrel reaches the cylinder's screw holes.
+- Step 55: exploded, "some of the parts are inside each other": 14 pairs, none now (#192). The spark plug goes up out
+  of its hole, not sideways (#194).
