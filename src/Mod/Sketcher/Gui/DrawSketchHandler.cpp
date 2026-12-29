@@ -215,6 +215,11 @@ inline int ViewProviderSketchDrawSketchHandlerAttorney::getPreselectCross(const 
     return vp.getPreselectCross();
 }
 
+inline SnapManager* ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(ViewProviderSketch& vp)
+{
+    return vp.snapManager.get();
+}
+
 inline void ViewProviderSketchDrawSketchHandlerAttorney::setAngleSnapping(
     ViewProviderSketch& vp,
     bool enable,
@@ -667,8 +672,8 @@ bool DrawSketchHandler::seekLineExtensionAutoConstraint(
 
     for (const auto& constraint : suggestedConstraints) {
         if (constraint.Type == Sketcher::Coincident || constraint.Type == Sketcher::PointOnObject
-            || constraint.Type == Sketcher::Symmetric) {
-            return false;
+            || constraint.Type == Sketcher::Symmetric || constraint.PosId != PointPos::none) {
+            return false;  // (Studio: PosId: in line with a point)
         }
     }
 
@@ -1283,7 +1288,24 @@ int DrawSketchHandler::seekAutoConstraint(
 
     seekPreselectionAutoConstraint(suggestedConstraints, Pos, Dir, type);
     seekSnappedAutoConstraint(suggestedConstraints, Pos, type);
+    seekLinedUpAutoConstraint(suggestedConstraints, Pos, type);
     seekLineExtensionAutoConstraint(suggestedConstraints, Pos, type);
+
+    // Studio (POLISH #187): held level with a point and the line to it nearly level (or both plumb): the
+    // line isn't made level too, which pulled that point off its place; nor turned at all when the point
+    // is held both ways
+    auto heldTo = [&](Sketcher::ConstraintType kind) {
+        return std::ranges::any_of(suggestedConstraints, [kind](const AutoConstraint& ac) {
+            return ac.Type == kind && ac.PosId != PointPos::none;
+        });
+    };
+    const bool heldLevel = heldTo(Sketcher::Horizontal);
+    const bool heldPlumb = heldTo(Sketcher::Vertical);
+    const bool isLevel = fabs(Dir.y) < Precision::Confusion();
+    const bool isPlumb = fabs(Dir.x) < Precision::Confusion();
+    if (heldLevel && heldPlumb && !isLevel && !isPlumb) {
+        return suggestedConstraints.size();
+    }
 
     if (Dir.Length() > 1e-8 && type != AutoConstraint::CURVE) {
         bool tangentCreated = false;
@@ -1294,10 +1316,42 @@ int DrawSketchHandler::seekAutoConstraint(
         if (!tangentCreated) {
             // We don't check for alignment if there is already a tangency.
             seekAlignmentAutoConstraint(suggestedConstraints, Dir);
+            std::erase_if(suggestedConstraints, [&](const AutoConstraint& ac) {
+                return ac.PosId == PointPos::none
+                    && ((ac.Type == Sketcher::Horizontal && heldLevel && !isLevel)
+                        || (ac.Type == Sketcher::Vertical && heldPlumb && !isPlumb));
+            });
         }
     }
 
     return suggestedConstraints.size();
+}
+
+void DrawSketchHandler::seekLinedUpAutoConstraint(
+    std::vector<AutoConstraint>& suggestedConstraints,
+    const Base::Vector2d& Pos,
+    AutoConstraint::TargetType type
+)
+{
+    SnapManager* snaps = ViewProviderSketchDrawSketchHandlerAttorney::getSnapManager(*sketchgui);
+    if (!snaps || !snaps->linedUp()) {
+        return;
+    }
+    const SnapManager::LinedUp& lined = snaps->linedUp();
+    if ((lined.at - Pos).Length() > Precision::Confusion()) {
+        snaps->dropLinedUp();  // the tool's point is elsewhere: a size typed
+        return;
+    }
+    if (type == AutoConstraint::CURVE) {
+        return;  // a rim point: no point of its own to hold
+    }
+    auto hold = [&](Sketcher::ConstraintType kind, const std::optional<SnapManager::RestedOn>& to) {
+        if (to && to->posId != PointPos::none) {
+            suggestedConstraints.push_back({kind, to->geoId, to->posId});
+        }
+    };
+    hold(Sketcher::Horizontal, lined.level);
+    hold(Sketcher::Vertical, lined.plumb);
 }
 
 void DrawSketchHandler::seekSnappedAutoConstraint(
@@ -1450,6 +1504,18 @@ bool DrawSketchHandler::generateOneAutoConstraintFromSuggestion(
         // as target instead of geoId2
         case Sketcher::Horizontal:
         case Sketcher::Vertical: {
+            if (posId2 != Sketcher::PointPos::none) {  // Studio: in line with another point
+                if (posId1 != Sketcher::PointPos::none) {
+                    auto c = std::make_unique<Sketcher::Constraint>();
+                    c->Type = ac.Type;
+                    c->First = geoId1;
+                    c->FirstPos = posId1;
+                    c->Second = geoId2;
+                    c->SecondPos = posId2;
+                    autoConstraints.push_back(std::move(c));
+                }
+                break;
+            }
             auto c = std::make_unique<Sketcher::Constraint>();
             c->Type = ac.Type;
             c->First = (geoId2 != Sketcher::GeoEnum::GeoUndef ? geoId2 : geoId1);
@@ -1794,6 +1860,26 @@ void DrawSketchHandler::createAutoConstraints(
     // Iterate through constraints
     for (auto& cstr : autoConstrs) {
         int geoId2 = cstr.GeoId;
+
+        // Studio: in line with another point
+        if ((cstr.Type == Sketcher::Horizontal || cstr.Type == Sketcher::Vertical)
+            && cstr.PosId != Sketcher::PointPos::none) {
+            if (posId1 != Sketcher::PointPos::none) {
+                Gui::cmdAppObjectArgs(
+                    sketchgui->getObject(),
+                    "addConstraint(Sketcher.Constraint('%s',%d,%d,%d,%d)) ",
+                    cstr.Type == Sketcher::Horizontal ? "Horizontal" : "Vertical",
+                    geoId1,
+                    static_cast<int>(posId1),
+                    geoId2,
+                    static_cast<int>(cstr.PosId)
+                );
+            }
+            if (createowncommand) {
+                commitCommand();
+            }
+            continue;
+        }
 
         switch (cstr.Type) {
             case Sketcher::Coincident: {

@@ -323,6 +323,17 @@ class Joins(SketchInput):
             self.assertTrue(any(abs(p.x / INCH - x) < 0.02 for p in through), (x, through))
 
 
+    def test_joined_where_a_construction_line_ends_too(self):
+        """The line the point was placed with isn't a curve to join (engine batch 11, the user's fuel tank: "Too many
+        curves on point"; core, POLISH #188)."""
+        self.sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(1.25 * INCH, 0, 0),
+                                                 FreeCAD.Vector(1.25 * INCH, INCH, 0)), True)
+        self.doc.recompute()
+        settle(100)
+        self.join_where_they_meet()
+        self.assertEqual(len([g for g in self.sketch.Geometry if g.TypeId == "Part::GeomLineSegment"]), 1,
+                         "the construction line kept")
+
     def test_joined_with_a_splines_point_picked(self):
         # the point the spline tool left there picked, as a click there may pick it
         self.spline((0.25, 0.5), (0.75, 0.9), (1.25, 1.0))

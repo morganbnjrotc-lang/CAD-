@@ -176,11 +176,13 @@ SnapManager::~SnapManager()
 
 Base::Vector2d SnapManager::snap(Base::Vector2d inputPos, SnapType mask)
 {
+    dropLinedUp();
     if (!snapRequested) {
         return inputPos;
     }
 
     Base::Vector2d snapPos = inputPos;
+    const bool liningUp = static_cast<int>(mask) & static_cast<int>(SnapType::LineUp);
 
     // In order of priority:
 
@@ -199,9 +201,21 @@ Base::Vector2d SnapManager::snap(Base::Vector2d inputPos, SnapType mask)
     if ((static_cast<int>(mask)
          & (static_cast<int>(SnapType::Point) | static_cast<int>(SnapType::Edge)))
         && snapToObjectsRequested) {
+        under.reset();
+        onLineOfRested = false;
         snappedToObject = snapToObject(inputPos, snapPos, mask);
+        if (static_cast<int>(mask) & static_cast<int>(SnapType::Remember)) {
+            followPointer();
+        }
         if (snappedToObject) {
+            if (liningUp && onLineOfRested) {
+                setLinedUp(snapPos, Precision::Confusion());
+            }
             return snapPos;  // Full snap (point or curve) - done
+        }
+        // Studio: in line with a point rested on (on an axis, along it)
+        if (liningUp && lineUp(inputPos, snapPos)) {
+            return snapPos;
         }
         // if false was returned but snapPos was modified (axis case), continue to grid snap
     }
@@ -259,6 +273,9 @@ bool SnapManager::snapToObject(Base::Vector2d inputPos, Base::Vector2d& snapPos,
 
         snapPos.x = Obj->getPoint(geoId, posId).x;
         snapPos.y = Obj->getPoint(geoId, posId).y;
+        if (CrsId != 0) {  // the origin has its axes
+            under = RestedOn {snapPos, geoId, posId};
+        }
         return true;
     }
     else if (static_cast<int>(mask) & static_cast<int>(SnapType::Edge)) {
@@ -303,18 +320,25 @@ bool SnapManager::snapToObject(Base::Vector2d inputPos, Base::Vector2d& snapPos,
                 Base::Vector3d special;
                 if (snapToSpecialPoint(CrvId, geo, inputPos, special)) {
                     pointToOverride = special;
+                    if (!onLineOfRested) {
+                        under = RestedOn {Base::Vector2d(special.x, special.y)};
+                    }
                 }
 
                 // If it is a line, then we check if we need to snap to the middle.
                 else if (geo->is<Part::GeomLineSegment>()) {
                     const Part::GeomLineSegment* line = static_cast<const Part::GeomLineSegment*>(geo);
-                    snapToLineMiddle(pointToOverride, line);
+                    if (snapToLineMiddle(pointToOverride, line)) {
+                        under = RestedOn {Base::Vector2d(pointToOverride.x, pointToOverride.y)};
+                    }
                 }
 
                 // If it is an arc, then we check if we need to snap to the middle (not the center).
                 else if (geo->is<Part::GeomArcOfCircle>()) {
                     const Part::GeomArcOfCircle* arc = static_cast<const Part::GeomArcOfCircle*>(geo);
-                    snapToArcMiddle(pointToOverride, arc);
+                    if (snapToArcMiddle(pointToOverride, arc)) {
+                        under = RestedOn {Base::Vector2d(pointToOverride.x, pointToOverride.y)};
+                    }
                 }
 
                 snapPos.x = pointToOverride.x;
@@ -534,14 +558,25 @@ bool SnapManager::snapToSpecialPoint(
             candidates.push_back(circle.center);
         }
     }
+    const std::size_t points = candidates.size();
+    for (const auto& point : rested) {  // where the lines of the points rested on cross it
+        for (const auto& along : {Base::Vector2d(1., 0.), Base::Vector2d(0., 1.)}) {
+            Shape line;
+            line.a = point.at;
+            line.b = point.at + along;
+            line.unbounded = true;
+            crossings(hovered, line, candidates);
+        }
+    }
 
     double best = snapDistance();
     bool found = false;
-    for (const auto& p : candidates) {
-        const double distance = (p - inputPos).Length();
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const double distance = (candidates[i] - inputPos).Length();
         if (distance < best) {
             best = distance;
-            snapped = Base::Vector3d(p.x, p.y, 0.);
+            snapped = Base::Vector3d(candidates[i].x, candidates[i].y, 0.);
+            onLineOfRested = i >= points;
             found = true;
         }
     }
@@ -564,10 +599,88 @@ bool SnapManager::snapToHoveredCenter(Base::Vector2d inputPos, Base::Vector2d& s
         if (distance < best) {
             best = distance;
             snapPos = circle.center;
+            under = RestedOn {circle.center, circleId, Sketcher::PointPos::mid};
             found = true;
         }
     }
     return found;
+}
+
+void SnapManager::followPointer()
+{
+    // Resting, not passing over: a point only crossed on the way elsewhere isn't lined up with.
+    constexpr auto rest = std::chrono::milliseconds(250);
+    constexpr std::size_t kept = 2;
+    auto same = [](const RestedOn& a, const RestedOn& b) {
+        return (a.at - b.at).Length() < Precision::Confusion();
+    };
+
+    if (under && resting && same(*under, *resting)) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (resting && !restingUsed && now - restingSince >= rest) {
+        const RestedOn left = *resting;
+        std::erase_if(rested, [&](const RestedOn& point) { return same(point, left); });
+        rested.insert(rested.begin(), left);
+        if (rested.size() > kept) {
+            rested.pop_back();
+        }
+    }
+    resting = under;
+    restingSince = now;
+    restingUsed = false;
+}
+
+void SnapManager::forgetRestedOn()
+{
+    rested.clear();
+    restingUsed = true;
+    dropLinedUp();
+}
+
+void SnapManager::setLinedUp(const Base::Vector2d& pos, double tolerance)
+{
+    dropLinedUp();
+    double level = tolerance;
+    double plumb = tolerance;
+    for (const auto& point : rested) {
+        const Base::Vector2d off = pos - point.at;
+        if (off.Length() <= 2 * tolerance) {
+            continue;  // at the point itself
+        }
+        if (fabs(off.y) < level) {
+            level = fabs(off.y);
+            lined.level = point;
+        }
+        if (fabs(off.x) < plumb) {
+            plumb = fabs(off.x);
+            lined.plumb = point;
+        }
+    }
+    lined.at = Base::Vector2d(
+        lined.plumb ? lined.plumb->at.x : pos.x,
+        lined.level ? lined.level->at.y : pos.y
+    );
+}
+
+bool SnapManager::lineUp(Base::Vector2d inputPos, Base::Vector2d& snapPos)
+{
+    // half as far as onto a point: about 6 pixels
+    setLinedUp(inputPos, 0.5 * snapDistance());
+    if (snapPos.y != inputPos.y) {  // on the horizontal axis, which holds it level
+        lined.level.reset();
+        lined.at.y = snapPos.y;
+    }
+    if (snapPos.x != inputPos.x) {  // on the vertical one
+        lined.plumb.reset();
+        lined.at.x = snapPos.x;
+    }
+    if (!lined) {
+        return false;
+    }
+    snapPos = lined.at;
+    return true;
 }
 
 bool SnapManager::snapToGrid(Base::Vector2d inputPos, Base::Vector2d& snapPos)

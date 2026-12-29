@@ -82,7 +82,7 @@ public:
     //@{
     void mouseMove(SnapManager::SnapHandle snapHandle) override
     {
-        Base::Vector2d onSketchPos = snapHandle.compute();
+        Base::Vector2d onSketchPos = snapHandle.compute(SnapType::Drawing);
         if (!this->snapToTangentHint(onSketchPos)) {
             this->snapToParallelPerpendicularHint(onSketchPos);
         }

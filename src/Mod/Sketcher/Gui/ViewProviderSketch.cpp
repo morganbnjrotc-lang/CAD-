@@ -761,6 +761,7 @@ void ViewProviderSketch::activateHandler(std::unique_ptr<DrawSketchHandler> newH
     assert(!sketchHandler);
 
     sketchHandler = std::move(newHandler);
+    forgetRestedOn();
     setSketchMode(STATUS_SKETCH_UseHandler);
     sketchHandler->activate(this);
 
@@ -768,6 +769,17 @@ void ViewProviderSketch::activateHandler(std::unique_ptr<DrawSketchHandler> newH
     // ViewProviderSketch::keyPressed() and dismiss the active handler, and not the entire
     // sketcher editor
     ensureFocus();
+}
+
+void ViewProviderSketch::forgetRestedOn()
+{
+    if (!snapManager) {
+        return;
+    }
+    if (snapManager->linedUp() && editCoinManager) {
+        drawLineExtensionAutoConstraintHint({});
+    }
+    snapManager->forgetRestedOn();
 }
 
 void ViewProviderSketch::deactivateHandler()
@@ -1323,7 +1335,7 @@ bool ViewProviderSketch::mouseButtonPressed(int Button, bool pressed, const SbVe
                     return done;
                 }
                 case STATUS_SKETCH_UseHandler: {
-                    Base::Vector2d snappedPos = snapHandle->compute();
+                    Base::Vector2d snappedPos = snapHandle->compute(SnapType::Clicking);
                     return sketchHandler->pressButton(snappedPos);
                 }
                 default:
@@ -1466,8 +1478,10 @@ bool ViewProviderSketch::mouseButtonPressed(int Button, bool pressed, const SbVe
                     return true;
                 case STATUS_SKETCH_UseHandler: {
                     sketchHandler->applyCursor();
-                    Base::Vector2d snappedPos = snapHandle->compute();
-                    return sketchHandler->releaseButton(snappedPos);
+                    Base::Vector2d snappedPos = snapHandle->compute(SnapType::Clicking);
+                    const bool handled = sketchHandler->releaseButton(snappedPos);
+                    forgetRestedOn();
+                    return handled;
                 }
                 case STATUS_NONE:
                 default:
@@ -1901,7 +1915,24 @@ bool ViewProviderSketch::mouseMove(const SbVec2s& cursorPos, Gui::View3DInventor
             }
             return true;
         case STATUS_SKETCH_UseHandler:
+            // Studio (POLISH #187): the dashed line to the points the pointer is in line with, over what
+            // the tool draws there (a line's extension)
+            if (snapManager->linedUp()) {
+                drawLineExtensionAutoConstraintHint({});
+            }
             sketchHandler->mouseMove(*snapHandle);
+            if (snapManager && snapManager->linedUp()) {
+                const auto& lined = snapManager->linedUp();
+                std::vector<Base::Vector2d> dashes;
+                if (lined.level) {
+                    dashes.push_back(lined.level->at);
+                }
+                dashes.push_back(lined.at);
+                if (lined.plumb) {
+                    dashes.push_back(lined.plumb->at);
+                }
+                drawLineExtensionAutoConstraintHint(dashes);
+            }
             if (preselectChanged) {
                 editCoinManager->drawConstraintIcons();
                 sketchHandler->applyCursor();

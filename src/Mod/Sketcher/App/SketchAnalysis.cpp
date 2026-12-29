@@ -24,6 +24,7 @@
  ***************************************************************************/
 
 #include <cmath>
+#include <set>
 
 #include <BRep_Tool.hxx>
 #include <Precision.hxx>
@@ -500,6 +501,21 @@ private:
     std::vector<EdgeIds> radiusedgeIds;
 };
 
+// A&B CAD (CORE_PATCHES.md): what groups and texts hold (all but the line each stands on). Validate Sketch counted
+// the ends of a text's letters as missing coincidences, though the text's group holds them.
+std::set<int> heldByGroups(const SketchObject* sketch)
+{
+    std::set<int> held;
+    for (const auto* constraint : sketch->Constraints.getValues()) {
+        if (constraint->Type == Sketcher::Group || constraint->Type == Sketcher::Text) {
+            for (std::size_t i = 1; i < constraint->getElementsSize(); ++i) {
+                held.insert(constraint->getGeoId(i));
+            }
+        }
+    }
+    return held;
+}
+
 }  // namespace
 
 int SketchAnalysis::detectMissingPointOnPointConstraints(double precision, bool includeconstruction /*=true*/)
@@ -507,8 +523,12 @@ int SketchAnalysis::detectMissingPointOnPointConstraints(double precision, bool 
     PointConstraints pointConstr;
 
     // Build the list of sketch vertices
+    const std::set<int> held = heldByGroups(sketch);
     const std::vector<Part::Geometry*>& geom = sketch->getInternalGeometry();
     for (std::size_t i = 0; i < geom.size(); i++) {
+        if (held.contains(int(i))) {
+            continue;
+        }
         auto gf = GeometryFacade::getFacade(geom[i]);
 
         if (gf->getConstruction() && !includeconstruction) {
@@ -688,7 +708,11 @@ int SketchAnalysis::detectMissingVerticalHorizontalConstraints(double anglepreci
 
     verthorizConstraints.clear();
 
+    const std::set<int> held = heldByGroups(sketch);
     for (std::size_t i = 0; i < geom.size(); i++) {
+        if (held.contains(int(i))) {
+            continue;
+        }
         Part::Geometry* g = geom[i];
 
         if (const auto* segm = dynamic_cast<const Part::GeomLineSegment*>(g)) {
@@ -760,8 +784,12 @@ int SketchAnalysis::detectMissingEqualityConstraints(double precision)
 {
     EqualityConstraints equalConstr;
 
+    const std::set<int> held = heldByGroups(sketch);
     const std::vector<Part::Geometry*>& geom = sketch->getInternalGeometry();
     for (std::size_t i = 0; i < geom.size(); i++) {
+        if (held.contains(int(i))) {
+            continue;
+        }
         Part::Geometry* g = geom[i];
         equalConstr.addGeometry(g, int(i));
     }

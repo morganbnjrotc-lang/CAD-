@@ -378,6 +378,33 @@ class Centered(InASketch):
         self.assertAlmostEqual(self.sketch.Geometry[frame].StartPoint.x, 20, places=6)
 
 
+class Validated(InASketch):
+    """Validate Sketch leaves a text's letters out: their ends are held by the text's group, not by Coincident, and it
+    counted 75 of them missing (engine batch 11, the user: "it should a whole bunch of issues with the letters"). Fix
+    added 75 constraints. (core, POLISH #186)"""
+
+    def setUp(self):
+        super().setUp()
+        self.add(box("FUEL"))
+        self.count = len(self.sketch.Constraints)
+
+    def test_no_coincidence_missing_between_letters_ends(self):
+        self.assertEqual(self.sketch.detectMissingPointOnPointConstraints(1e-4), 0)
+        self.sketch.makeMissingPointOnPointCoincident()
+        self.assertEqual(len(self.sketch.Constraints), self.count)
+
+    def test_no_equal_level_or_plumb_missing_in_letters(self):
+        self.assertEqual(self.sketch.detectMissingEqualityConstraints(1e-4), 0)
+        self.assertLessEqual(self.sketch.detectMissingVerticalHorizontalConstraints(1e-4), 1,
+                             "only the line the text stands on, free to turn")
+
+    def test_the_users_own_lines_still_are(self):
+        corner = V(100, 100, 0)
+        self.sketch.addGeometry(Part.LineSegment(corner, V(130, 107, 0)), False)
+        self.sketch.addGeometry(Part.LineSegment(corner, V(109, 150, 0)), False)
+        self.assertEqual(self.sketch.detectMissingPointOnPointConstraints(1e-4), 1)
+
+
 class KeptFonts(InASketch):
     """A text's font file kept in its sketch (PLAN 4.2): saved in the file, offered for editing where the font
     isn't installed; never for a font whose license forbids it (its OS/2 fsType)."""

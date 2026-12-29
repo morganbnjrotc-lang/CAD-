@@ -34,7 +34,7 @@ from StudioTests.gui.test_sketch_arc_ends import ArcBetweenMirrors  # noqa: F401
 from StudioTests.gui.test_repeat import EnterRepeats  # noqa: F401
 from StudioTests.gui.test_section import Section  # noqa: F401
 from StudioTests.gui.test_display import DisplayMenu, Looks  # noqa: F401
-from StudioTests.gui.test_snaps import Snaps, SquareSnap  # noqa: F401
+from StudioTests.gui.test_snaps import LinedUp, Snaps, SquareSnap  # noqa: F401
 from StudioTests.gui.test_inch_input import Rules as InchRules, SizeBoxes as InchSizeBoxes  # noqa: F401
 from StudioTests.gui.test_sketch_ways import DrawingWays  # noqa: F401
 from StudioTests.gui.test_sketch_text import TextTool  # noqa: F401

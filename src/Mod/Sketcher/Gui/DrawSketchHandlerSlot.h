@@ -250,8 +250,9 @@ private:
         // alignment constraints needs to apply to the line not the arc.
         bool alignmentCstr = false;
         for (auto& ac : sugConstraints[1]) {
-            if (ac.Type == Sketcher::Horizontal || ac.Type == Sketcher::Vertical
-                || ac.Type == Sketcher::Perpendicular || ac.Type == Sketcher::Parallel) {
+            if (ac.PosId == Sketcher::PointPos::none  // (Studio: in line with a point otherwise)
+                && (ac.Type == Sketcher::Horizontal || ac.Type == Sketcher::Vertical
+                    || ac.Type == Sketcher::Perpendicular || ac.Type == Sketcher::Parallel)) {
                 ac.GeoId = firstCurve + 2;
                 alignmentCstr = true;
             }
@@ -783,6 +784,7 @@ void DSHSlotController::addConstraints()
 
     auto constraintAngle = [&]() {
         ConstraintType lastType = handler->sugConstraints[1].empty()
+                || handler->sugConstraints[1].back().PosId != Sketcher::PointPos::none  // Studio: a point's
             ? ConstraintType::None
             : handler->sugConstraints[1].back().Type;
         if (lastType != Sketcher::Horizontal && lastType != Sketcher::Vertical

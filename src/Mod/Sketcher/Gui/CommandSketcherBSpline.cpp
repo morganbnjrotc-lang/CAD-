@@ -1122,57 +1122,55 @@ void CmdSketcherJoinCurves::activated(int iMsg)
 
             Obj->getDirectlyCoincidentPoints(selGeoId, selPosId, GeoIdList, PosIdList);
 
-            // Find the right pair of coincident points
-            size_t j = 0;
+            // A&B CAD (CORE_PATCHES.md): the curves ending at the point: those tied to it (a sketch point there
+            // isn't one: the spline tool leaves one at each spot clicked), else those ending where it is. A spline
+            // drawn through points holds its ends to its own points there, not by Coincident: where two splines
+            // meet, the ties name one curve, so Join said "too few curves".
+            struct End
+            {
+                int geoId;
+                Sketcher::PointPos pos;
+            };
+            std::vector<End> tied;
             for (size_t i = 0; i < GeoIdList.size(); ++i) {
-                // A&B CAD (CORE_PATCHES.md): a sketch point there isn't a curve ending there (the spline tool
-                // leaves one at each spot clicked, so a click where two splines meet picks it)
                 const Part::Geometry* geo = Obj->getGeometry(GeoIdList[i]);
-                if (geo && geo->is<Part::GeomPoint>()) {
+                if (geo && !geo->is<Part::GeomPoint>()
+                    && (PosIdList[i] == Sketcher::PointPos::start
+                        || PosIdList[i] == Sketcher::PointPos::end)) {
+                    tied.push_back({GeoIdList[i], PosIdList[i]});
+                }
+            }
+            std::vector<End> there;
+            const Base::Vector3d at = Obj->getPoint(selGeoId, selPosId);
+            for (int geoId = 0; geoId <= Obj->getHighestCurveIndex(); ++geoId) {
+                if (!Obj->getGeometry(geoId)->isDerivedFrom<Part::GeomBoundedCurve>()) {
                     continue;
                 }
-                if (Sketcher::PointPos::start == PosIdList[i]
-                    || Sketcher::PointPos::end == PosIdList[i]) {
-                    if (j < 2) {
-                        GeoIds[j] = GeoIdList[i];
-                        PosIds[j] = PosIdList[i];
-                        ++j;
-                    }
-                    else {
-                        Gui::TranslatedUserWarning(
-                            Obj,
-                            QObject::tr("Too many curves on point"),
-                            QObject::tr(
-                                "Exactly two curves should end at the selected point to be "
-                                "able to join them."
-                            )
-                        );
-
-                        return;
+                for (auto pos : {Sketcher::PointPos::start, Sketcher::PointPos::end}) {
+                    if ((Obj->getPoint(geoId, pos) - at).Length() < Precision::Confusion()) {
+                        there.push_back({geoId, pos});
                     }
                 }
             }
-            if (j < 2) {
-                // A&B CAD (CORE_PATCHES.md): the curves ending where the point is. A spline drawn through points
-                // holds its ends to its own points there, not by Coincident: where two splines meet, the ties name
-                // one curve, so Join said "too few curves"
-                const Base::Vector3d at = Obj->getPoint(selGeoId, selPosId);
-                j = 0;
-                for (int geoId = 0; geoId <= Obj->getHighestCurveIndex() && j <= 2; ++geoId) {
-                    const Part::Geometry* geo = Obj->getGeometry(geoId);
-                    if (!geo->isDerivedFrom<Part::GeomBoundedCurve>()) {
-                        continue;
-                    }
-                    for (auto pos : {Sketcher::PointPos::start, Sketcher::PointPos::end}) {
-                        if ((Obj->getPoint(geoId, pos) - at).Length() < Precision::Confusion()) {
-                            if (j < 2) {
-                                GeoIds[j] = geoId;
-                                PosIds[j] = pos;
-                            }
-                            ++j;
-                        }
-                    }
+            // The line a point was placed with, construction, isn't a curve to join: left out, unless the two
+            // ending there are only found with it.
+            auto drawn = [Obj](std::vector<End> ends) {
+                std::erase_if(ends, [Obj](const End& end) {
+                    return Sketcher::GeometryFacade::getConstruction(Obj->getGeometry(end.geoId));
+                });
+                return ends;
+            };
+            std::vector<End> ends;
+            for (const auto& found : {drawn(tied), drawn(there), tied, there}) {
+                ends = found;
+                if (ends.size() == 2) {
+                    break;
                 }
+            }
+            const size_t j = ends.size();
+            for (size_t i = 0; i < std::min<size_t>(j, 2); ++i) {
+                GeoIds[i] = ends[i].geoId;
+                PosIds[i] = ends[i].pos;
             }
             if (j > 2) {
                 Gui::TranslatedUserWarning(

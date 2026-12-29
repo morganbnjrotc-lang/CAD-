@@ -201,7 +201,7 @@ public:
     void mouseMove(SnapManager::SnapHandle snapHandle) override
     {
         using std::numbers::pi;
-        Base::Vector2d onSketchPos = snapHandle.compute();
+        Base::Vector2d onSketchPos = snapHandle.compute(SnapType::Drawing);
 
         suppressTransition = false;
         if (Mode == STATUS_SEEK_First) {

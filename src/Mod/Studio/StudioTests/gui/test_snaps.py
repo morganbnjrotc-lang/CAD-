@@ -11,7 +11,7 @@ import Part
 from StudioTests.gui.sketch_input import INCH, SketchInput, settle
 
 
-class Snaps(SketchInput):
+class _Snapping(SketchInput):
     def start_of(self, geo_id):
         point = self.sketch.getPoint(geo_id, 1)
         return point.x / INCH, point.y / INCH
@@ -32,6 +32,8 @@ class Snaps(SketchInput):
                 held.append((c.Type, c.First, 0))
         return sorted(held)
 
+
+class Snaps(_Snapping):
     def circle(self):
         """A circle at (1, 1), 1 in across its radius, made directly: the pointer hasn't been on it (the
         circle tool leaves the pointer on the edge it drew)."""
@@ -145,3 +147,110 @@ class SquareSnap(SketchInput):
     def test_ten_degrees_off_stays_as_drawn(self):
         self.assertAlmostEqual(self.draw((0, 0), 10.0), 10.0, delta=0.5)
         self.assertEqual(self.constraints(0), [])
+
+
+class LinedUp(_Snapping):
+    """In line with a point hovered, as in Fusion (engine batch 11, the user: "the ability to hover over a point or
+    snap point and move away in a line, allowing you to place geometry in reference to that point"; core, POLISH
+    #187): rest the pointer on a point, move away level or plumb with it, and the new point snaps in line, a dashed
+    line showing it, and is held so. Two points rested on: where their lines cross too. Forgotten at the next click."""
+
+    REST = 400  # ms on a point, longer than a pointer passing over it
+
+    def setUp(self):
+        super().setUp()
+        self.line((0, 0), (1, 0.5))
+        self.end = self.sketch.getPoint(0, 2).x / INCH, self.sketch.getPoint(0, 2).y / INCH
+
+    def rest_on(self, x, y):
+        self.move(x, y)
+        settle(self.REST)
+
+    def dashes(self):
+        """How many points the dashed line in view goes through."""
+        from pivy import coin
+
+        return coin.SoNode.getByName("LineExtensionAutoConstraintHintLineSet").numVertices[0]
+
+    def start_a_line(self, x, y):
+        self.click(x, y)
+        self.click(3, 2.5)
+        self.finish()
+
+    def test_level_with_a_point(self):
+        self.tool("Sketcher_CreateLine")
+        self.rest_on(*self.end)
+        self.move(2, 0.53)
+        self.assertEqual(self.dashes(), 2, "a dashed line from the point")
+        self.start_a_line(2, 0.53)
+        self.assertAlmostEqual(self.start_of(1)[1], self.end[1], places=6)
+        self.assertAlmostEqual(self.start_of(1)[0], 2, delta=0.02)
+        self.assertEqual(self.held(1), [("Horizontal", 0, 2)])
+
+    def test_plumb_with_a_point(self):
+        self.tool("Sketcher_CreateLine")
+        self.rest_on(*self.end)
+        self.start_a_line(0.97, 1.7)
+        self.assertAlmostEqual(self.start_of(1)[0], self.end[0], places=6)
+        self.assertAlmostEqual(self.start_of(1)[1], 1.7, delta=0.02)
+        self.assertEqual(self.held(1), [("Vertical", 0, 2)])
+
+    def test_where_two_points_lines_cross(self):
+        self.line((2, 2.2), (2.5, 1.5))
+        other = self.sketch.getPoint(1, 2).y / INCH
+        self.tool("Sketcher_CreateLine")
+        self.rest_on(*self.end)
+        self.rest_on(2.5, 1.5)
+        self.move(1.03, 1.47)
+        self.assertEqual(self.dashes(), 3, "from one point to the crossing to the other")
+        self.start_a_line(1.03, 1.47)
+        self.assertAt(self.start_of(2), (self.end[0], other))
+        self.assertEqual(self.held(2), [("Horizontal", 1, 2), ("Vertical", 0, 2)])
+
+    def test_plumb_with_the_middle_of_a_line(self):
+        self.tool("Sketcher_CreateLine")
+        self.rest_on(0.5, 0.25)
+        self.start_a_line(0.53, 1.7)
+        self.assertAlmostEqual(self.start_of(1)[0], self.end[0] / 2, delta=0.001)
+
+    def test_a_splines_point(self):
+        self.tool("Sketcher_CreateBSplineByInterpolation")
+        self.click(1.5, 1.8)
+        self.rest_on(*self.end)
+        self.click(2.2, 0.53)
+        self.click(3, 1.8)
+        self.finish()
+        self.finish()
+        held = [c for c in self.sketch.Constraints if c.Type == "Horizontal" and (c.Second, c.SecondPos) == (0, 2)]
+        self.assertEqual(len(held), 1, [(c.Type, c.First, c.FirstPos, c.Second, c.SecondPos)
+                                        for c in self.sketch.Constraints])
+        point = self.sketch.getPoint(held[0].First, held[0].FirstPos)
+        self.assertAlmostEqual(point.x / INCH, 2.2, delta=0.02)
+        self.assertAlmostEqual(point.y / INCH, self.sketch.getPoint(0, 2).y / INCH, places=6)
+
+    def test_what_is_there_stays_put(self):
+        """The line to it nearly level: level with the point, not the point pulled level with the line."""
+        self.tool("Sketcher_CreateLine")
+        self.click(2.5, self.end[1] - 0.05)
+        self.rest_on(*self.end)
+        self.click(1.7, self.end[1] + 0.02)
+        self.finish()
+        self.assertAt((self.sketch.getPoint(0, 2).x / INCH, self.sketch.getPoint(0, 2).y / INCH), self.end)
+        self.assertAlmostEqual(self.sketch.getPoint(1, 2).y / INCH, self.end[1], places=6)
+        self.assertAlmostEqual(self.start_of(1)[1], self.end[1] - 0.05, delta=0.02)
+
+    def test_a_point_passed_over_isnt_lined_up_with(self):
+        self.tool("Sketcher_CreateLine")
+        self.move(*self.end)
+        self.start_a_line(2, self.end[1] + 0.04)
+        self.assertGreater(abs(self.start_of(1)[1] - self.end[1]), 0.01)
+        self.assertEqual(self.held(1), [])
+
+    def test_forgotten_at_the_next_click(self):
+        self.tool("Sketcher_CreateLine")
+        self.rest_on(*self.end)
+        self.click(2, 0.53)
+        self.move(1.5, 2)
+        self.click(0.96, 2.5)
+        self.finish()
+        self.assertGreater(abs(self.sketch.getPoint(1, 2).x / INCH - self.end[0]), 0.01)

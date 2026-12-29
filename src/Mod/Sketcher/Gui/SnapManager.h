@@ -30,7 +30,11 @@
 #include <Base/Tools2D.h>
 #include <Base/Vector3D.h>
 
+#include <chrono>
+#include <optional>
 #include <vector>
+
+#include <Mod/Sketcher/App/GeoEnum.h>
 
 namespace Part
 {
@@ -63,7 +67,15 @@ enum class SnapType
     Edge = 0x4,
     Grid = 0x8,
 
-    All = Angle | Point | Edge | Grid
+    All = Angle | Point | Edge | Grid,
+
+    // Studio (POLISH #187): in line, level or plumb, with the points the pointer rested on; and the
+    // points it rests on remembered for that (the tools that draw, as the pointer moves)
+    LineUp = 0x10,
+    Remember = 0x20,
+
+    Clicking = All | LineUp,
+    Drawing = Clicking | Remember
 };
 
 /* This class is used to manage the overriding of mouse pointer coordinates in Sketcher
@@ -136,6 +148,41 @@ public:
 
     void setAngleSnapping(bool enable, Base::Vector2d referencepoint);
 
+    /** Studio (POLISH #187): Fusion's way to place a point in reference to another. Rest the pointer on
+     * a point (a curve's end, a center, a middle, a crossing), move away level or plumb with it, and it
+     * snaps in line; with two points rested on, where their lines cross, and where such a line crosses a
+     * curve. Remembered until the next click or tool. */
+    struct RestedOn
+    {
+        Base::Vector2d at;
+        int geoId = Sketcher::GeoEnum::GeoUndef;  // the point itself, to hold the new one in line with;
+        Sketcher::PointPos posId = Sketcher::PointPos::none;  // none for a middle or a crossing
+    };
+    struct LinedUp
+    {
+        std::optional<RestedOn> level;  // the snapped point is level with this one
+        std::optional<RestedOn> plumb;  // and plumb with this one
+        Base::Vector2d at;              // the snapped point
+
+        explicit operator bool() const
+        {
+            return level || plumb;
+        }
+    };
+    /// What the last snap lined up with.
+    const LinedUp& linedUp() const
+    {
+        return lined;
+    }
+    /// The tool put its point elsewhere (a size typed): not lined up.
+    void dropLinedUp()
+    {
+        lined = LinedUp();
+    }
+    /// The points rested on forgotten (a click, another tool); the one under the pointer isn't
+    /// remembered again until it has been left.
+    void forgetRestedOn();
+
     struct SnapHandle
     {
         SnapManager* mgr = nullptr;
@@ -166,6 +213,21 @@ private:
     /// Studio: circles and arcs whose edge the pointer was on lately, most recent first; their
     /// centers snap (snapToHoveredCenter).
     std::vector<int> hoveredCircles;
+
+    /// Studio (POLISH #187): the point under the pointer, if on one; whether what is snapped to is where
+    /// a rested on point's line crosses a curve.
+    std::optional<RestedOn> under;
+    bool onLineOfRested = false;
+    /// The point the pointer is on since `restingSince`; not remembered when `restingUsed` (clicked).
+    std::optional<RestedOn> resting;
+    std::chrono::steady_clock::time_point restingSince;
+    bool restingUsed = false;
+    std::vector<RestedOn> rested;  // most recent first
+    LinedUp lined;
+
+    void followPointer();
+    bool lineUp(Base::Vector2d inputPos, Base::Vector2d& snapPos);
+    void setLinedUp(const Base::Vector2d& pos, double tolerance);
 
     /// Observer to track all the needed parameters.
     std::unique_ptr<SnapManager::ParameterObserver> pObserver;

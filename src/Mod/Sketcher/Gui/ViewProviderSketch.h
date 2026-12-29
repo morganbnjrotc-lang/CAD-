@@ -1083,6 +1083,8 @@ private:
     std::unique_ptr<EditModeCoinManager> editCoinManager;
 
     std::unique_ptr<SnapManager> snapManager;
+    /// Studio (POLISH #187): the points the pointer rested on, to line up with, forgotten.
+    void forgetRestedOn();
 
     std::unique_ptr<ViewProviderSketch::ParameterObserver> pObserver;
 

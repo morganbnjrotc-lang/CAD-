@@ -62,6 +62,7 @@ from StudioTests.test_warmup import WarmUpPlan  # noqa: F401
 from StudioTests.test_fonts import InstalledFonts, ReadingAFont, WindowsFonts  # noqa: F401
 from StudioTests.test_sketch_text import Centered as TextCentered  # noqa: F401
 from StudioTests.test_sketch_text import KeptFonts, SketchText  # noqa: F401
+from StudioTests.test_sketch_text import Validated as TextValidated  # noqa: F401
 from StudioTests.test_sketch_typing import LineChain, PositionBoxes, SectionView as SketchSectionView  # noqa: F401
 from StudioTests.test_materials import MaterialList  # noqa: F401
 from StudioTests.test_sketch_faces import FaceBeside  # noqa: F401

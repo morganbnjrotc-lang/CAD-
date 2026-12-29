@@ -434,7 +434,7 @@ public:
     //@{
     void mouseMove(SnapManager::SnapHandle snapHandle) override
     {
-        updateDataAndDrawToPosition(snapHandle.compute());
+        updateDataAndDrawToPosition(snapHandle.compute(SnapType::Drawing));
     }
 
     bool pressButton(Base::Vector2d onSketchPos) override

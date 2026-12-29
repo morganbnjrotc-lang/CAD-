@@ -131,6 +131,7 @@ private:
         const std::vector<Base::Vector2d>& EditMarkers,
         unsigned int augmentationlevel = 0
     );
+    static inline SnapManager* getSnapManager(ViewProviderSketch& vp);
     static inline void setAxisPickStyle(ViewProviderSketch& vp, bool on);
     static inline void moveCursorToSketchPoint(ViewProviderSketch& vp, Base::Vector2d point);
     static inline void ensureFocus(ViewProviderSketch& vp);
@@ -415,6 +416,13 @@ protected:
     /// Studio (PLAN 3.15): a point snapped where curves cross, or to a circle's center from hovering
     /// its edge (SnapManager), keeps to all of them, not only to what is under the pointer.
     void seekSnappedAutoConstraint(
+        std::vector<AutoConstraint>& constraints,
+        const Base::Vector2d& Pos,
+        AutoConstraint::TargetType type
+    );
+
+    /// Studio (POLISH #187): a point in line, level or plumb, with one the pointer rested on is held so.
+    void seekLinedUpAutoConstraint(
         std::vector<AutoConstraint>& constraints,
         const Base::Vector2d& Pos,
         AutoConstraint::TargetType type
