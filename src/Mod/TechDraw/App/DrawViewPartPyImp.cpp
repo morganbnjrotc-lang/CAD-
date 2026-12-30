@@ -176,6 +176,23 @@ PyObject* DrawViewPartPy::requestPaint(PyObject *args)
     Py_Return;
 }
 
+PyObject* DrawViewPartPy::waitForHlr(PyObject *args)
+{
+    if (!PyArg_ParseTuple(args, "")) {
+        return nullptr;
+    }
+
+    try {
+        getDrawViewPartPtr()->waitForHlr();
+    }
+    catch (const Base::Exception& e) {
+        e.setPyException();
+        return nullptr;
+    }
+
+    Py_Return;
+}
+
 PyObject* DrawViewPartPy::getGeometricCenter(PyObject *args)
 {
     if (!PyArg_ParseTuple(args, "")) {

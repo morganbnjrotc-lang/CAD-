@@ -217,5 +217,8 @@ class DrawViewPart(DrawView):
     def getGeometricCenter(self) -> Any:
         """point3d = getGeometricCenter() - returns the geometric center of the source shapes."""
 
+    def waitForHlr(self) -> None:
+        """waitForHlr(). Returns once the view's hidden lines, found in the background, are in it."""
+
     def requestPaint(self) -> Any:
         """requestPaint(). Redraw the graphic for this View."""

@@ -280,6 +280,11 @@ bool MDIViewPage::onMsg(const char* pMsg)
 
 bool MDIViewPage::onHasMsg(const char* pMsg) const
 {
+    if (!getAppDocument()) {
+        //our document has been closed and this window is only waiting to be deleted
+        return false;
+    }
+
     if (strcmp("ViewFit", pMsg) == 0) {
         return true;
     }

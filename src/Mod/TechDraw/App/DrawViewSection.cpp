@@ -412,6 +412,7 @@ App::DocumentObjectExecReturn* DrawViewSection::execute()
     }
 
     if (waitingForCut() || waitingForHlr()) {
+        redoAfterHlr();
         return DrawView::execute();     //NOLINT
     }
 

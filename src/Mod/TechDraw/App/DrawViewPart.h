@@ -236,6 +236,10 @@ public:
     void waitingForFaces(bool s) { m_waitingForFaces = s; }
     bool waitingForHlr() const { return m_waitingForHlr; }
     void waitingForHlr(bool s) { m_waitingForHlr = s; }
+    //asked to execute while HLR is running: do it once HLR has finished, or the view stays as it was
+    void redoAfterHlr() { m_redoAfterHlr = true; }
+    //returns once the hidden lines being found in the background (if any) are in the view
+    void waitForHlr();
     virtual bool waitingForResult() const;
     void progressValueChanged(int v);
 
@@ -289,6 +293,7 @@ private:
     bool nowUnsetting;
     bool m_waitingForFaces;
     bool m_waitingForHlr;
+    bool m_redoAfterHlr {false};
 
     QMetaObject::Connection connectHlrWatcher;
     QFutureWatcher<void> m_hlrWatcher;

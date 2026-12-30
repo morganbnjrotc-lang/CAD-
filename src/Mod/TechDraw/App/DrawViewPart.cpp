@@ -238,6 +238,7 @@ App::DocumentObjectExecReturn* DrawViewPart::execute()
     }
 
     if (waitingForHlr()) {
+        redoAfterHlr();
         return DrawView::execute();
     }
 
@@ -393,6 +394,13 @@ TechDraw::GeometryObjectPtr DrawViewPart::buildGeometryObject(const TopoDS_Shape
 //! continue processing after hlr thread completes
 void DrawViewPart::onHlrFinished()
 {
+    if (waitingForFaces()) {
+        //faces are still being found in the geometry we are about to replace: let that finish. They would be out of date.
+        m_faceFuture.waitForFinished();
+        QObject::disconnect(connectFaceWatcher);
+        waitingForFaces(false);
+    }
+
     //now that the new GeometryObject is fully populated, we can replace the old one
     if (m_tempGeometryObject) {
         geometryObject = m_tempGeometryObject;//replace with new
@@ -415,6 +423,15 @@ void DrawViewPart::onHlrFinished()
     showProgressMessage(getNameInDocument(), "has finished finding hidden lines");
 
     postHlrTasks();//application level tasks that depend on HLR/GO being complete
+
+    if (m_redoAfterHlr) {
+        //something changed (the scale, the source) while HLR was running, so this result is out of date
+        m_redoAfterHlr = false;
+        recomputeFeature();
+        if (waitingForHlr()) {
+            return;
+        }
+    }
 
     //start face finding in a separate thread.  We don't find faces when using the polygon
     //HLR method.
@@ -445,6 +462,15 @@ void DrawViewPart::onHlrFinished()
                                   getNameInDocument(), e.GetMessageString());
             throw Base::RuntimeError("DVP::onHlrFinished - error extracting faces");
         }
+    }
+}
+
+//! for callers that need the view's geometry at once, such as a script adding dimensions to it.
+void DrawViewPart::waitForHlr()
+{
+    while (waitingForHlr()) {   //onHlrFinished starts again if the view changed meanwhile
+        m_hlrFuture.waitForFinished();
+        onHlrFinished();        //disconnects the watcher, so this isn't done again from the event loop
     }
 }
 
