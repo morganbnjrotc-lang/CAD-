@@ -126,7 +126,7 @@ MODEL = (
     ("Insert", (
         Tool("Std_Import", "Import"), Tool("Studio_InsertPart"), Tool("Std_Export", "Export"),
         _,
-        Tool("Spreadsheet_CreateSheet", "Spreadsheet"),
+        Tool("Studio_Drawing"), Tool("Spreadsheet_CreateSheet", "Spreadsheet"),
     )),
 )
 

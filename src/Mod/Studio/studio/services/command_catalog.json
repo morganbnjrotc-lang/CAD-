@@ -1609,6 +1609,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/construction-solid.svg"
   },
   {
+   "name": "Studio_Drawing",
+   "workbench": null,
+   "menu_text": "Drawing",
+   "tooltip": "A drawing of the part picked, or of everything in view: a sheet with its views laid out to scale, its overall sizes and its title block, to print or save as a PDF",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/drawing.svg"
+  },
+  {
    "name": "Studio_Emboss",
    "workbench": null,
    "menu_text": "Emboss",

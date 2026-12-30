@@ -380,7 +380,7 @@ it in chat; it is written down with where it happened.
 **Exit:** the user builds each play-test project without help, without meeting a FreeCAD dialog, word or error
 message, and says it's ready to move on; budgets checked on the slim Release build.
 
-### Phase 6 — Sheet metal (built in) *(started 2026-12-28, at the user's word, beside what is left of 5R)*
+### Phase 6 — Sheet metal (built in) *(started 2026-12-28, at the user's word, beside what is left of 5R; accepted by the user 2026-12-30)*
 
 License-checked 2026-12-28 ([ADR 0044](adr/0044-sheet-metal.md)): two of the SheetMetal add-on's main files carry the
 GPL's notice, so sheet metal is rebuilt here as Studio services. A sheet is any thin plate of one thickness: Extrude a
@@ -397,14 +397,16 @@ sketch as thin as the metal, or bring one in from a file.
 *Tests first:* unfold area equals folded developed area within bend allowance; relief cuts
 generated per seam; DXF output parses.
 
-### Phase 7 — Drawings
+### Phase 7 — Drawings *(started 2026-12-30, at the user's word: "it looks good lets move on to the next thing")*
 
-- **One-click drawing:** choose views, auto scale and layout to fit the sheet.
-- **Auto-dimensioning** levels: None / Basic / Thorough.
-- Flat-pattern view for sheet metal; stays live-linked (TechDraw underneath).
+TechDraw's pages, views and dimensions underneath, made and laid out by Studio ([ADR 0045](adr/0045-drawings.md)).
 
-*Tests first:* layout never overlaps views; scale picks largest standard scale that fits;
-"Basic" dimensions fully define a reference part's overall size.
+| # | Task | Done when |
+|---|---|---|
+| 7.1 | **Layout:** front, top and right side in line and a picture, at the largest standard scale that fits the sheet. | Built 2026-12-30: views never overlap or leave the sheet, over 3,000 random parts |
+| 7.2 | **One-click drawing:** Insert › Drawing opens the sheet with its views and its title block filled in; sheet sizes; PDF. | Built 2026-12-30; the user tries it |
+| 7.3 | **Sizes by themselves:** none, overall, or thorough (holes, where they are, steps). | Built 2026-12-30: overall sizes define the reference part's overall size; "Everything to make it" (one part's own setting) adds holes with their count and thread, where they are from one corner, slots, rounded corners, steps and pockets; a round part is measured from its middle, evenly spaced holes said once; what the sheet has no room for is counted and said. Not yet: chamfers, tapers, a thread's depth. The user tries it |
+| 7.4 | **Sheet metal:** the flat pattern on the drawing, its bend lines with the way, the angle and the radius of each. | The flat view follows the part |
 
 ### Phase 8 — CAM mode
 

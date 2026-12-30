@@ -765,6 +765,30 @@ class _Flange:
         flange.start()
 
 
+class _Drawing:
+    """A drawing in one click (PLAN 7, docs/adr/0045)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Drawing",
+            "ToolTip": "A drawing of the part picked, or of everything in view: a sheet with its views laid out to "
+                       "scale, its overall sizes and its title block, to print or save as a PDF",
+            "Pixmap": icons.icon_path("drawing"),
+        }
+
+    def IsActive(self):
+        from studio.shell import drawing
+
+        return drawing.can_start()
+
+    def Activated(self):
+        from studio.shell import drawing
+
+        drawing.start()
+
+
 class _Metal:
     """The metal a sheet metal part is made of (PLAN 6.5, docs/adr/0044)."""
 
@@ -1014,6 +1038,7 @@ FreeCADGui.addCommand("Studio_FollowCam", _FollowCam())
 FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Align", _Align())
 FreeCADGui.addCommand("Studio_Flange", _Flange())
+FreeCADGui.addCommand("Studio_Drawing", _Drawing())
 FreeCADGui.addCommand("Studio_Metal", _Metal())
 FreeCADGui.addCommand("Studio_Fold", _Fold())
 FreeCADGui.addCommand("Studio_FlatPattern", _FlatPattern())

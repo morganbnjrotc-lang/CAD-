@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="https://www.freecad.org/wiki/index.php?title=Svg_Namespace" width="863.6mm" height="558.8mm" viewBox="0 0 863.6 558.8">
+<g fill="none" stroke="#000000" stroke-width="0.5">
+<rect x="8" y="8" width="847.6" height="542.8"/>
+<rect x="596.2" y="526.8" width="259.4" height="24"/>
+</g>
+<g fill="none" stroke="#000000" stroke-width="0.25">
+<rect x="596.2" y="526.8" width="155.64" height="12"/>
+<rect x="751.84" y="526.8" width="103.76" height="12"/>
+<rect x="596.2" y="538.8" width="77.82" height="12"/>
+<rect x="674.02" y="538.8" width="44.098" height="12"/>
+<rect x="718.118" y="538.8" width="33.722" height="12"/>
+<rect x="751.84" y="538.8" width="64.85" height="12"/>
+<rect x="816.69" y="538.8" width="38.91" height="12"/>
+</g>
+<g font-family="sans-serif">
+<text x="597.7" y="530.2" font-size="2.2" fill="#555555">TITLE</text>
+<text x="597.7" y="536.4" font-size="5" fill="#000000" freecad:editable="Title"><tspan x="597.7" y="536.4"> </tspan></text>
+<text x="753.34" y="530.2" font-size="2.2" fill="#555555">MATERIAL</text>
+<text x="753.34" y="536.4" font-size="3.6" fill="#000000" freecad:editable="Material"><tspan x="753.34" y="536.4"> </tspan></text>
+<text x="597.7" y="542.2" font-size="2.2" fill="#555555">DRAWN BY</text>
+<text x="597.7" y="548.4" font-size="3.6" fill="#000000" freecad:editable="DrawnBy"><tspan x="597.7" y="548.4"> </tspan></text>
+<text x="675.52" y="542.2" font-size="2.2" fill="#555555">DATE</text>
+<text x="675.52" y="548.4" font-size="3.6" fill="#000000" freecad:editable="Date"><tspan x="675.52" y="548.4"> </tspan></text>
+<text x="719.618" y="542.2" font-size="2.2" fill="#555555">SCALE</text>
+<text x="719.618" y="548.4" font-size="3.6" fill="#000000" freecad:editable="Scale"><tspan x="719.618" y="548.4"> </tspan></text>
+<text x="753.34" y="542.2" font-size="2.2" fill="#555555">SIZES IN</text>
+<text x="753.34" y="548.4" font-size="3.6" fill="#000000" freecad:editable="Units"><tspan x="753.34" y="548.4"> </tspan></text>
+<text x="818.19" y="542.2" font-size="2.2" fill="#555555">SHEET</text>
+<text x="818.19" y="548.4" font-size="3.6" fill="#000000" freecad:editable="Sheet"><tspan x="818.19" y="548.4"> </tspan></text>
+</g>
+</svg>

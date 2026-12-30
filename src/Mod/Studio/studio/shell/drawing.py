@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Create Drawing in the app (PLAN 7, docs/adr/0045; studio.services.drawing).
+
+Insert › Drawing on a part or an assembly (picked, or everything in view): a sheet opens with its views laid out, its
+sizes on (all a shop needs for one part, the overall ones for several) and its title block filled in. The panel picks the sheet and how many sizes go on, and saves a PDF.
+OK keeps the drawing as one step to undo, Cancel takes it away. With a drawing open, or picked in the model tree, the
+same button opens its panel again.
+"""
+
+import os
+
+import FreeCAD
+import FreeCADGui
+from PySide import QtGui, QtWidgets  # FreeCAD's PySide shim
+
+from studio.services import drawing as service
+from studio.services import drawing_layout as layout
+from studio.services import icons as icon_service
+from studio.services.settings import Setting, Settings
+
+SHEET = Setting("Drawing/Sheet", "")  # none picked yet: Letter or A4, by the units
+SIZES = (("None", "No sizes"), ("Basic", "Overall sizes"),
+         ("Thorough", "Everything to make it"))
+_panel = None
+
+
+def current_panel():
+    """The open Drawing panel, or None; one whose dialog was closed some other way is dropped here."""
+    global _panel
+    if _panel is not None and not _panel.open():
+        _panel = None
+    return _panel
+
+
+def _shown_drawing():
+    """The drawing picked, or the one whose sheet is in front; else None."""
+    for pick in FreeCADGui.Selection.getSelection():
+        if service.is_drawing(pick):
+            return pick
+    area = FreeCADGui.getMainWindow().centralWidget()
+    window = area.activeSubWindow() if hasattr(area, "activeSubWindow") else None
+    title = window.windowTitle().replace("[*]", "") if window is not None else ""
+    doc = FreeCAD.ActiveDocument
+    pages = [o for o in doc.Objects if service.is_drawing(o)] if doc is not None else []
+    return next((page for page in pages if page.Label == title), None)
+
+
+def _whole_part(obj):
+    """What a pick in it stands for: the part it is in."""
+    body = obj if obj.TypeId == "PartDesign::Body" else obj.getParentGeoFeatureGroup()
+    return body if body is not None and body.TypeId == "PartDesign::Body" else obj
+
+
+def sources():
+    """What to draw: the parts picked, or everything in view."""
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return []
+    found = []
+    for pick in FreeCADGui.Selection.getSelection():
+        part = _whole_part(pick)
+        if part not in found and _drawable(part):
+            found.append(part)
+    return found or [o for o in doc.RootObjects if getattr(o, "Visibility", False) and _drawable(o)]
+
+
+def _drawable(obj):
+    if not (obj.isDerivedFrom("Part::Feature") or obj.isDerivedFrom("App::Part") or obj.isDerivedFrom("App::Link")):
+        return False
+    try:
+        return service.shape_of(obj) is not None
+    except Exception:  # noqa: BLE001 (nothing in it, or a link to a file that is gone)
+        return False
+
+
+def _is_one_part(there):
+    return len(there) == 1 and len(service.shape_of(there[0]).Solids) == 1
+
+
+def can_start():
+    return current_panel() is None and FreeCAD.ActiveDocument is not None and not FreeCADGui.Control.activeDialog()
+
+
+def _in_inches():
+    from studio.shell import units
+
+    current = units.current()
+    return current is not None and current.units == "inches"
+
+
+def start():
+    if not can_start():
+        return None
+    page = _shown_drawing()
+    if page is None:
+        there = sources()
+        if not there:
+            QtWidgets.QMessageBox.information(FreeCADGui.getMainWindow(), "Drawing",
+                                              "There is nothing to draw yet: make a part first.")
+            return None
+        panel = DrawingPanel(there)
+    else:
+        panel = DrawingPanel(page=page)
+    FreeCADGui.Control.showDialog(panel)
+    return panel
+
+
+class DrawingPanel:
+    def __init__(self, there=(), page=None):
+        """A new drawing of `there`, or the one on `page`."""
+        global _panel
+        _panel = self
+        self.new = page is None
+        self.settings = Settings()
+        self.doc = there[0].Document if self.new else page.Document
+        self.doc_name = self.doc.Name
+        self.doc.openTransaction("Drawing" if self.new else "Edit Drawing")
+        FreeCADGui.Selection.clearSelection()
+        if self.new:
+            inches = _in_inches()
+            sheet = self.settings.get(SHEET)
+            if sheet not in layout.SHEETS:
+                sheet = "Letter" if inches else "A4"
+            page = service.make(there, sheet=sheet, inches=inches,
+                                sizes="Thorough" if _is_one_part(there) else "Basic")
+            self.doc.recompute()
+        self.page = page
+        page.ViewObject.show()
+        self.form = self._build()
+        self._say()
+
+    # -- the form ----------------------------------------------------------------------------------------------
+
+    def _build(self):
+        form = QtWidgets.QWidget()
+        form.setObjectName("StudioDrawingPanel")
+        form.setWindowTitle("Drawing")
+        form.setWindowIcon(QtGui.QIcon(icon_service.icon_path("drawing")))
+        rows = QtWidgets.QFormLayout(form)
+        self.what = QtWidgets.QLabel(objectName="drawingWhat", wordWrap=True)
+        rows.addRow(self.what)
+        self.sheet = QtWidgets.QComboBox(objectName="drawingSheet")
+        for sheet in layout.SHEETS.values():
+            self.sheet.addItem(sheet.said, sheet.name)
+        self.sheet.setToolTip("The paper. Letter and A4 fit a home printer")
+        self.sheet.setCurrentIndex(self.sheet.findData(self.page.SheetSize))
+        self.sheet.currentIndexChanged.connect(self._sheet_changed)
+        rows.addRow("Sheet", self.sheet)
+        self.sizes = QtWidgets.QComboBox(objectName="drawingSizes")
+        for level, said in SIZES:
+            self.sizes.addItem(said, level)
+        self.sizes.setToolTip("Overall sizes: how long, deep and high it is. Everything to make it: its holes "
+                              "and where they are, rounded corners, steps and pockets too")
+        self.sizes.setCurrentIndex(self.sizes.findData(self.page.Sizes))
+        self.sizes.currentIndexChanged.connect(self._sizes_changed)
+        rows.addRow("Sizes", self.sizes)
+        self.fit_button = QtWidgets.QPushButton("Lay Out Again", objectName="drawingFit")
+        self.fit_button.setToolTip("Fits the views to the sheet at the largest scale that will go, after the part "
+                                   "has changed size or views were moved")
+        self.fit_button.clicked.connect(self.lay_out)
+        rows.addRow(self.fit_button)
+        self.save_button = QtWidgets.QPushButton("Save PDF…", objectName="drawingSave")
+        self.save_button.setToolTip("A file to print or send, at true size")
+        self.save_button.clicked.connect(self.ask_and_save)
+        rows.addRow(self.save_button)
+        self.note = QtWidgets.QLabel(objectName="drawingNote", wordWrap=True)
+        rows.addRow(self.note)
+        return form
+
+    def _say(self):
+        scale = service.views(self.page)["Front"].Scale
+        size = "full size" if scale == 1 else f"{round(scale)} times its size" if scale > 1 \
+            else f"1/{round(1 / scale)} of its size"
+        left = self.page.SizesLeftOut
+        missing = f" <b>{left} size{'s aren' if left > 1 else ' isn'}’t on it:</b> try a larger sheet, or add " \
+                  f"{'them' if left > 1 else 'it'} by hand." if left else ""
+        self.what.setText(f"<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
+                          f"block to change it.{missing}")
+
+    # -- changes -----------------------------------------------------------------------------------------------
+
+    def _sheet_changed(self, *_):
+        name = self.sheet.currentData()
+        self.settings.set(SHEET, name)
+        service.lay_out(self.page, sheet=name)
+        self._done()
+
+    def _sizes_changed(self, *_):
+        service.set_sizes(self.page, self.sizes.currentData())
+        self._done()
+
+    def lay_out(self):
+        service.lay_out(self.page)
+        self._done()
+
+    def _done(self):
+        self.doc.recompute()
+        self._say()
+
+    def ask_and_save(self):
+        folder = os.path.dirname(self.doc.FileName) if self.doc.FileName else ""
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            FreeCADGui.getMainWindow(), "Save the drawing", os.path.join(folder, f"{self.page.Label}.pdf"),
+            "PDF (*.pdf)")
+        if path:
+            self.save(path)
+
+    def save(self, path):
+        import TechDrawGui
+
+        before = os.path.getmtime(path) if os.path.exists(path) else None
+        try:
+            TechDrawGui.exportPageAsPdf(self.page, path)
+        except Exception as e:  # noqa: BLE001 (TechDraw's own error)
+            self.note.setText(f"It couldn't be saved there: {e}")
+            return
+        saved = os.path.exists(path) and os.path.getmtime(path) != before
+        self.note.setText(f"Saved {os.path.basename(path)}. Print it at 100 % (“actual size”) for a true scale." if saved
+                          else "It couldn't be saved there. Is that file open in another program?")
+
+    # -- the task dialog ---------------------------------------------------------------------------------------
+
+    def getStandardButtons(self):
+        return QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
+
+    def accept(self):
+        self.doc.recompute()
+        self.doc.commitTransaction()
+        self._close()
+        return True
+
+    def reject(self):
+        name = self.page.Name
+        self.doc.abortTransaction()
+        left = self.doc.getObject(name)
+        if self.new and left is not None:  # a word changed in the title block kept what was made up to then
+            self.doc.openTransaction("Cancel Drawing")
+            service.remove(left)
+            self.doc.commitTransaction()
+        self.doc.recompute()
+        self._close()
+        return True
+
+    def open(self):
+        """Whether its dialog is still up, on a design still open."""
+        return self.doc_name in FreeCAD.listDocuments() and bool(FreeCADGui.Control.activeDialog())
+
+    def _close(self):
+        global _panel
+        if _panel is self:
+            _panel = None
+        FreeCADGui.Control.closeDialog()

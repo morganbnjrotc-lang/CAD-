@@ -5,7 +5,7 @@ A fast, fully local, lightweight CAD/CAM application built on top of [FreeCAD](h
 > **Status:** Phases 1 (foundation) and 2 (the clean, unified shell) are done: one environment with a
 > toolbar that follows the selection, keyboard shortcuts by context, a command palette, a Home page
 > with recent files and its own look (light and dark following Windows, line icons), checked against
-> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect) is built and tried by the user: 5.1–5.7 and 5.9's snap box accepted. Phase 5R (the user's play testing and a polish pass over everything built so far, before anything new) is under way: their notes from each try go on the polish log and are fixed in batches; the library's screws, washers and nuts and the clamp are accepted (2026-12-06); countersunk screws and screws and pins through several parts (the user's play test) too; next, the engine project (5R.7). Phase 6 (sheet metal) has started beside it: Flange, Fold, Flat Pattern and a list of metals are built. See [docs/PLAN.md](docs/PLAN.md).
+> reviewed screenshots in CI, and a 1.41 s startup. Phase 3 (modeling UX: sketching and modeling like Fusion) is closed. Phase 4 (advanced sketching: text like Fusion's, Emboss, 3D sketch splines, a pipe along a path) is closed. Phase 5 (parts and assemblies in one environment, then the user's building blocks: parts that snap together where they connect) is built and tried by the user: 5.1–5.7 and 5.9's snap box accepted. Phase 5R (the user's play testing and a polish pass over everything built so far, before anything new) is under way: their notes from each try go on the polish log and are fixed in batches; the library's screws, washers and nuts and the clamp are accepted (2026-12-06); countersunk screws and screws and pins through several parts (the user's play test) too; next, the engine project (5R.7). Phase 6 (sheet metal) has started beside it: Flange, Fold, Flat Pattern and a list of metals are built and accepted. Phase 7 (drawings) is under way: one-click drawings with overall sizes. See [docs/PLAN.md](docs/PLAN.md).
 > Nothing below is implemented yet unless marked ✅.
 
 ## Principles
@@ -73,8 +73,8 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 
 | Feature | FreeCAD today | What we need to do |
 |---|---|---|
-| Live-linked 2D drawings | Has — TechDraw | Cleaner UX |
-| Auto views + auto scale-to-fit on "Create drawing" | Partial — projection groups, manual layout/scale | One-click drawing with auto layout |
+| Live-linked 2D drawings | Has — TechDraw | Insert › Drawing: one button, one small panel ✅ (PLAN 7) |
+| Auto views + auto scale-to-fit on "Create drawing" | Partial — projection groups, manual layout/scale | One-click drawing with auto layout ✅ |
 | Auto dimensioning (None / Basic / Thorough) | Missing (only manual / limited) | New |
 | Flat pattern view for sheet metal | Partial — via SheetMetal addon + TechDraw | Built-in, with a DXF for the shop ✅ |
 

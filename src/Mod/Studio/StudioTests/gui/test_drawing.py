@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Create Drawing in the app (PLAN 7, docs/adr/0045; studio.shell.drawing)."""
+
+import os
+import tempfile
+import time
+
+import FreeCAD
+import FreeCADGui
+import Part
+
+from StudioTests.gui.sketch_input import settle
+from StudioTests.gui.test_sheet_metal import INCH, _Plate
+from studio.services import drawing
+from studio.services.settings import Settings
+from studio.shell import drawing as shell
+
+
+class DrawingTool(_Plate):
+    def setUp(self):
+        super().setUp()
+        self.body.Label = "Bracket"
+        self.addCleanup(Settings().set, shell.SHEET, Settings().get(shell.SHEET))
+        Settings().reset(shell.SHEET)
+
+    def close(self):
+        if shell.current_panel() is not None:
+            shell.current_panel().reject()
+            settle(50)
+        super().close()
+
+    def start(self):
+        FreeCADGui.runCommand("Studio_Drawing", 0)
+        panel = shell.current_panel()
+        self.assertIsNotNone(panel, "no Drawing panel")
+        end = time.perf_counter() + 5
+        while not panel.form.isVisible() and time.perf_counter() < end:
+            settle(20)
+        settle(300)
+        return panel
+
+    def front_window(self):
+        return FreeCADGui.getMainWindow().centralWidget().activeSubWindow().windowTitle().replace("[*]", "")
+
+    def test_one_click(self):
+        panel = self.start()
+        page = panel.page
+        self.assertEqual(self.front_window(), "Bracket drawing", "its sheet isn't in front")
+        self.assertEqual(page.SheetSize, "Letter")
+        self.assertEqual(sorted(round(d.getRawValue() / INCH, 3) for d in drawing.sizes(page)), [0.125, 2, 3])
+        self.assertIn("2:1, 2 times its size", panel.what.text())
+        for view in drawing.views(page).values():
+            self.assertTrue(view.getVisibleEdges(), view.Label)
+        panel.accept()
+        settle(200)
+        self.doc.undo()
+        self.assertFalse([o for o in self.doc.Objects if o.Name.startswith(("Drawing", "Views", "Sheet", "Dim"))],
+                         "one step to undo")
+
+    def test_a_view_changed_while_it_is_being_drawn(self):
+        """FreeCAD drew it as it was before and called it up to date, its sizes wrong (docs/CORE_PATCHES.md)."""
+        page = drawing.make([self.body], sizes="Basic")
+        for scale in (0.5, 3.0, 1.0):
+            page.InLine.Scale = scale
+            self.doc.recompute()
+        self.plate.Width = 1.5 * INCH
+        self.doc.recompute()
+        settle(1500)
+        for name, view in drawing.views(page).items():
+            if name != "Picture":
+                box = Part.makeCompound(view.getVisibleEdges(True)).BoundBox
+                self.assertAlmostEqual(box.XLength, (1.5 if name == "Right" else 3) * INCH, 3, name)
+        self.assertEqual(sorted(round(d.getRawValue() / INCH, 3) for d in drawing.sizes(page)), [0.125, 1.5, 3])
+
+    def test_cancel_takes_it_away(self):
+        before = len(self.doc.Objects)
+        self.start().reject()
+        settle(300)
+        self.assertEqual(len(self.doc.Objects), before)
+
+    def test_sheet_and_sizes(self):
+        panel = self.start()
+        panel.sheet.setCurrentIndex(panel.sheet.findData("Tabloid"))
+        settle(300)
+        self.assertAlmostEqual(panel.page.PageWidth, 431.8)
+        panel.sizes.setCurrentIndex(0)
+        settle(300)
+        self.assertEqual(drawing.sizes(panel.page), [])
+        panel.accept()
+        settle(200)
+        panel = self.start()
+        self.assertFalse(panel.new, "the drawing in front gets its panel again")
+        self.assertEqual(panel.sheet.currentData(), "Tabloid")
+
+    def test_thorough_sizes(self):
+        """PLAN 7.3: they name what is drawn, which FreeCAD finds in the background."""
+        for x, y in ((1, 0.5), (2, 1.5)):
+            hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+            hole.Radius, hole.Height, hole.Placement.Base = INCH / 8, 30, FreeCAD.Vector(x * INCH, y * INCH, -5)
+        self.doc.recompute()
+        panel = self.start()
+        self.assertEqual(panel.sizes.currentData(), "Thorough", "what a shop needs, for one part")
+        for sheet in ("Tabloid", "Letter"):  # laid out again, the views drawn again
+            panel.sheet.setCurrentIndex(panel.sheet.findData(sheet))
+        settle(1500)
+        found = sorted(round(d.getRawValue() / INCH, 3) for d in drawing.sizes(panel.page))
+        self.assertEqual(found, [0.125, 0.25, 0.5, 1, 1.5, 2, 2, 3])
+        self.assertTrue(all(d.isValid() for d in drawing.sizes(panel.page)))
+        self.assertNotIn("on it:", panel.what.text())
+
+    def test_one_change_right_after_another(self):
+        """A view drawn again while its last lines and faces are still being found in the background."""
+        hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = 2, 30, FreeCAD.Vector(INCH, INCH, -5)
+        self.doc.recompute()
+        panel = self.start()
+        for wait in (0, 20, 60):
+            for sheet, sizes in (("Tabloid", "None"), ("Letter", "Thorough")):
+                panel.sheet.setCurrentIndex(panel.sheet.findData(sheet))
+                settle(wait)
+                panel.sizes.setCurrentIndex(panel.sizes.findData(sizes))
+                settle(wait)
+        settle(1000)
+        self.assertTrue(all(d.isValid() for d in drawing.sizes(panel.page)))
+        self.assertEqual(sum(d.Type == "Diameter" for d in drawing.sizes(panel.page)), 1)
+
+    def test_the_design_closed_with_its_drawing_open(self):
+        """The buttons' refresh asked the sheet's window about a design that was gone, and FreeCAD crashed
+        (docs/CORE_PATCHES.md). The run fails on FreeCAD's own crash message."""
+        self.start().accept()
+        settle(300)
+        self.assertEqual(self.front_window(), "Bracket drawing")
+        name = self.doc.Name
+        FreeCAD.closeDocument(name)
+        settle(800)
+        self.assertNotIn(name, FreeCAD.listDocuments())
+        self.doc = FreeCAD.newDocument(name)  # for the clean-up
+
+    def test_the_title_block_changed_while_the_panel_is_open(self):
+        """FreeCAD's box for a title block's word opens and closes an undo step of its own (TemplateTextField.cpp)."""
+        for keep in (True, False):
+            with self.subTest(keep=keep):
+                panel = self.start()
+                page = panel.page
+                name, before = page.Name, page.Template.EditableTexts["DrawnBy"]
+                FreeCAD.setActiveTransaction("Edit field DrawnBy")
+                texts = dict(page.Template.EditableTexts)
+                texts["DrawnBy"] = "A shop"
+                page.Template.EditableTexts = texts
+                FreeCAD.closeActiveTransaction(not keep)
+                settle(200)
+                self.assertIsNotNone(self.doc.getObject(name), "the drawing went with the word")
+                self.assertEqual(page.Template.EditableTexts["DrawnBy"], "A shop" if keep else before)
+                panel.reject()
+                settle(200)
+                self.assertIsNone(self.doc.getObject(name), "Cancel left the drawing")
+
+    def test_a_pdf(self):
+        panel = self.start()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bracket.pdf")
+            panel.save(path)
+            with open(path, "rb") as file:
+                self.assertEqual(file.read(4), b"%PDF")
+        self.assertIn("Saved bracket.pdf", panel.note.text())

@@ -10,6 +10,7 @@ file(GLOB_RECURSE Studio_Package_SRCS
     StudioTests/*.py
     StudioTests/files/*.igs
     Resources/icons/*.svg
+    Resources/sheets/*.svg
 )
 
 set(Studio_Scripts

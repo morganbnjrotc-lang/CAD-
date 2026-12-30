@@ -80,8 +80,8 @@ def found(part):
     shape = Part.getShape(part, noElementMap=True)
     if shape.isNull() or not shape.Solids:
         return []
-    rounds, halves = _round_faces(shape)
-    threads = _threads(part)
+    rounds, halves = round_faces(shape)
+    threads = threads_on(part)
     result = []
     for surface, faces, low, high in rounds:
         result += _round_points(part, shape, surface, faces, low, high, threads)
@@ -98,7 +98,7 @@ def _is_bearing(part):
     return getattr(part, library.ITEM, "") == "Ball bearing"
 
 
-def _round_faces(shape):
+def round_faces(shape):
     """Round faces grouped by their cylinder, a stretch along its axis going all the way round each (one going round
     in pieces counts once): [(a cylinder, its faces, its span along the axis)]; and the half-round ones [(face,
     cylinder)]. Stretches of one cylinder apart along it are each their own: the crankcase's two bearing seats, one
@@ -160,7 +160,7 @@ def _off_axis(surface, point):
     return (offset - axis * offset.dot(axis)).Length
 
 
-def _curves_inward(face, surface):
+def curves_inward(face, surface):
     u0, u1, v0, v1 = face.ParameterRange
     u, v = (u0 + u1) / 2, (v0 + v1) / 2
     on = face.valueAt(u, v)
@@ -251,7 +251,7 @@ def _open(shape, at, out, radius, inward=False):
 def _round_points(part, shape, surface, faces, low, high, threads):
     axis = V(surface.Axis).normalize()
     ends = [(surface.Center + axis * low, axis * -1), (surface.Center + axis * high, axis)]
-    inward = _curves_inward(faces[0], surface)
+    inward = curves_inward(faces[0], surface)
     size = 2 * surface.Radius
     depth = high - low
     open_ends = [(at, out) for at, out in ends if _open(shape, at, out, surface.Radius, inward)]
@@ -299,7 +299,7 @@ def _sub(part, element):
     return f"{tip.Name}.{element}" if tip is not None else element
 
 
-def _threads(part):
+def threads_on(part):
     """The part's threads: Part Design's threaded holes and Studio's Threads on round faces, each as
     {kind, at (a point on its axis), axis, size (major diameter), name}."""
     from studio.services import holes, shaft_threads, threads
@@ -362,7 +362,7 @@ def _slots(part, shape, halves):
                 continue
             v_here = face.ParameterRange[2:]
             low, high = min(v_here), max(v_here)
-            inward = _curves_inward(face, surface)
+            inward = curves_inward(face, surface)
             used.update((i, j))
             ends = [(middle + axis * low, axis * -1), (middle + axis * high, axis)]
             opens = [(at, out) for at, out in ends if _open(shape, at, out, surface.Radius, inward)]
