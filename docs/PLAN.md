@@ -406,7 +406,7 @@ TechDraw's pages, views and dimensions underneath, made and laid out by Studio (
 | 7.1 | **Layout:** front, top and right side in line and a picture, at the largest standard scale that fits the sheet. | Built 2026-12-30: views never overlap or leave the sheet, over 3,000 random parts |
 | 7.2 | **One-click drawing:** Insert › Drawing opens the sheet with its views and its title block filled in; sheet sizes; PDF. | Built 2026-12-30; the user tries it |
 | 7.3 | **Sizes by themselves:** none, overall, or thorough (holes, where they are, steps). | Built 2026-12-30: overall sizes define the reference part's overall size; "Everything to make it" (one part's own setting) adds holes with their count and thread, where they are from one corner, slots, rounded corners, steps and pockets; a round part is measured from its middle, evenly spaced holes said once; what the sheet has no room for is counted and said. Not yet: chamfers, tapers, a thread's depth. The user tries it |
-| 7.4 | **Sheet metal:** the flat pattern on the drawing, its bend lines with the way, the angle and the radius of each. | The flat view follows the part |
+| 7.4 | **Sheet metal:** the flat pattern on the drawing, its bend lines with the way, the angle and the radius of each. | Built 2026-12-30: Draw Its Flat Pattern in a sheet metal part's Drawing panel (or Insert › Drawing on a flat pattern) makes a sheet of its own; the view, the bend lines, their sizes and their words follow the part. The user tries it |
 
 ### Phase 8 — CAM mode
 

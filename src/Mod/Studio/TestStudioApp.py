@@ -41,6 +41,7 @@ from StudioTests.test_flange import Corners as FlangeCorners, Folded, Refused as
 from StudioTests.test_fold import AlongALine, Ready as FoldReady, Refused as FoldRefused  # noqa: F401
 from StudioTests.test_metals import ForAPart as MetalForAPart, TheList as MetalList  # noqa: F401
 from StudioTests.test_drawing_layout import Laid as DrawingLaid  # noqa: F401
+from StudioTests.test_flat_drawing import OnADrawing as FlatOnADrawing  # noqa: F401
 from StudioTests.test_drawing import OneClick as DrawingOneClick, Sizes as DrawingSizes, ThoroughSizes  # noqa: F401
 from StudioTests.test_flat_dxf import Dxf  # noqa: F401
 from StudioTests.test_flat_pattern import Kept, Overlapping  # noqa: F401

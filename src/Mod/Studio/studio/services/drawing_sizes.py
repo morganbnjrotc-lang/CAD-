@@ -17,7 +17,7 @@ from studio.services import blocks
 V = FreeCAD.Vector
 SAME = 1e-3  # mm: places nearer than this are one
 # each view's own across and up, and the way it looks along: which of x, y, z
-AXES = {"Front": (0, 2, 1), "Top": (0, 1, 2), "Right": (1, 2, 0)}
+AXES = {"Front": (0, 2, 1), "Top": (0, 1, 2), "Right": (1, 2, 0), "Flat": (0, 1, 2)}
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Place:
     way: str
     at: float  # from the shape's low corner, mm
     hole: bool  # a hole's middle, else a face
+    bend: bool = False  # a flat pattern's bend line
 
 
 @dataclass
@@ -192,7 +193,11 @@ class _Reader:
         """A place along x, y or z (0, 1, 2), in the view where `face` is seen best."""
         if min(value - self.low[along], self.high[along] - value) < SAME:
             return
-        if view is None:
+        if "Flat" in self.views:  # a flat pattern, seen from above only
+            view = "Flat"
+            if along == 2:
+                return
+        elif view is None:
             box = face.BoundBox
             front = box.YMin - self.low[1] < SAME
             top = self.high[2] - box.ZMax < SAME
@@ -208,7 +213,7 @@ class _Reader:
     def _once(self, places):
         """Each place in a view once, the nearest first."""
         kept = []
-        for place in sorted(places, key=lambda p: (not p.hole, self._length(p))):
+        for place in sorted(places, key=lambda p: (not p.hole and not p.bend, self._length(p))):
             if not any((k.view, k.way) == (place.view, place.way) and abs(k.at - place.at) < SAME for k in kept):
                 kept.append(place)
         return sorted(kept, key=self._length)
@@ -218,6 +223,12 @@ class _Reader:
         return abs(place.at - middle["XY".index(place.way)]) if middle else place.at
 
 
-def wanted(shape, threads=(), views=("Front", "Top", "Right")):
-    """What to size on the drawing of `shape`, drawn in `views`; `threads`: as blocks.threads_on finds them."""
-    return _Reader(shape, threads, views).read()
+def wanted(shape, threads=(), views=("Front", "Top", "Right"), bends=()):
+    """What to size on the drawing of `shape`, drawn in `views`; `threads`: as blocks.threads_on finds them; `bends`: a
+    flat pattern's bend lines, (start, end) each."""
+    reader = _Reader(shape, threads, views)
+    for start, end in bends:
+        for along in (0, 1):
+            if abs(start[along] - end[along]) < SAME:
+                reader.wanted.places.append(Place("Flat", "XY"[along], start[along] - reader.low[along], False, True))
+    return reader.read()

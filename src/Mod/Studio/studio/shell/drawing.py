@@ -2,7 +2,9 @@
 """Create Drawing in the app (PLAN 7, docs/adr/0045; studio.services.drawing).
 
 Insert › Drawing on a part or an assembly (picked, or everything in view): a sheet opens with its views laid out, its
-sizes on (all a shop needs for one part, the overall ones for several) and its title block filled in. The panel picks the sheet and how many sizes go on, and saves a PDF.
+sizes on (all a shop needs for one part, the overall ones for several) and its title block filled in. The panel picks
+the sheet and how many sizes go on, and saves a PDF.
+A sheet metal part gets a second button, Draw Its Flat Pattern: a sheet of its own to cut and bend from.
 OK keeps the drawing as one step to undo, Cancel takes it away. With a drawing open, or picked in the model tree, the
 same button opens its panel again.
 """
@@ -11,10 +13,11 @@ import os
 
 import FreeCAD
 import FreeCADGui
-from PySide import QtGui, QtWidgets  # FreeCAD's PySide shim
+from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 
 from studio.services import drawing as service
 from studio.services import drawing_layout as layout
+from studio.services import flat_drawing, flat_pattern
 from studio.services import icons as icon_service
 from studio.services.settings import Setting, Settings
 
@@ -93,6 +96,9 @@ def start():
         return None
     page = _shown_drawing()
     if page is None:
+        flat = next((pick for pick in FreeCADGui.Selection.getSelection() if flat_pattern.is_flat_pattern(pick)), None)
+        if flat is not None:
+            return start_flat(flat)
         there = sources()
         if not there:
             QtWidgets.QMessageBox.information(FreeCADGui.getMainWindow(), "Drawing",
@@ -105,9 +111,20 @@ def start():
     return panel
 
 
+def start_flat(source):
+    """A drawing of `source`'s flat pattern: a sheet metal part, or its flat pattern in the design."""
+    try:
+        panel = DrawingPanel([source], flat=True)
+    except ValueError as e:
+        QtWidgets.QMessageBox.information(FreeCADGui.getMainWindow(), "Drawing", str(e))
+        return None
+    FreeCADGui.Control.showDialog(panel)
+    return panel
+
+
 class DrawingPanel:
-    def __init__(self, there=(), page=None):
-        """A new drawing of `there`, or the one on `page`."""
+    def __init__(self, there=(), page=None, flat=False):
+        """A new drawing of `there`, of its flat pattern (`flat`), or the one on `page`."""
         global _panel
         _panel = self
         self.new = page is None
@@ -121,13 +138,32 @@ class DrawingPanel:
             sheet = self.settings.get(SHEET)
             if sheet not in layout.SHEETS:
                 sheet = "Letter" if inches else "A4"
-            page = service.make(there, sheet=sheet, inches=inches,
-                                sizes="Thorough" if _is_one_part(there) else "Basic")
+            if flat:
+                page = self._make_flat(there[0], sheet, inches)
+            else:
+                page = service.make(there, sheet=sheet, inches=inches,
+                                    sizes="Thorough" if _is_one_part(there) else "Basic")
             self.doc.recompute()
         self.page = page
         page.ViewObject.show()
         self.form = self._build()
         self._say()
+
+    def _make_flat(self, source, sheet, inches):
+        global _panel
+        try:
+            page = flat_drawing.make(source, sheet=sheet, inches=inches)
+        except ValueError:
+            self.doc.abortTransaction()
+            _panel = None
+            raise
+        from studio.shell.flat_pattern import FlatPatternView
+
+        for obj in page.MadeWith:
+            if flat_pattern.is_flat_pattern(obj):
+                FlatPatternView(obj.ViewObject)
+            obj.ViewObject.ShowInTree = False  # they come and go with the drawing
+        return page
 
     # -- the form ----------------------------------------------------------------------------------------------
 
@@ -159,6 +195,12 @@ class DrawingPanel:
                                    "has changed size or views were moved")
         self.fit_button.clicked.connect(self.lay_out)
         rows.addRow(self.fit_button)
+        self.flat_button = QtWidgets.QPushButton("Draw Its Flat Pattern", objectName="drawingFlat")
+        self.flat_button.setToolTip("Keeps this drawing and makes another: the metal laid flat to cut, with a line where "
+                                    "each bend goes and which way it bends")
+        self.flat_button.clicked.connect(self.draw_flat)
+        self.flat_button.setVisible(self._bends())
+        rows.addRow(self.flat_button)
         self.save_button = QtWidgets.QPushButton("Save PDF…", objectName="drawingSave")
         self.save_button.setToolTip("A file to print or send, at true size")
         self.save_button.clicked.connect(self.ask_and_save)
@@ -168,7 +210,7 @@ class DrawingPanel:
         return form
 
     def _say(self):
-        scale = service.views(self.page)["Front"].Scale
+        scale = next(iter(service.views(self.page).values())).Scale
         size = "full size" if scale == 1 else f"{round(scale)} times its size" if scale > 1 \
             else f"1/{round(1 / scale)} of its size"
         left = self.page.SizesLeftOut
@@ -176,6 +218,11 @@ class DrawingPanel:
                   f"{'them' if left > 1 else 'it'} by hand." if left else ""
         self.what.setText(f"<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
                           f"block to change it.{missing}")
+
+    def _bends(self):
+        """Whether it draws one sheet metal part with a bend in it, folded."""
+        there = self.page.DrawingOf
+        return not service.is_flat(self.page) and len(there) == 1 and flat_drawing.can(there[0])
 
     # -- changes -----------------------------------------------------------------------------------------------
 
@@ -192,6 +239,12 @@ class DrawingPanel:
     def lay_out(self):
         service.lay_out(self.page)
         self._done()
+
+    def draw_flat(self):
+        """This drawing kept, and one of the flat pattern started."""
+        source = self.page.DrawingOf[0]
+        self.accept()
+        QtCore.QTimer.singleShot(0, lambda: start_flat(source))
 
     def _done(self):
         self.doc.recompute()

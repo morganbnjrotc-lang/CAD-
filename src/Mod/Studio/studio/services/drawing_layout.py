@@ -17,6 +17,7 @@ ROOM = 14.0  # for a view's sizes: one row of them
 ROW = 7.0  # each row more: TechDraw puts size lines in steps of 7
 SHARE = 0.45  # of the sheet, at most, for rows of sizes
 PICTURE = 45.0, 38.0  # the least the picture gets
+NOTE = 9.0  # over a flat pattern, for what is said of it
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ def said(scale):
 
 
 # where rows of sizes go: ("Front", "X") is under the front, ("Front", "Y") beside it
-SIDES = tuple((view, way) for view in ("Front", "Top", "Right") for way in ("X", "Y"))
+SIDES = tuple((view, way) for view in ("Front", "Top", "Right", "Flat") for way in ("X", "Y"))
 
 
 @dataclass(frozen=True)
@@ -86,8 +87,8 @@ def rooms(rows):
     """Room for so many rows on each of SIDES ({side: how many}), one row at least."""
     def deep(*sides):
         return ROOM + ROW * (max(1, *(rows.get(side, 0) for side in sides)) - 1)
-    return Rooms(deep(("Front", "Y"), ("Top", "Y")), deep(("Front", "X"), ("Right", "X")), deep(("Top", "X"),),
-                 deep(("Right", "Y"),))
+    return Rooms(deep(("Front", "Y"), ("Top", "Y"), ("Flat", "Y")), deep(("Front", "X"), ("Right", "X"), ("Flat", "X")),
+                 deep(("Top", "X"),), deep(("Right", "Y"),))
 
 
 def trimmed(rows, sheet):
@@ -210,3 +211,27 @@ def arrange(size, sheet, right=True, sizes=True, inches=True, third_angle=None):
         for view in views.values():
             view.x, view.y = x0 + x1 - view.x, y0 + y1 - view.y
     return Placed(scale, third, views)
+
+
+def arrange_flat(size, folded, sheet, sizes=True, inches=True):
+    """A flat pattern `size` (long, wide) with its sizes and a line of words, and a picture of the part it folds into,
+    `folded` (long, deep, high), in a column of its own: Placed, "Flat" and "Picture"."""
+    x0, y0, x1, y1 = sheet.area
+    room = _room(sizes)
+
+    def spare(scale):
+        return ((x1 - x0) - (room.left + size[0] * scale + GAP + PICTURE[0]),
+                (y1 - y0) - (room.under + size[1] * scale + NOTE))
+
+    scale = _largest(lambda s: min(spare(s)) >= 0, scales(inches))
+    wide, tall = (left / 2 for left in spare(scale))
+    long, high = size[0] * scale, size[1] * scale
+    flat = View(x0 + wide + room.left + long / 2, y0 + tall + room.under + high / 2, long, high, scale)
+    left = flat.x + long / 2 + GAP
+    across, up = picture_size(folded)
+    own = _largest(lambda s: s <= scale and across * s <= x1 - left and up * s <= y1 - y0, scales(inches))
+    views = {"Flat": flat, "Picture": View((left + x1) / 2, (y0 + y1) / 2, across * own, up * own, own)}
+    if not sheet.third_angle:
+        for view in views.values():
+            view.x, view.y = x0 + x1 - view.x, y0 + y1 - view.y
+    return Placed(scale, sheet.third_angle, views)

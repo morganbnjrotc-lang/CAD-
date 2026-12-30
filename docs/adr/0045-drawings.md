@@ -22,6 +22,10 @@ pick a template, insert views, choose a scale, move them apart, then add each di
   faces say what a shop needs (holes, places from one corner, steps, radii), each once, in the view that shows it best.
   The number of rows is known before the views are laid out, so they get the room. Only then is each tied to the corners
   and circles TechDraw drew. FreeCAD's own dimensions are used, so they follow the part.
+- **A flat pattern gets a drawing of its own** (`studio.services.flat_drawing`), not a corner of the folded part's: it is
+  what goes to the laser and the brake. Its bend lines are edges just inside the metal, so TechDraw draws them dashed as
+  lines out of sight and sizes can be taken to their ends; cosmetic lines would have stayed behind when the part changed.
+  What is said of each bend is a TechDraw symbol that writes itself again with the part.
 - A right side that would be a plain rectangle is left out: it says nothing the other two views don't.
 
 ## Consequences

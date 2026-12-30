@@ -60,6 +60,12 @@ events run before closing avoids it every time (2026-11-14, `StudioTests.gui.tes
 A user clicking through the UI is unlikely to hit it; scripts and macros can. Worth reporting
 upstream with a minimal script.
 
+### The search box test fails while the computer is locked
+
+`test_palette_window` (`test_s_and_ctrl_k_open_the_palette_from_the_studio_command`) fails while Windows is locked: any
+popup that asks for the keyboard (`activateWindow`) is closed at once, a bare Qt one too (measured 2026-12-30). Run it
+again unlocked before looking for a bug.
+
 ### Known issue: FreeCAD aborts at exit when Python holds some of its widgets
 
 Found while styling FreeCAD's panels (PLAN 2.9 step 3, 2026-11-15). After the last test, or when the

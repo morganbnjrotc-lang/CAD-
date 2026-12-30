@@ -11,7 +11,7 @@ import Part
 
 from StudioTests.gui.sketch_input import settle
 from StudioTests.gui.test_sheet_metal import INCH, _Plate
-from studio.services import drawing
+from studio.services import drawing, flange
 from studio.services.settings import Settings
 from studio.shell import drawing as shell
 
@@ -154,6 +154,42 @@ class DrawingTool(_Plate):
                 panel.reject()
                 settle(200)
                 self.assertIsNone(self.doc.getObject(name), "Cancel left the drawing")
+
+    def bend_it(self):
+        flange.make(self.body, self.plate, [self.edge(self.plate, 3, 1, 0.125)], length=INCH, radius=INCH / 8)
+        self.doc.recompute()
+
+    def test_its_flat_pattern(self):
+        """PLAN 7.4: a sheet of its own from the first one's panel, each an undo step."""
+        self.assertFalse(self.start().flat_button.isVisibleTo(shell.current_panel().form), "nothing bends")
+        shell.current_panel().reject()
+        settle(200)
+        self.bend_it()
+        self.start().flat_button.click()
+        settle(1500)
+        panel = shell.current_panel()
+        self.assertIsNotNone(panel, "no panel for the flat pattern")
+        page = panel.page
+        self.assertEqual((page.Label, self.front_window()), ("Bracket flat pattern",) * 2)
+        self.assertIn("Up 90° R0.125", page.Labels.Symbol)
+        self.assertTrue(page.FlatView.getHiddenEdges(), "no bend line")
+        self.assertTrue(all(d.isValid() for d in drawing.sizes(page)))
+        self.assertFalse(panel.flat_button.isVisibleTo(panel.form))
+        panel.accept()
+        settle(300)
+        self.doc.undo()
+        settle(300)
+        there = [o.Label for o in self.doc.Objects if drawing.is_drawing(o)]
+        self.assertEqual(there, ["Bracket drawing"])
+
+    def test_a_flat_pattern_cancelled(self):
+        self.bend_it()
+        before = {o.Name for o in self.doc.Objects}
+        panel = shell.start_flat(self.body)
+        settle(500)
+        panel.reject()
+        settle(300)
+        self.assertEqual({o.Name for o in self.doc.Objects}, before)
 
     def test_a_pdf(self):
         panel = self.start()
