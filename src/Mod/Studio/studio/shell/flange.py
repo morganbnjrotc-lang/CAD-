@@ -82,7 +82,7 @@ class _Picks:
 
     def addSelection(self, doc, obj, sub, _point):
         if current_panel() is self.panel and doc == self.panel.doc_name and sub.startswith("Edge"):
-            QtCore.QTimer.singleShot(0, lambda: self.panel.clicked(obj, sub))
+            QtCore.QTimer.singleShot(0, lambda: self.panel.clicked_in_view(obj, sub))
 
 
 class FlangePanel:
@@ -201,7 +201,7 @@ class FlangePanel:
 
     # -- edges -------------------------------------------------------------------------------------------------
 
-    def clicked(self, obj_name, sub):
+    def clicked_in_view(self, obj_name, sub):
         """An edge clicked in the view: the sheet's, or the folded part's where that is still the sheet's."""
         obj = self.doc.getObject(obj_name)
         if obj is None:

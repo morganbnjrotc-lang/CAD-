@@ -82,7 +82,7 @@ class _Picks:
 
     def addSelection(self, doc, obj, sub, _point):
         if current_panel() is self.panel and doc == self.panel.doc_name:
-            QtCore.QTimer.singleShot(0, lambda: self.panel.clicked(obj, sub))
+            QtCore.QTimer.singleShot(0, lambda: self.panel.clicked_in_view(obj, sub))
 
 
 class FoldPanel:
@@ -173,7 +173,7 @@ class FoldPanel:
 
     # -- lines -------------------------------------------------------------------------------------------------
 
-    def clicked(self, obj_name, sub):
+    def clicked_in_view(self, obj_name, sub):
         """Something clicked in the view or the model tree: a line of a sketch, or a whole sketch."""
         obj = self.doc.getObject(obj_name)
         if obj is None or not obj.isDerivedFrom(SKETCH) or (sub and not sub.startswith("Edge")):

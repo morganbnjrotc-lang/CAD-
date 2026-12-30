@@ -32,6 +32,7 @@ from StudioTests.test_theme import Colors, FreeCADColorSettings, Mode, Palettes,
 from StudioTests.test_palette import Items, Ranking, Recent  # noqa: F401
 from StudioTests.test_units import Choice, FreeCADUnitSettings, Schemas  # noqa: F401
 from StudioTests.test_tasks_panel import FitsItsTask, FreeCADPanelSettings, Size  # noqa: F401
+from StudioTests.test_task_panels import NamesFreeCADCalls  # noqa: F401
 from StudioTests.test_auto_constrain import Keeping, Limits, Report, Shapes  # noqa: F401
 from StudioTests.test_extrude_direction import CutPicked, Switching, WhenToSwitch  # noqa: F401
 from StudioTests.test_align import Aligned, InTheAssembly as AlignInTheAssembly, Spots as AlignSpots, WhatMoves  # noqa: F401
