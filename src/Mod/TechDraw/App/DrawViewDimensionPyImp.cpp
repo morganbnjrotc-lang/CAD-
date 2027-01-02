@@ -54,12 +54,15 @@ PyObject* DrawViewDimensionPy::getRawValue(PyObject* args)
 
 PyObject* DrawViewDimensionPy::getText(PyObject* args)
 {
-    if (!PyArg_ParseTuple(args, "")) {
+    PyObject* asDrawn = Py_False;
+    if (!PyArg_ParseTuple(args, "|O!", &PyBool_Type, &asDrawn)) {
         return nullptr;
     }
 
     DrawViewDimension* dvd = getDrawViewDimensionPtr();
-    std::string  textString = dvd->getFormattedDimensionValue();
+    std::string textString = Base::asBoolean(asDrawn)
+        ? dvd->getFormattedDimensionValue(DimensionFormatter::Format::FORMATTED)
+        : dvd->getFormattedDimensionValue();
 //TODO: check multiversion code!
     PyObject* pyText = Base::PyAsUnicodeObject(textString);
     return pyText;

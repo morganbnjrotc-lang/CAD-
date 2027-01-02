@@ -22,6 +22,7 @@
  *                                                                         *
  ***************************************************************************/
 
+# include <algorithm>
 # include <cmath>
 # include <limits>
 
@@ -33,6 +34,7 @@
 # include <QPainter>
 # include <QPainterPath>
 # include <QSvgGenerator>
+# include <QTextDocument>
 
 #include <App/Application.h>
 #include <Base/Console.h>
@@ -520,11 +522,20 @@ Base::Vector2d QGIViewDimension::getIsoRefJointPoint(const Base::BoundBox2d& lab
     return getIsoRefOutsetPoint(labelRectangle, !right);
 }
 
+//! a leader goes to the middle of the first line of a note on its left, of the last line on its
+//! right (ASME Y14.5); they are the same for a note of one line
+double QGIViewDimension::getAsmeLeaderHeight(const Base::BoundBox2d& labelRectangle, bool right) const
+{
+    const int lines = std::max(1, datumLabel->getDimText()->document()->blockCount());
+    const double fromCenter = labelRectangle.Height() * (lines - 1) / (2.0 * lines);
+    return labelRectangle.GetCenter().y + (right ? -fromCenter : fromCenter);
+}
+
 Base::Vector2d QGIViewDimension::getAsmeRefOutsetPoint(const Base::BoundBox2d& labelRectangle,
                                                        bool right) const
 {
     return Base::Vector2d(right ? labelRectangle.MaxX : labelRectangle.MinX,
-                          labelRectangle.GetCenter().y);
+                          getAsmeLeaderHeight(labelRectangle, right));
 }
 
 Base::Vector2d QGIViewDimension::getAsmeRefJointPoint(const Base::BoundBox2d& labelRectangle,
@@ -532,7 +543,7 @@ Base::Vector2d QGIViewDimension::getAsmeRefJointPoint(const Base::BoundBox2d& la
 {
     return Base::Vector2d(right ? labelRectangle.MaxX + getDefaultAsmeHorizontalLeaderLength()
                                 : labelRectangle.MinX - getDefaultAsmeHorizontalLeaderLength(),
-                          labelRectangle.GetCenter().y);
+                          getAsmeLeaderHeight(labelRectangle, right));
 }
 
 //find intersection of line L (through linePoint at angle lineAngle) and a line perpendicular to L

@@ -22,6 +22,7 @@
  *                                                                         *
  ***************************************************************************/
 
+# include <algorithm>
 # include <cassert>
 
 # include <QGraphicsSceneHoverEvent>
@@ -186,11 +187,18 @@ QRectF QGCustomText::tightBoundingRect() const
 {
     QFontMetrics qfm(font());
     QRectF result = QGraphicsTextItem::boundingRect();
-    QRectF tight = qfm.tightBoundingRect(toPlainText());
+    const QStringList lines = toPlainText().split(QLatin1Char('\n'));
+    QRectF tight = qfm.tightBoundingRect(lines.front());
+    const QRectF last = qfm.tightBoundingRect(lines.back());
+
+    // QFontMetrics measures a text of several lines as one long one
+    for (const QString& line : lines) {
+        tight.setWidth(std::max(tight.width(), QRectF(qfm.tightBoundingRect(line)).width()));
+    }
 
     double baselineY = document()->documentMargin() + qfm.ascent();
     double inkTop = baselineY + tight.top();
-    double inkBottom = baselineY + tight.bottom();
+    double inkBottom = baselineY + (lines.size() - 1) * qfm.lineSpacing() + last.bottom();
 
     double x_adj = (result.width() - tight.width()) / 2.0;
     result.setLeft(result.left() + x_adj);

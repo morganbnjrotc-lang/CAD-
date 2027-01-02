@@ -23,6 +23,7 @@
 # **************************************************************************
 
 #tests that do not require Gui
+from TDTest.DimensionFormatTest import DimensionFormatTest  # noqa: F401
 from TDTest.DrawHatchTest import DrawHatchTest  # noqa: F401
 from TDTest.DrawViewAnnotationTest import DrawViewAnnotationTest  # noqa: F401
 from TDTest.DrawViewBalloonTest import DrawViewBalloonTest  # noqa: F401

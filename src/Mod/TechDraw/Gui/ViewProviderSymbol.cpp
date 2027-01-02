@@ -47,6 +47,8 @@ ViewProviderSymbol::ViewProviderSymbol()
     ADD_PROPERTY_TYPE(LegacyScaling, (Preferences::useLegacySvgScaling()), "Svg Scaling", App::Prop_None,
       "If true, Svg will be scaled using the original (v1.0 and earlier) scaling method.\
  If false, a more accurate method will be used.");
+    ADD_PROPERTY_TYPE(ClickThrough, (false), "Base", App::Prop_None,
+      "If true, the mouse goes to what is under the symbol: for one drawn over a view.");
 
 }
 
@@ -65,7 +67,7 @@ void ViewProviderSymbol::updateData(const App::Property* prop)
 
 void ViewProviderSymbol::onChanged(const App::Property* prop)
 {
-    if (prop == &(LegacyScaling)) {
+    if (prop == &(LegacyScaling) || prop == &ClickThrough) {
         QGIView* qgiv = getQView();
         if (qgiv) {
             qgiv->updateView(true);

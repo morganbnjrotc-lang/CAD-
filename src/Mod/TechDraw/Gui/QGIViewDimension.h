@@ -115,6 +115,7 @@ protected:
     static double getIsoStandardLinePlacement(double labelAngle);
     Base::Vector2d getIsoRefOutsetPoint(const Base::BoundBox2d &labelRectangle, bool right) const;
     Base::Vector2d getIsoRefJointPoint(const Base::BoundBox2d &labelRectangle, bool right) const;
+    double getAsmeLeaderHeight(const Base::BoundBox2d &labelRectangle, bool right) const;
     Base::Vector2d getAsmeRefOutsetPoint(const Base::BoundBox2d &labelRectangle, bool right) const;
     Base::Vector2d getAsmeRefJointPoint(const Base::BoundBox2d &labelRectangle, bool right) const;
 

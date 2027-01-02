@@ -47,6 +47,7 @@ public:
     ~ViewProviderSymbol() override  = default ;
 
     App::PropertyBool LegacyScaling;
+    App::PropertyBool ClickThrough;
 
     bool useNewSelectionModel() const override {return false;}
     void updateData(const App::Property* prop) override;

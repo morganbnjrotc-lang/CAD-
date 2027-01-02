@@ -353,7 +353,9 @@ std::string DimensionFormatter::getFormattedDimensionValue(const Format partial)
 
 // format the value using the formatSpec. Also, handle the non-standard format-
 // specifiers '%w', which works as %f but without trailing zeros
-// and '%r', which round the value to the given precision.
+// '%r', which round the value to the given precision,
+// and '%n', which works as %f but without the zero before the decimal point: an inch size
+// under 1 as ASME Y14.5 writes it (.250).
 QString DimensionFormatter::formatValueToSpec(const double value, QString formatSpecifier) const
 {
     QString formattedValue;
@@ -362,7 +364,7 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
         return QString::fromStdString(printfFormat(f.toStdString(), value));
     };
 
-    QRegularExpression wrRegExp(QStringLiteral("%(?<dec>.*)(?<spec>[wWrR])"));
+    QRegularExpression wrRegExp(QStringLiteral("%(?<dec>.*)(?<spec>[wWrRnN])"));
     QRegularExpressionMatch wrMatch = wrRegExp.match(formatSpecifier);
 
     if (! wrMatch.hasMatch()) {
@@ -390,6 +392,14 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
             }
         }
     }
+    else if (spec == QStringLiteral("n")) {
+        // an exact half goes to the even digit (1/16 is .062, 3/16 is .188), whatever the last bits
+        // of a computed size are
+        formattedValue = format(QStringLiteral("%") + dec + QStringLiteral("f"),
+                                std::round(value * 1e7) / 1e7);
+        static const QRegularExpression leadingZero(QStringLiteral("^([+-]?)0(?=\\.)"));
+        formattedValue.replace(leadingZero, QStringLiteral("\\1"));
+    }
     else if (spec == QStringLiteral("r")) {
         // round the value to the given precision
         double rounder = dec.toDouble();
@@ -415,7 +425,7 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
 bool DimensionFormatter::isNumericFormat(const QString& formatSpecifier) const
 {
     //printf double format spec
-    const QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgwAEFGW]"));
+    const QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgnwAEFGNW]"));
     QRegularExpressionMatch rxMatch;
     return formatSpecifier.indexOf(rxFormat, 0, &rxMatch) != -1;
 }
@@ -425,7 +435,7 @@ QStringList DimensionFormatter::getPrefixSuffixSpec(const QString& fSpec) const
 {
     QStringList result;
     //find the %x.y tag in FormatSpec
-    QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgrwAEFGRW]")); //printf double format spec
+    QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgnrwAEFGNRW]")); //printf double format spec
     QRegularExpressionMatch rxMatch;
     int pos = fSpec.indexOf(rxFormat, 0, &rxMatch);
     if (pos != -1)  {

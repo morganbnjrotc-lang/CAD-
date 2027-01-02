@@ -82,6 +82,11 @@ void QGIViewSymbol::updateView(bool update)
     if (!viewSymbol)
         return;
 
+    auto vps = freecad_cast<ViewProviderSymbol*>(getViewProvider(viewSymbol));
+    const bool clickThrough = vps && vps->ClickThrough.getValue();
+    setAcceptedMouseButtons(clickThrough ? Qt::NoButton : Qt::AllButtons);
+    setAcceptHoverEvents(!clickThrough);
+
     if (update || viewSymbol->isTouched() || viewSymbol->Symbol.isTouched()) {
         draw();
     }

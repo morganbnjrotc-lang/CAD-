@@ -22,8 +22,8 @@ class DrawViewDimension(DrawView):
     def getRawValue(self) -> Any:
         """getRawValue() - returns Dimension value in mm."""
 
-    def getText(self) -> Any:
-        """getText() - returns Dimension text."""
+    def getText(self, as_drawn: bool = False, /) -> Any:
+        """getText([asDrawn]) - returns Dimension text; asDrawn: as its FormatSpec has it on the page."""
 
     def getLinearPoints(self) -> Any:
         """getLinearPoints() - returns list of points for linear Dimension"""
