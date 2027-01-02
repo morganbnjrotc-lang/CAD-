@@ -62,6 +62,11 @@ class DimensionFormatTest(unittest.TestCase):
             ("%.3n [%b]", 8 / 25.4, ".315 [8 mm]"),
             ("%.3n [%b]", 2.5 / 25.4, ".098 [2.5 mm]"),
             ("%.3n [%b]", 1.3, "1.300"),  # near 33 mm by chance
+            ("%.3n [%b]", 5.5 / 25.4, ".217 [5.5 mm]"),  # drills go by 64ths and half millimeters
+            ("%.3n [%b]", 20.51 / 25.4, ".807"),  # so large, near 20.5 mm by chance
+            ("%.3n [%b]", 20.5 / 25.4, ".807 [20.5 mm]"),  # meant to be it
+            ("%.3n [%b]", 0.844, ".844 [27/32]"),
+            ("%.3n [%b]", 0.8285, ".829"),  # a third of a thousandth and more off 53/64
             ("2X %.3n [%b] THRU", 0.25, "2X .250 [1/4] THRU"),
             ("2X %.3n [%b] THRU", 0.4, "2X .400 THRU"),
             ("%.3n\n[%b]", 0.25, ".250\n[1/4]"),

@@ -119,21 +119,28 @@ std::string printfFormat(const std::string& spec, double value)
     return text;
 }
 
-/// What a length in mm is close to, a thousandth of an inch off at most: a fraction of an inch to
-/// 64ths ("1 1/2"), or whole and half millimeters ("8 mm"), the nearer of the two; "" if the number
-/// on a sheet in \a inches, or in millimeters, says it itself.
+/// What a length in mm is close to: a fraction of an inch to 64ths ("1 1/2"), or whole and half
+/// millimeters ("8 mm"), the nearer of the two; "" if the number on a sheet in \a inches, or in
+/// millimeters, says it itself. It is a thousandth of an inch off at most, and past the sizes of
+/// small drills less than a third of that from what is finer than 16ths and whole millimeters: one
+/// in five sizes is so near some 64th or half millimeter by chance.
 std::string closeTo(double length, bool inches)
 {
     constexpr double inch = 25.4;
     constexpr double close = inch / 1000;
+    constexpr double meant = 0.3 * close;
+    constexpr double drills = 14.0;
     const double value = std::fabs(length);
     const long parts = std::lround(value / inch * 64);
     const long halves = std::lround(value * 2);
     const double offInches = std::fabs(value - parts * inch / 64);
     const double offMetric = std::fabs(value - halves / 2.0);
+    const bool small = value <= drills + close;
+    const bool isInches = offInches <= (small || parts % 4 == 0 ? close : meant) + 1e-7;
+    const bool isMetric = offMetric <= (small || halves % 2 == 0 ? close : meant) + 1e-7;
 
-    if (offInches <= offMetric + 1e-7) {
-        if (offInches > close + 1e-7 || parts == 0 || (inches && parts % 64 == 0)) {
+    if (isInches && (!isMetric || offInches <= offMetric + 1e-7)) {
+        if (parts == 0 || (inches && parts % 64 == 0)) {
             return "";
         }
         const long whole = parts / 64;
@@ -148,7 +155,7 @@ std::string closeTo(double length, bool inches)
 
     // 1.3 in is a round number itself, and a hair from 33 mm by chance
     const double twentieths = value / inch * 20;
-    if (!inches || offMetric > close + 1e-7 || halves == 0
+    if (!inches || !isMetric || halves == 0
         || std::fabs(twentieths - std::round(twentieths)) < 1e-5) {
         return "";
     }
