@@ -2,31 +2,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="https://www.freecad.org/wiki/index.php?title=Svg_Namespace" width="279.4mm" height="215.9mm" viewBox="0 0 279.4 215.9">
 <g fill="none" stroke="#000000" stroke-width="0.5">
 <rect x="8" y="8" width="263.4" height="199.9"/>
-<rect x="8" y="183.9" width="263.4" height="24"/>
+<rect x="8" y="177.9" width="263.4" height="30"/>
 </g>
 <g fill="none" stroke="#000000" stroke-width="0.25">
-<rect x="8" y="183.9" width="158.04" height="12"/>
-<rect x="166.04" y="183.9" width="105.36" height="12"/>
-<rect x="8" y="195.9" width="79.02" height="12"/>
-<rect x="87.02" y="195.9" width="44.778" height="12"/>
-<rect x="131.798" y="195.9" width="34.242" height="12"/>
-<rect x="166.04" y="195.9" width="65.85" height="12"/>
-<rect x="231.89" y="195.9" width="39.51" height="12"/>
+<rect x="8" y="177.9" width="76" height="30"/>
+<rect x="84" y="177.9" width="112.44" height="10"/>
+<rect x="196.44" y="177.9" width="74.96" height="10"/>
+<rect x="84" y="187.9" width="78.708" height="10"/>
+<rect x="162.708" y="187.9" width="18.74" height="10"/>
+<rect x="181.448" y="187.9" width="18.74" height="10"/>
+<rect x="200.188" y="187.9" width="29.984" height="10"/>
+<rect x="230.172" y="187.9" width="41.228" height="10"/>
+<rect x="84" y="197.9" width="54.346" height="10"/>
+<rect x="138.346" y="197.9" width="35.606" height="10"/>
+<rect x="173.952" y="197.9" width="44.976" height="10"/>
+<rect x="218.928" y="197.9" width="52.472" height="10"/>
+<circle cx="254.4" cy="202.9" r="3.5"/>
+<circle cx="254.4" cy="202.9" r="1.75"/>
+<path d="M 260.4 201.15 L 268.45 199.4 L 268.45 206.4 L 260.4 204.65 Z"/>
+<path d="M 249.9 202.9 L 269.45 202.9" stroke-width="0.13" stroke-dasharray="3 0.7 1 0.7"/>
 </g>
-<g font-family="sans-serif">
-<text x="9.5" y="187.3" font-size="2.2" fill="#555555">TITLE</text>
-<text x="9.5" y="193.5" font-size="5" fill="#000000" freecad:editable="Title"><tspan x="9.5" y="193.5"> </tspan></text>
-<text x="167.54" y="187.3" font-size="2.2" fill="#555555">MATERIAL</text>
-<text x="167.54" y="193.5" font-size="3.6" fill="#000000" freecad:editable="Material"><tspan x="167.54" y="193.5"> </tspan></text>
-<text x="9.5" y="199.3" font-size="2.2" fill="#555555">DRAWN BY</text>
-<text x="9.5" y="205.5" font-size="3.6" fill="#000000" freecad:editable="DrawnBy"><tspan x="9.5" y="205.5"> </tspan></text>
-<text x="88.52" y="199.3" font-size="2.2" fill="#555555">DATE</text>
-<text x="88.52" y="205.5" font-size="3.6" fill="#000000" freecad:editable="Date"><tspan x="88.52" y="205.5"> </tspan></text>
-<text x="133.298" y="199.3" font-size="2.2" fill="#555555">SCALE</text>
-<text x="133.298" y="205.5" font-size="3.6" fill="#000000" freecad:editable="Scale"><tspan x="133.298" y="205.5"> </tspan></text>
-<text x="167.54" y="199.3" font-size="2.2" fill="#555555">SIZES IN</text>
-<text x="167.54" y="205.5" font-size="3.6" fill="#000000" freecad:editable="Units"><tspan x="167.54" y="205.5"> </tspan></text>
-<text x="233.39" y="199.3" font-size="2.2" fill="#555555">SHEET</text>
-<text x="233.39" y="205.5" font-size="3.6" fill="#000000" freecad:editable="Sheet"><tspan x="233.39" y="205.5"> </tspan></text>
+<g font-family="osifont, sans-serif">
+<text x="10" y="183.1" font-size="2.6" fill="#000000">UNLESS OTHERWISE SPECIFIED:</text>
+<text x="10" y="188.5" font-size="3" fill="#000000" freecad:editable="Units"><tspan x="10" y="188.5"> </tspan></text>
+<text x="10" y="193.9" font-size="3" fill="#000000" freecad:editable="Tolerances"><tspan x="10" y="193.9"> </tspan></text>
+<text x="10" y="199.3" font-size="3" fill="#000000" freecad:editable="Angles"><tspan x="10" y="199.3"> </tspan></text>
+<text x="10" y="204.7" font-size="3" fill="#000000" freecad:editable="Standard"><tspan x="10" y="204.7"> </tspan></text>
+<text x="85.5" y="181.3" font-size="2.2" fill="#555555">TITLE</text>
+<text x="85.5" y="186.1" font-size="5" fill="#000000" freecad:editable="Title"><tspan x="85.5" y="186.1"> </tspan></text>
+<text x="197.94" y="181.3" font-size="2.2" fill="#555555">MATERIAL</text>
+<text x="197.94" y="186.1" font-size="3.6" fill="#000000" freecad:editable="Material"><tspan x="197.94" y="186.1"> </tspan></text>
+<text x="85.5" y="191.3" font-size="2.2" fill="#555555">DRAWING NO.</text>
+<text x="85.5" y="196.1" font-size="5" fill="#000000" freecad:editable="DrawingNo"><tspan x="85.5" y="196.1"> </tspan></text>
+<text x="164.208" y="191.3" font-size="2.2" fill="#555555">REV</text>
+<text x="164.208" y="196.1" font-size="5" fill="#000000" freecad:editable="Rev"><tspan x="164.208" y="196.1"> </tspan></text>
+<text x="182.948" y="191.3" font-size="2.2" fill="#555555">SIZE</text>
+<text x="182.948" y="196.1" font-size="5" fill="#000000">A</text>
+<text x="201.688" y="191.3" font-size="2.2" fill="#555555">SCALE</text>
+<text x="201.688" y="196.1" font-size="3.6" fill="#000000" freecad:editable="Scale"><tspan x="201.688" y="196.1"> </tspan></text>
+<text x="231.672" y="191.3" font-size="2.2" fill="#555555">SHEET</text>
+<text x="231.672" y="196.1" font-size="3.6" fill="#000000" freecad:editable="Sheet"><tspan x="231.672" y="196.1"> </tspan></text>
+<text x="85.5" y="201.3" font-size="2.2" fill="#555555">DRAWN BY</text>
+<text x="85.5" y="206.1" font-size="3.6" fill="#000000" freecad:editable="DrawnBy"><tspan x="85.5" y="206.1"> </tspan></text>
+<text x="139.846" y="201.3" font-size="2.2" fill="#555555">DATE</text>
+<text x="139.846" y="206.1" font-size="3.6" fill="#000000" freecad:editable="Date"><tspan x="139.846" y="206.1"> </tspan></text>
+<text x="175.452" y="201.3" font-size="2.2" fill="#555555">CHECKED BY</text>
+<text x="175.452" y="206.1" font-size="3.6" fill="#000000" freecad:editable="Checked"><tspan x="175.452" y="206.1"> </tspan></text>
+<text x="220.428" y="201.3" font-size="2.2" fill="#555555">THIRD ANGLE</text>
+<text x="220.428" y="204.3" font-size="2.2" fill="#555555">PROJECTION</text>
 </g>
 </svg>

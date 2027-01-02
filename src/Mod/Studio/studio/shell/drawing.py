@@ -9,6 +9,7 @@ OK keeps the drawing as one step to undo, Cancel takes it away. With a drawing o
 same button opens its panel again.
 """
 
+import json
 import os
 
 import FreeCAD
@@ -22,6 +23,8 @@ from studio.services import icons as icon_service
 from studio.services.settings import Setting, Settings
 
 SHEET = Setting("Drawing/Sheet", "")  # none picked yet: Letter or A4, by the units
+WORDS = {True: Setting("Drawing/WordsInches", ""), False: Setting("Drawing/WordsMillimeters", "")}
+KEPT = ("DrawnBy", "Tolerances", "Angles", "Standard")  # the title block's words their next drawing has too
 SIZES = (("None", "No sizes"), ("Basic", "Overall sizes"),
          ("Thorough", "Everything to make it"))
 _panel = None
@@ -122,6 +125,13 @@ def start_flat(source):
     return panel
 
 
+def _their_words(settings, inches):
+    try:
+        return {name: str(text) for name, text in json.loads(settings.get(WORDS[inches])).items() if name in KEPT}
+    except (ValueError, AttributeError):  # none yet
+        return {}
+
+
 class DrawingPanel:
     def __init__(self, there=(), page=None, flat=False):
         """A new drawing of `there`, of its flat pattern (`flat`), or the one on `page`."""
@@ -138,10 +148,11 @@ class DrawingPanel:
             sheet = self.settings.get(SHEET)
             if sheet not in layout.SHEETS:
                 sheet = "Letter" if inches else "A4"
+            words = _their_words(self.settings, inches)
             if flat:
-                page = self._make_flat(there[0], sheet, inches)
+                page = self._make_flat(there[0], sheet, inches, words)
             else:
-                page = service.make(there, sheet=sheet, inches=inches,
+                page = service.make(there, sheet=sheet, inches=inches, words=words,
                                     sizes="Thorough" if _is_one_part(there) else "Basic")
             self.doc.recompute()
         self.page = page
@@ -149,10 +160,10 @@ class DrawingPanel:
         self.form = self._build()
         self._say()
 
-    def _make_flat(self, source, sheet, inches):
+    def _make_flat(self, source, sheet, inches, words):
         global _panel
         try:
-            page = flat_drawing.make(source, sheet=sheet, inches=inches)
+            page = flat_drawing.make(source, sheet=sheet, inches=inches, words=words)
         except ValueError:
             self.doc.abortTransaction()
             _panel = None
@@ -217,7 +228,8 @@ class DrawingPanel:
         missing = f" <b>{left} size{'s aren' if left > 1 else ' isn'}’t on it:</b> try a larger sheet, or add " \
                   f"{'them' if left > 1 else 'it'} by hand." if left else ""
         self.what.setText(f"<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
-                          f"block to change it.{missing}")
+                          f"block to change it. The tolerances there, how far off a size may be, go for every size "
+                          f"on the sheet; yours are on your next drawing too.{missing}")
 
     def _bends(self):
         """Whether it draws one sheet metal part with a bend in it, folded."""
@@ -278,6 +290,9 @@ class DrawingPanel:
 
     def accept(self):
         self.doc.recompute()
+        said, usual = self.page.Template.EditableTexts, service.usual(self.page.Inches)
+        theirs = {name: said[name] for name in KEPT if said.get(name, usual[name]) != usual[name]}
+        self.settings.set(WORDS[self.page.Inches], json.dumps(theirs) if theirs else "")
         self.doc.commitTransaction()
         self._close()
         return True

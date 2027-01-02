@@ -95,11 +95,52 @@ class Laid(unittest.TestCase):
         self.assertTrue(1 <= small["Top", "X"] < large["Top", "X"] <= 30, (small, large))
         self.assertEqual(layout.trimmed({("Front", "X"): 2}, LETTER), {("Front", "X"): 2})
 
+    def test_numbers_clear_of_each_other(self):
+        """Sizes from one corner, rows beside a view: no number on another, nor on a line out to a farther row; each in
+        its own line, or past its arrows where that is too short (ASME Y14.5 staggers them)."""
+        random.seed(9)
+        for n in range(400):
+            way, level = random.choice("XY"), random.random() < .7
+            pitch = layout.row(way, level)
+            ends = sorted(random.uniform(3, 150) for _ in range(random.randint(1, 6)))
+            lines = [layout.Line(0, end, -(10.5 + pitch * row), 14.5) for row, end in enumerate(ends)]
+            spots = layout.numbers(lines, way, level)
+            with self.subTest(n=n, way=way, level=level, ends=ends):
+                boxes = [layout.number_box(line, at, way, level) for line, at in zip(lines, spots)]
+                for (a, b, w, h), (c, d, u, v) in itertools.combinations(boxes, 2):
+                    self.assertTrue(abs(a - c) >= (w + u) / 2 or abs(b - d) >= (h + v) / 2, (boxes, spots))
+                half = 14.5 / 2 if way == "X" or not level else layout.HIGH / 2
+                for line, at, end in zip(lines, spots, ends):
+                    if end < layout.need(line, way, level):
+                        self.assertFalse(0 < at < end, "no room there")
+                    for farther in lines:
+                        if farther.out < line.out:
+                            self.assertGreaterEqual(min(abs(at - farther.low), abs(at - farther.high)), half)
+
+    def test_a_number_alone_is_in_the_middle(self):
+        self.assertEqual(layout.numbers([layout.Line(-30, 30, -10.5, 14.5)], "X", True), [0])
+        self.assertLess(layout.numbers([layout.Line(-5, 5, -10.5, 14.5)], "X", True)[0], -12)
+
+    def test_numbers_off_what_is_there(self):
+        """One across, one up, both too short for their numbers, at the same corner."""
+        line = layout.Line(0, 8, -10.5, 14.5)
+        across = layout.numbers([line], "X", True)[0]
+        taken = [layout.number_box(line, across, "X", True)]
+        up = layout.numbers([line], "Y", True, taken)[0]
+        (a, b, w, h), (c, d, u, v) = taken[0], layout.number_box(line, up, "Y", True)
+        self.assertTrue(abs(a - c) >= (w + u) / 2 or abs(b - d) >= (h + v) / 2)
+
     def test_a_label_finds_a_clear_spot(self):
         """Up and to the right of its circle, or the next way round that is free."""
         free = layout.clear_spot((0, 0), 5, (20, 5), [], [], (-100, -100, 100, 100))
         self.assertGreater(free[0], 5)
         self.assertGreater(free[1], 5)
+        across = [(n / 2 - 40, y) for n in range(160) for y in (4, 9, 16, 25, 36)]  # lines all over but far above
+        crowded = layout.clear_spot((0, 0), 5, (20, 5), across, [], (-100, -100, 100, 100))
+        self.assertGreater(abs(crowded[0]), 10, "over or under its circle: the leader would run through the words")
+        outline = [(30, n * 1.5 - 60) for n in range(80)]
+        beside = layout.clear_spot((0, 0), 5, (40, 5), outline, [], (-25, -100, 200, 100))
+        self.assertGreater(beside[0], 50, "over the part's outline, with room beside it")
         wall = [(free[0], free[1])]
         other = layout.clear_spot((0, 0), 5, (20, 5), wall, [], (-100, -100, 100, 100))
         self.assertFalse(abs(other[0] - free[0]) < 10 and abs(other[1] - free[1]) < 2.5, "over the line there")

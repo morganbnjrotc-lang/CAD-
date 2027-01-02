@@ -20,8 +20,9 @@ class DrawingTool(_Plate):
     def setUp(self):
         super().setUp()
         self.body.Label = "Bracket"
-        self.addCleanup(Settings().set, shell.SHEET, Settings().get(shell.SHEET))
-        Settings().reset(shell.SHEET)
+        for setting in (shell.SHEET, *shell.WORDS.values()):
+            self.addCleanup(Settings().set, setting, Settings().get(setting))
+            Settings().reset(setting)
 
     def close(self):
         if shell.current_panel() is not None:
@@ -155,6 +156,42 @@ class DrawingTool(_Plate):
                 settle(200)
                 self.assertIsNone(self.doc.getObject(name), "Cancel left the drawing")
 
+    def test_their_words_are_on_the_next_one(self):
+        """Who draws and the tolerances they work to, said once; what is this part's own is not carried over."""
+        panel = self.start()
+        texts = dict(panel.page.Template.EditableTexts)
+        texts.update(DrawnBy="Sam", Tolerances="TOLERANCES: .XXX ±.010", Angles="", DrawingNo="100")
+        panel.page.Template.EditableTexts = texts
+        panel.accept()
+        settle(200)
+        FreeCADGui.Selection.addSelection(self.body)
+        panel = shell.DrawingPanel([self.body])
+        said = panel.page.Template.EditableTexts
+        FreeCADGui.Control.showDialog(panel)
+        settle(200)
+        self.assertEqual([said[name] for name in ("DrawnBy", "Tolerances", "Angles", "DrawingNo", "Units")],
+                         ["Sam", "TOLERANCES: .XXX ±.010", "", "", "DIMENSIONS ARE IN INCHES"])
+
+    def test_as_asme_has_it(self):
+        """Every number level, its center lines under the mouse's way to the view, not in it (PLAN 7.5)."""
+        hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = INCH / 8, 30, FreeCAD.Vector(INCH, INCH, -5)
+        self.doc.recompute()
+        page = self.start().page
+        styles = {(d.Type == "Diameter", d.ViewObject.StandardAndStyle) for d in drawing.sizes(page)}
+        self.assertEqual(styles, {(True, "ASME Referencing"), (False, "ASME Inlined")})
+        self.assertEqual({d.getText(True) for d in drawing.sizes(page)},
+                         {"3.000", "2.000", ".125", "1.000", "⌀.250 THRU"})
+        self.assertTrue(page.Marks)
+        for size in drawing.sizes(page):
+            if size.Type in ("DistanceX", "DistanceY"):  # FreeCAD pulled numbers moved off each other back to the middle
+                along = size.X.Value if size.Type == "DistanceX" else size.Y.Value
+                ends = [v.Point[size.Type == "DistanceY"] for v in map(size.References2D[0][0].getVertexBySelection,
+                        size.References2D[0][1])] if len(size.References2D[0][1]) == 2 else ()
+                if ends and abs(along - sum(ends) / 2 * size.References2D[0][0].Scale) > 0.1:
+                    self.assertFalse(size.ViewObject.AllowSnap, size.getText(True))
+        self.assertTrue(all(mark.ViewObject.ClickThrough for mark in page.Marks))
+
     def bend_it(self):
         flange.make(self.body, self.plate, [self.edge(self.plate, 3, 1, 0.125)], length=INCH, radius=INCH / 8)
         self.doc.recompute()
@@ -171,7 +208,7 @@ class DrawingTool(_Plate):
         self.assertIsNotNone(panel, "no panel for the flat pattern")
         page = panel.page
         self.assertEqual((page.Label, self.front_window()), ("Bracket flat pattern",) * 2)
-        self.assertIn("Up 90° R0.125", page.Labels.Symbol)
+        self.assertIn("UP 90° R.125", page.Labels.Symbol)
         self.assertTrue(page.FlatView.getHiddenEdges(), "no bend line")
         self.assertTrue(all(d.isValid() for d in drawing.sizes(page)))
         self.assertFalse(panel.flat_button.isVisibleTo(panel.form))

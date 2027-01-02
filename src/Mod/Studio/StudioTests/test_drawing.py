@@ -219,7 +219,7 @@ class Sizes(_Part):
         long, high, deep = drawing.sizes(page)  # as made
         self.assertEqual((long.X.Value, deep.Y.Value), (0, 0), "in the middle of a long one")
         drawn = 12.7 * drawing.views(page)["Front"].Scale
-        self.assertLess(drawn, drawing.SMALL)
+        self.assertLess(drawn, drawing_layout.need(drawing_layout.Line(0, drawn, 0, 14.5), "Y", True))
         self.assertGreater(high.Y.Value, drawn / 2 + 3)
 
     def test_changed_later(self):
@@ -236,7 +236,7 @@ class Sizes(_Part):
         """A sixteenth is 0.063, not 0.06; millimeters to a hundredth."""
         page = self.make(sizes="Basic")
         said = [d.FormatSpec for d in drawing.sizes(page)]
-        self.assertEqual(set(said), {"%.3w"})
+        self.assertEqual(set(said), {"%.3n"})
         self.assertEqual({d.FormatSpec for d in drawing.sizes(self.make(sizes="Basic", sheet="A4", inches=False))},
                          {"%.2w"})
 
@@ -258,7 +258,7 @@ class ThoroughSizes(_Part):
         page = self.make(sizes="Thorough")
         self.assertEqual(self.said(page), {
             "Front": {("DistanceX", 152.4, ""), ("DistanceY", 12.7, "")},
-            "Top": {("DistanceY", 101.6, ""), ("Diameter", 10, "2× ⌀"), ("DistanceX", 30, ""), ("DistanceX", 100, ""),
+            "Top": {("DistanceY", 101.6, ""), ("Diameter", 10, "2X ⌀.394 THRU"), ("DistanceX", 30, ""), ("DistanceX", 100, ""),
                     ("DistanceY", 30, ""), ("DistanceY", 60, "")}})
         self.assertEqual(page.SizesLeftOut, 0)
 
@@ -279,8 +279,9 @@ class ThoroughSizes(_Part):
             hole.Radius, hole.Height, hole.Placement = 2, 30, FreeCAD.Placement(at, turn)
         self.doc.recompute()
         said = self.said(self.make(sizes="Thorough"))
-        self.assertLessEqual({("Diameter", 4, "⌀"), ("DistanceX", 75, ""), ("DistanceY", 6, "")}, said["Front"])
-        self.assertLessEqual({("Diameter", 4, "⌀"), ("DistanceX", 50, ""), ("DistanceY", 6, "")}, said["Right"])
+        self.assertLessEqual({("Diameter", 4, "⌀.157 ↧.787"), ("DistanceX", 75, ""), ("DistanceY", 6, "")}, said["Front"])
+        self.assertLessEqual({("Diameter", 4, "⌀.157 ↧.984 FAR SIDE"), ("DistanceX", 50, ""), ("DistanceY", 6, "")},
+                             said["Right"])
 
     def test_a_round_part_is_measured_from_its_middle(self):
         """A flange: its bore needs no place, its bolt holes are said by their circle."""
@@ -296,9 +297,10 @@ class ThoroughSizes(_Part):
         self.doc.recompute()
         page = self.make([flange], sizes="Thorough")
         self.assertEqual(self.said(page)["Top"], {
-            ("DistanceY", 100, ""), ("Diameter", 30, "⌀"), ("Diameter", 8, "6× ⌀"), ("Distance", 38, "")})
+            ("DistanceY", 100, ""), ("Diameter", 30, "⌀1.181 THRU"),
+            ("Diameter", 8, "6X ⌀.315 THRU\nEQUALLY SPACED ON ⌀2.992 B.C.")})
         label = next(d for d in drawing.sizes(page) if round(d.getRawValue(), 3) == 8)
-        self.assertIn("equally spaced", label.FormatSpec)
+        self.assertIn("EQUALLY SPACED", label.FormatSpec)
 
     def test_a_rounded_corner_and_a_slot(self):
         """Corners of one radius said together; a slot by its ends."""
@@ -321,7 +323,7 @@ class ThoroughSizes(_Part):
         self.doc.recompute()
         self.assertTrue(pocket.isValid(), pocket.getStatusString())
         self.assertEqual(self.said(self.make([plate], sizes="Thorough"))["Top"], {
-            ("DistanceY", 60, ""), ("Radius", 6, "4× R"), ("Radius", 4, "2× R"), ("DistanceX", 30, ""),
+            ("DistanceY", 60, ""), ("Radius", 6, "4X R"), ("Radius", 4, "2X R"), ("DistanceX", 30, ""),
             ("DistanceX", 60, ""), ("DistanceY", 30, "")})
 
     def test_a_threaded_hole_by_its_thread(self):
@@ -336,7 +338,7 @@ class ThoroughSizes(_Part):
         self.doc.recompute()
         self.assertTrue(hole.isValid(), hole.getStatusString())
         page = self.make(sizes="Thorough")
-        self.assertIn("M6x1.0", [d.FormatSpec for d in drawing.sizes(page) if d.Arbitrary])
+        self.assertIn("M6X1 THRU", [d.FormatSpec for d in drawing.sizes(page) if d.Arbitrary])
 
     def test_laid_out_again_they_are_made_again(self):
         page = self.make(sizes="Thorough")
@@ -346,7 +348,7 @@ class ThoroughSizes(_Part):
         drawing.lay_out(page, sheet="Tabloid")
         self.doc.recompute()
         self.assertEqual(self.said(page)["Top"], {
-            ("DistanceY", 101.6, ""), ("Diameter", 10, "⌀"), ("DistanceX", 30, ""), ("DistanceY", 30, "")})
+            ("DistanceY", 101.6, ""), ("Diameter", 10, "⌀.394 THRU"), ("DistanceX", 30, ""), ("DistanceY", 30, "")})
 
     def test_they_follow_the_part(self):
         page = self.make(sizes="Thorough")
@@ -382,5 +384,5 @@ class ThoroughSizes(_Part):
         group.addObject(self.body)
         group.Placement = FreeCAD.Placement(V(500, 40, 7), FreeCAD.Rotation(V(1, 0, 0), 90))
         self.doc.recompute()
-        self.assertLessEqual({("DistanceX", 30, ""), ("DistanceX", 100, ""), ("Diameter", 10, "2× ⌀")},
+        self.assertLessEqual({("DistanceX", 30, ""), ("DistanceX", 100, ""), ("Diameter", 10, "2X ⌀.394 THRU")},
                              self.said(self.make(sizes="Thorough"))["Front"])

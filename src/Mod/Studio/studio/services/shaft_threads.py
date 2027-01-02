@@ -82,6 +82,19 @@ def size(standard, name):
     return next(s for s in sizes(standard) if s.name == name)
 
 
+def said(standard, name, thread_class=""):
+    """A thread as a drawing names it: "1/4-20 UNC-2B", "M6X1-6H". FreeCAD's first class in the list (1B, 4G) is what
+    a hole has until someone picks one, so it is left out."""
+    picked = f"-{thread_class}" if thread_class not in ("", "None", "1B", "4G") else ""
+    if standard in UTS_PITCH:
+        a_inch = round(2 * 25.4 / UTS_PITCH[standard][name]) / 2
+        return f"{name}-{a_inch:g} {standard}{picked}"
+    if standard.startswith("ISOMetric"):
+        size_, pitch = name.split("x")
+        return f"{size_}X{float(pitch):g}{picked}"
+    return f"{name} {standard}"
+
+
 def nearest(diameter, units):
     """(standard, size name) for a round face `diameter` mm across."""
     best = None

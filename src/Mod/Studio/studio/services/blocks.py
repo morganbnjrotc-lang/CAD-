@@ -301,7 +301,8 @@ def _sub(part, element):
 
 def threads_on(part):
     """The part's threads: Part Design's threaded holes and Studio's Threads on round faces, each as
-    {kind, at (a point on its axis), axis, size (major diameter), name}."""
+    {kind, at (a point on its axis), axis, size (major diameter), name}, a hole's with what a drawing says of it
+    (`said`) and how deep it goes (`depth`, None: as deep as the hole)."""
     from studio.services import holes, shaft_threads, threads
 
     found_threads = []
@@ -313,12 +314,13 @@ def threads_on(part):
                 size = shaft_threads.size(obj.ThreadType, obj.ThreadSize).diameter
             except Exception:  # noqa: BLE001 (a size not in the tables: the hole's own)
                 size = obj.Diameter.Value
+            note = {"name": obj.ThreadSize, "said": shaft_threads.said(obj.ThreadType, obj.ThreadSize, obj.ThreadClass),
+                    "depth": None if obj.ThreadDepthType == "Hole Depth" else obj.ThreadDepth.Value}
             for move in [FreeCAD.Matrix()] + _copies(place, obj):
                 for center in centers:
                     at = move.multVec(center)
                     axis = (move.multVec(center + normal) - at).normalize()
-                    found_threads.append({"kind": "threaded hole", "at": at, "axis": axis, "size": size,
-                                          "name": obj.ThreadSize})
+                    found_threads.append({"kind": "threaded hole", "at": at, "axis": axis, "size": size, **note})
         elif threads.is_shaft_thread(obj) and obj.Face:
             feature, (face_name,) = obj.Face[0], obj.Face[1][:1]
             try:

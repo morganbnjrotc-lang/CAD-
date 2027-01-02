@@ -48,9 +48,9 @@ class OnADrawing(Kept):
 
     def test_which_way_how_far_and_how_round_each_bends(self):
         page = self.draw(inches=False)
-        self.assertIn("Up 90° R2", self.labels(page))
-        self.assertIn("2 thick, radii are inside", self.labels(page))
-        self.assertIn("Up 90° R0.079", self.labels(self.draw(inches=True)))
+        self.assertIn("UP 90° R2", self.labels(page))
+        self.assertIn("2 THICK, RADII ARE INSIDE", self.labels(page))
+        self.assertIn("UP 90° R.079", self.labels(self.draw(inches=True)))
 
     def test_sized_with_the_bend_from_an_end(self):
         flat = self.long()
@@ -63,7 +63,7 @@ class OnADrawing(Kept):
         page = self.draw(inches=False)
         self.wall.Length, self.wall.Angle = 30, 60
         self.doc.recompute()
-        self.assertIn("Up 60° R2", self.labels(page))
+        self.assertIn("UP 60° R2", self.labels(page))
         long = max(value for kind, value in self.sizes(page) if kind == "DistanceX")
         self.assertAlmostEqual(long, flat_pattern.sheet(self.body).flat().face.BoundBox.XLength, 2)
 

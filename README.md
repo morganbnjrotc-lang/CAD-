@@ -75,7 +75,8 @@ Inspiration: the feature set shown in [this FizCAD demo](https://www.youtube.com
 |---|---|---|
 | Live-linked 2D drawings | Has — TechDraw | Insert › Drawing: one button, one small panel ✅ (PLAN 7) |
 | Auto views + auto scale-to-fit on "Create drawing" | Partial — projection groups, manual layout/scale | One-click drawing with auto layout ✅ |
-| Auto dimensioning (None / Basic / Thorough) | Missing (only manual / limited) | New |
+| Auto dimensioning (None / Basic / Thorough) | Missing (only manual / limited) | A new drawing has its sizes on: none, overall, or everything to make it ✅ |
+| ASME style for inch drawings | Partial — ASME text placement only | .250, whole hole notes with their symbols, center lines, tolerances in the title block ✅ ([ADR 0045](docs/adr/0045-drawings.md)) |
 | Flat pattern view for sheet metal | Partial — via SheetMetal addon + TechDraw | Built-in, with a DXF for the shop ✅ |
 
 ### Visualization

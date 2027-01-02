@@ -26,13 +26,32 @@ pick a template, insert views, choose a scale, move them apart, then add each di
   what goes to the laser and the brake. Its bend lines are edges just inside the metal, so TechDraw draws them dashed as
   lines out of sight and sizes can be taken to their ends; cosmetic lines would have stayed behind when the part changed.
   What is said of each bend is a TechDraw symbol that writes itself again with the part.
+- **A drawing in inches is ASME's, one in millimeters ISO's** (PLAN 7.5). The rules followed, from published summaries
+  (the standards' own text is sold, and wasn't read):
+  - numbers: no zero before the point, three decimals, as many as the title block's .XXX tolerance; read from the bottom
+    of the sheet, in their lines; the first row 10.5 mm out, the next 7 mm across or 10.5 mm beside a view, where numbers
+    are moved along their lines until none is on another (`drawing_layout.numbers`);
+  - **a hole is read whole, mouth to bottom** (`drawing_sizes.Hole`), and said in one note (`hole_notes`): 2X ⌀.266 THRU,
+    ⌴⌀.438 ↧.250. Its floors then get no sizes of their own. A hole no note has words for (stepped twice, bored from both
+    sides) keeps a diameter for each width and a size for each floor;
+  - a class of thread is said only if someone picked one: FreeCAD's first in the list (1B, 4G) is what every hole has;
+  - center lines are **our own symbol over each view** (`center_lines`), drawn from the part. TechDraw's hang on the
+    numbers of a view's lines: after one more hole, one was across another hole;
+  - the title block has the general tolerances, drawing number, revision, sheet size and projection symbol. What the user
+    changes of the tolerances and their name is on their next drawing too.
+- **A hole's note is read from the part again each time it changes**: a stale depth would be made wrong. One object in the
+  design (`HoleNotes`) links to a face of each hole, which FreeCAD follows through changes, and the sizes take their words
+  from it by an expression. An assembly's holes have no such faces: their words are made again by Lay Out Again.
+- **The app never says a drawing complies.** The title block says what to read it by, which is the drafter's to keep or
+  take out; tolerances and GD&T are theirs to decide.
 - A right side that would be a plain rectangle is left out: it says nothing the other two views don't.
 
 ## Consequences
 
 - Everything on the sheet is an ordinary TechDraw object: it can be moved, dimensioned and exported with its tools.
 - A drawing doesn't lay itself out again when the part grows: Lay Out Again does, so views the user moved stay.
-- What a thorough size says besides its number ("2×", "equally spaced", a thread's name) is words: a hole added later
-  is counted, and gets its place, when Lay Out Again is pressed, which makes these sizes again.
+- A hole added later is counted in its note at once, and gets its place when Lay Out Again is pressed, which makes these
+  sizes again. A hole's note typed over by hand goes back to the part's at the next change, as its words come from an
+  expression: that is taken off in the size's properties first.
 - In the app TechDraw finds hidden lines in the background, and dropped a change made meanwhile: views stayed as they
   were with wrong sizes, marked up to date. Fixed in TechDraw (docs/CORE_PATCHES.md, 2026-12-30).

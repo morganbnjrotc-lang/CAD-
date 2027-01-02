@@ -11,12 +11,15 @@ import math
 from dataclasses import dataclass, field
 
 MARGIN = 8.0  # mm from the paper's edge to the border
-TITLE = 24.0  # the title block's height, along the bottom
+TITLE = 30.0  # the title block's height, along the bottom
 GAP = 8.0  # between views
 ROOM = 14.0  # for a view's sizes: one row of them
 ROW = 7.0  # each row more: TechDraw puts size lines in steps of 7
+LEVEL_ROOM, LEVEL_ROW = 19.0, 10.5  # the same beside a view, where numbers read level stand in their lines: a number's width
 SHARE = 0.45  # of the sheet, at most, for rows of sizes
 PICTURE = 45.0, 38.0  # the least the picture gets
+HIGH, LINE = 6.0, 7.5  # a size's number with a little air, and each line more of a note
+ARROW = 4.0  # an arrow in its line, and what its tail takes past the end of one too short for its number
 NOTE = 9.0  # over a flat pattern, for what is said of it
 
 
@@ -27,6 +30,7 @@ class Sheet:
     width: float
     height: float
     third_angle: bool
+    size: str  # its letter in the title block
 
     @property
     def area(self):
@@ -40,14 +44,14 @@ class Sheet:
 
 
 SHEETS = {sheet.name: sheet for sheet in (
-    Sheet("Letter", "Letter (11 × 8.5 in)", 279.4, 215.9, True),
-    Sheet("Tabloid", "Tabloid (17 × 11 in)", 431.8, 279.4, True),
-    Sheet("ANSI_C", "C (22 × 17 in)", 558.8, 431.8, True),
-    Sheet("ANSI_D", "D (34 × 22 in)", 863.6, 558.8, True),
-    Sheet("A4", "A4 (297 × 210 mm)", 297.0, 210.0, False),
-    Sheet("A3", "A3 (420 × 297 mm)", 420.0, 297.0, False),
-    Sheet("A2", "A2 (594 × 420 mm)", 594.0, 420.0, False),
-    Sheet("A1", "A1 (841 × 594 mm)", 841.0, 594.0, False),
+    Sheet("Letter", "Letter (11 × 8.5 in)", 279.4, 215.9, True, "A"),
+    Sheet("Tabloid", "Tabloid (17 × 11 in)", 431.8, 279.4, True, "B"),
+    Sheet("ANSI_C", "C (22 × 17 in)", 558.8, 431.8, True, "C"),
+    Sheet("ANSI_D", "D (34 × 22 in)", 863.6, 558.8, True, "D"),
+    Sheet("A4", "A4 (297 × 210 mm)", 297.0, 210.0, False, "A4"),
+    Sheet("A3", "A3 (420 × 297 mm)", 420.0, 297.0, False, "A3"),
+    Sheet("A2", "A2 (594 × 420 mm)", 594.0, 420.0, False, "A2"),
+    Sheet("A1", "A1 (841 × 594 mm)", 841.0, 594.0, False, "A1"),
 )}
 
 _INCH = (1 / 192, 1 / 128, 1 / 96, 1 / 64, 1 / 48, 1 / 32, 1 / 24, 1 / 20, 1 / 16, 1 / 12, 1 / 10, 1 / 8, 1 / 6, 1 / 4,
@@ -83,20 +87,28 @@ class Rooms:
 ONE_ROW = Rooms(ROOM, ROOM, ROOM, ROOM)
 
 
-def rooms(rows):
+def row(way, level=False):
+    """How far apart the rows of sizes across ("X") or up ("Y") a view are; `level`: every number is read from the
+    bottom of the sheet."""
+    return LEVEL_ROW if level and way == "Y" else ROW
+
+
+def rooms(rows, level=False):
     """Room for so many rows on each of SIDES ({side: how many}), one row at least."""
     def deep(*sides):
-        return ROOM + ROW * (max(1, *(rows.get(side, 0) for side in sides)) - 1)
+        way = sides[0][1]
+        first = LEVEL_ROOM if level and way == "Y" else ROOM
+        return first + row(way, level) * (max(1, *(rows.get(side, 0) for side in sides)) - 1)
     return Rooms(deep(("Front", "Y"), ("Top", "Y"), ("Flat", "Y")), deep(("Front", "X"), ("Right", "X"), ("Flat", "X")),
                  deep(("Top", "X"),), deep(("Right", "Y"),))
 
 
-def trimmed(rows, sheet):
+def trimmed(rows, sheet, level=False):
     """`rows`, the longest side's fewer until they take no more than SHARE of the sheet."""
     rows = dict(rows)
     x0, y0, x1, y1 = sheet.area
     while True:
-        room = rooms(rows)
+        room = rooms(rows, level)
         if room.left + room.beside > SHARE * (x1 - x0):
             way = "Y"
         elif room.under + room.between > SHARE * (y1 - y0):
@@ -109,6 +121,62 @@ def trimmed(rows, sheet):
         rows[longest] -= 1
 
 
+@dataclass(frozen=True)
+class Line:
+    """A size's line beside a view: from `low` to `high` along it, `out` from the view's middle, its number `wide`."""
+
+    low: float
+    high: float
+    out: float
+    wide: float
+
+
+def _along(line, way, level):
+    """How much of its line a number takes."""
+    return line.wide if way == "X" or not level else HIGH
+
+
+def need(line, way, level):
+    """The shortest line that holds its number: in it, between the arrows, or (not `level`) along over it."""
+    return _along(line, way, level) + (2 * ARROW if level else 0)
+
+
+def number_box(line, at, way, level):
+    """(x, y, width, height) of its number, `at` along it."""
+    along = _along(line, way, level)
+    across = line.wide + HIGH - along
+    return (at, line.out, along, across) if way == "X" else (line.out, at, across, along)
+
+
+def _overlap(one, other):
+    return abs(one[0] - other[0]) < (one[2] + other[2]) / 2 and abs(one[1] - other[1]) < (one[3] + other[3]) / 2
+
+
+def numbers(lines, way, level, taken=()):
+    """Where along each of `lines`, nearest row first, its number goes: the middle, moved off the other numbers, off
+    `taken` (boxes as number_box gives them) and off the lines that run out past it to the farther rows; past its arrows
+    where there is no room in it."""
+    spots, taken = [], list(taken)
+    for line in lines:
+        half = _along(line, way, level) / 2
+        past = [end for other in lines if abs(other.out) > abs(line.out) for end in (other.low, other.high)]
+        free = (line.high - line.low - need(line, way, level)) / 2
+        middle = (line.low + line.high) / 2
+        ways = [(abs(n) * 0.1, middle + n) for n in range(-int(free), int(free) + 1)] if free >= 0 else []
+        for n in range(12):  # past the start first across a view, past the end up it
+            off = half + ARROW + 1.5 + n
+            ways += [(50 + n + (way == "Y"), line.low - off), (50 + n + (way == "X"), line.high + off)]
+
+        def cost(choice):
+            box = number_box(line, choice[1], way, level)
+            return (choice[0] + 1000 * sum(_overlap(box, other) for other in taken)
+                    + 1000 * sum(abs(end - choice[1]) < half + 0.5 for end in past))
+
+        spots.append(min(ways, key=cost)[1])
+        taken.append(number_box(line, spots[-1], way, level))
+    return spots
+
+
 def clear_spot(at, reach, size, points, boxes, area):
     """Where the middle of a label `size` (width, height) goes for a circle at `at` that reaches out `reach`: near it, up
     and to the right first, off the drawn lines (`points` along them) and the other labels (`boxes`: middle, width,
@@ -116,16 +184,16 @@ def clear_spot(at, reach, size, points, boxes, area):
     wide, high = size
     best = None
     ways = ((1, 1), (-1, 1), (1, -1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))
-    for far in (3.0, 8.0, 14.0, 21.0, 30.0):
+    for far in (5.0, 9.0, 14.0, 21.0, 30.0, 42.0, 56.0):
         for order, (h, v) in enumerate(ways):
             slant = math.sqrt(0.5) if h and v else 1.0
             x = at[0] + h * ((reach + far) * slant + wide / 2)
             y = at[1] + v * ((reach + far) * slant + high / 2)
-            cost = far / 10 + order / 100
+            cost = far / 10 + order / 100 + (0 if h else 15)  # over or under it, the leader runs through the words
             if x - wide / 2 < area[0] or x + wide / 2 > area[2] or y - high / 2 < area[1] or y + high / 2 > area[3]:
                 cost += 1000
             cost += 100 * sum(abs(x - a) < (wide + w) / 2 and abs(y - b) < (high + t) / 2 for a, b, w, t in boxes)
-            cost += sum(abs(x - a) < wide / 2 + 0.5 and abs(y - b) < high / 2 + 0.5 for a, b in points)
+            cost += 2 * sum(abs(x - a) < wide / 2 + 0.5 and abs(y - b) < high / 2 + 0.5 for a, b in points)
             if best is None or cost < best[0]:
                 best = cost, x, y
     return best[1:]

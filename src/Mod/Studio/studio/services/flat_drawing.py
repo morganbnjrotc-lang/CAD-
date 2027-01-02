@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import FreeCAD
 import Part
 
-from studio.services import drawing, flat_pattern, metals
+from studio.services import drawing, flat_pattern, hole_notes, metals
 from studio.services import drawing_layout as layout
 
 V = FreeCAD.Vector
@@ -25,7 +25,6 @@ GROUP = "Drawing"
 HIGH, WIDE = 3.5, 1.8  # mm on paper: the words' height, and how wide a letter is
 OFF = 1.0  # from a bend's line to its words
 PAD = 14.0  # the symbol is so much larger than the flat, all round
-INCH = 25.4
 
 
 class BendLines:
@@ -93,11 +92,6 @@ class Spot:
     box: tuple  # (x, y, width, height)
 
 
-def _number(value, inches):
-    text = f"{value / INCH:.3f}" if inches else f"{value:.2f}"
-    return text.rstrip("0").rstrip(".")
-
-
 def spots(page):
     """Where each bend's words are, on paper from the view's middle."""
     return _spots(page.Labels)
@@ -111,7 +105,7 @@ def _spots(labels):
     holes = [V((at.x - size[0] / 2) * scale, (at.y - size[1] / 2) * scale, 0) for at in _holes(bends)]
     found = []
     for start, end, angle, radius, up in zip(bends.Starts, bends.Ends, bends.Angles, bends.Radii, bends.Ups):
-        said = f"{'Up' if up else 'Down'} {angle:.4g}° R{_number(radius, labels.Inches)}"
+        said = f"{'UP' if up else 'DOWN'} {angle:.4g}° R{hole_notes.number(radius, labels.Inches)}"
         a, b = (V((p.x - size[0] / 2) * scale, (p.y - size[1] / 2) * scale, 0) for p in (start, end))
         along = (b - a).normalize()
         if along.x < -1e-6 or abs(along.x) <= 1e-6 and along.y < 0:
@@ -141,25 +135,19 @@ def _over(one, other):
     return math.prod(max(0.0, (one[n + 2] + other[n + 2]) / 2 - abs(one[n] - other[n])) for n in (0, 1))
 
 
-def _as_it_lies(bends):
-    shape = bends.Flat.Shape.copy()
-    shape.Placement = FreeCAD.Placement()
-    return shape
-
-
 def _flat_size(bends):
-    return drawing.box_of(_as_it_lies(bends))[:2]
+    return drawing.box_of(drawing.as_it_lies(bends.Flat))[:2]
 
 
 def _holes(bends):
-    return [e.Curve.Center for e in _as_it_lies(bends).Edges if e.isClosed() and e.Curve.TypeId == "Part::GeomCircle"]
+    return [e.Curve.Center for e in drawing.as_it_lies(bends.Flat).Edges if e.isClosed() and e.Curve.TypeId == "Part::GeomCircle"]
 
 
 def _svg(labels):
     scale = labels.Of.Scale
     long, wide = (side * scale for side in _flat_size(labels.Bends))
     w, h = long + 2 * PAD, wide + 2 * PAD
-    note = f"{_number(labels.Bends.Thickness.Value, labels.Inches)} thick, radii are inside"
+    note = f"{hole_notes.number(labels.Bends.Thickness.Value, labels.Inches)} THICK, RADII ARE INSIDE"
     words = [(s.said, s.x, s.y, s.turn) for s in _spots(labels)]
     words.append((note, 0.0, (wide / 2 + layout.NOTE / 2) * (-1 if labels.NoteBelow else 1), 0.0))
     drawn = "".join(
@@ -191,7 +179,7 @@ def can(source):
         return False
 
 
-def make(source, sheet="Letter", inches=True, sizes="Thorough"):
+def make(source, sheet="Letter", inches=True, sizes="Thorough", words=None):
     """A drawing of `source`'s flat pattern (a part, or its flat pattern) on `sheet`: its TechDraw page."""
     part, flat = _part(source)
     flat_pattern.sheet(part, metals.k_for(part)).flat()  # says what is wrong before anything is made
@@ -223,7 +211,11 @@ def make(source, sheet="Letter", inches=True, sizes="Thorough"):
     page.Labels = labels
     page.MadeWith = [labels, bends, *made]
     drawing.add_picture(page, [part])
-    drawing.fill_in(page, f"{part.Label}, flat pattern", [part])
+    drawing.add_center_lines(page)
+    shown = getattr(labels, "ViewObject", None)
+    if shown is not None:
+        shown.ClickThrough = True  # the view under them can be picked and sized
+    drawing.fill_in(page, f"{part.Label}, flat pattern", [part], words)
     drawing.set_sizes(page, sizes)
     return page
 
