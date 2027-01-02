@@ -284,7 +284,8 @@ class ThoroughSizes(_Part):
                              said["Right"])
 
     def test_a_round_part_is_measured_from_its_middle(self):
-        """A flange: its bore needs no place, its bolt holes are said by their circle."""
+        """A flange: its bore needs no place, its bolt holes are said by their circle. How wide it is, is said once, where
+        it looks like a rectangle (the class rules, PLAN 7.6)."""
         flange = self.doc.addObject("PartDesign::Body", "Flange")
         disc = flange.newObject("PartDesign::AdditiveCylinder", "Disc")
         disc.Radius, disc.Height = 50, 10
@@ -297,8 +298,9 @@ class ThoroughSizes(_Part):
         self.doc.recompute()
         page = self.make([flange], sizes="Thorough")
         self.assertEqual(self.said(page)["Top"], {
-            ("DistanceY", 100, ""), ("Diameter", 30, "⌀1.181 THRU"),
+            ("Diameter", 30, "⌀1.181 THRU"),
             ("Diameter", 8, "6X ⌀.315 THRU\nEQUALLY SPACED ON ⌀2.992 B.C.")})
+        self.assertIn(("DistanceX", 100, "⌀"), self.said(page)["Front"])
         label = next(d for d in drawing.sizes(page) if round(d.getRawValue(), 3) == 8)
         self.assertIn("EQUALLY SPACED", label.FormatSpec)
 

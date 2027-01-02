@@ -169,13 +169,18 @@ class _Reader:
             return
         at = self._in(view, surface.Center)
         size, inward = 2 * surface.Radius, blocks.curves_inward(faces[0], surface)
-        if not inward and all(abs(size - side) < SAME for side in self._extent(view)):
+        if not inward and all(abs(size - side) < SAME for side in self._extent(view)) and self._outline_is(view, at, size):
             self.wanted.middle[view] = at  # as large as the part: the overall size says it
         else:
             self._add_round(view, surface.Radius, True, at, self._thread(surface, axis) if inward else None, None, faces[0])
         if inward:  # how deep it goes, whatever is at its bottom
             for end in (low, high):
                 self._step(AXES[view][2], (surface.Center + axis * end)[AXES[view][2]], "Front", None)
+
+    def _outline_is(self, view, at, size):
+        """Whether all of the part is inside a circle as large as it is: not a square with a boss as wide on it."""
+        return all(math.dist(self._in(view, point), at) < size / 2 + 0.01 for edge in self.shape.Edges
+                   for point in edge.discretize(Number=2 if edge.Curve.TypeId == "Part::GeomLine" else 9))
 
     def _thread(self, surface, axis):
         for thread in self.threads:

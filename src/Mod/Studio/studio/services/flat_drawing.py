@@ -130,6 +130,13 @@ def _spots(labels):
     return found
 
 
+def note_box(page):
+    """The box of what is said of the sheet, (x, y, width, height) from the view's middle."""
+    labels = page.Labels
+    _, wide = (side * labels.Of.Scale for side in _flat_size(labels.Bends))
+    return 0.0, (wide / 2 + layout.NOTE / 2) * (-1 if labels.NoteBelow else 1), 62.0, HIGH + 1
+
+
 def _over(one, other):
     """How much of two boxes is the same."""
     return math.prod(max(0.0, (one[n + 2] + other[n + 2]) / 2 - abs(one[n] - other[n])) for n in (0, 1))

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Create Drawing in the app (PLAN 7, docs/adr/0045; studio.shell.drawing)."""
 
+import math
 import os
+import re
 import tempfile
 import time
 
@@ -247,6 +249,48 @@ class DrawingTool(_Plate):
         panel.reject()
         settle(300)
         self.assertEqual({o.Name for o in self.doc.Objects}, before)
+
+    def lines_drawn(self, page):
+        """Every straight line on the sheet as it is exported, ((x, y), (x, y)): a view's from its middle, mm, y up."""
+        import TechDrawGui
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "sheet.svg")
+            TechDrawGui.exportPageAsSvg(page, path)
+            with open(path, encoding="utf-8") as file:
+                said = re.findall(r'd="(M[^"]+)"', file.read())
+        found = []
+        for a, b, c, d in re.findall(r"M(\S+),(\S+) L(\S+),(\S+) ", " ".join(said)):
+            found.append(((float(a) / 10, -float(b) / 10), (float(c) / 10, -float(d) / 10)))
+        return found
+
+    def test_a_gap_where_a_size_leaves_the_part(self):
+        """Its two lines start off the outline and run away from it, not over the part; with rounded corners too."""
+        fillet = self.body.newObject("PartDesign::Fillet", "Fillet")
+        fillet.Base = (self.plate, [f"Edge{n}" for n, e in enumerate(self.plate.Shape.Edges, 1)
+                                    if abs(e.tangentAt(e.FirstParameter).z) > .99])
+        fillet.Radius = 0.25 * INCH
+        self.doc.recompute()
+        self.assertTrue(fillet.isValid(), fillet.getStatusString())
+        page = drawing.make([self.body], sizes="Basic")
+        page.ViewObject.show()
+        settle(1500)
+        drawn = self.lines_drawn(page)
+        self.assertEqual(len(drawing.sizes(page)), 3)
+        for size in drawing.sizes(page):
+            view = size.References2D[0][0]
+            box = Part.makeCompound(view.getVisibleEdges(True)).BoundBox
+            across = size.Type == "DistanceX"
+            half, out = (box.XLength / 2, box.YLength / 2) if across else (box.YLength / 2, box.XLength / 2)
+            where = size.Y.Value if across else size.X.Value
+            side = math.copysign(1, where)
+            lines = [line if across else tuple(p[::-1] for p in line) for line in drawn]
+            starts = [side * a[1] for a, b in lines if abs(a[0] - b[0]) < .01 and abs(abs(a[0]) - half) < .05
+                      and abs(where) + 1 < side * b[1] < abs(where) + 5]  # a little past its line
+            with self.subTest(size=size.Label):
+                self.assertEqual(len(starts), 2, lines)
+                for start in starts:
+                    self.assertGreater(start, out + 1, "no gap at the part")
 
     def test_a_pdf(self):
         panel = self.start()

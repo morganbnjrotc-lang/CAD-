@@ -29,8 +29,8 @@ pick a template, insert views, choose a scale, move them apart, then add each di
 - **A drawing in inches is ASME's, one in millimeters ISO's** (PLAN 7.5). The rules followed, from published summaries
   (the standards' own text is sold, and wasn't read):
   - numbers: no zero before the point, three decimals, as many as the title block's .XXX tolerance; read from the bottom
-    of the sheet, in their lines; the first row 10.5 mm out, the next 7 mm across or 10.5 mm beside a view, where numbers
-    are moved along their lines until none is on another (`drawing_layout.numbers`);
+    of the sheet, in their lines; the first row 10.5 mm out (12 beside a view), the next 7 mm across or 10.5 mm beside
+    it, where numbers are moved along their lines until none is on another (`drawing_layout.numbers`);
   - **a hole is read whole, mouth to bottom** (`drawing_sizes.Hole`), and said in one note (`hole_notes`): 2X ⌀.266 THRU,
     ⌴⌀.438 ↧.250. Its floors then get no sizes of their own. A hole no note has words for (stepped twice, bored from both
     sides) keeps a diameter for each width and a size for each floor;
@@ -39,6 +39,13 @@ pick a template, insert views, choose a scale, move them apart, then add each di
     numbers of a view's lines: after one more hole, one was across another hole;
   - the title block has the general tolerances, drawing number, revision, sheet size and projection symbol. What the user
     changes of the tolerances and their name is on their next drawing too.
+- **Sizes and notes go where drafting classes teach** (PLAN 7.6): widths between the front and the top, heights between
+  the front and the right side, so the two views they belong to are read together; the top's depth on its left. All the
+  sizes are placed first, then the notes: outside the views (`drawing_layout.float_note`), on a leader aimed at the
+  circle's middle, 45 degrees if it can be, 30 to 60 if not, up rather than down. It may cross a line out to a size, at a
+  cost; never a size's own line, another leader or words. `Ground` is what is on the sheet so far. Where a leader has no
+  way out at all, the note goes to the clearest spot near its hole rather than being left out.
+- **What is round is sized once**, across its rectangular view with a ⌀, and not across its circle again.
 - **A hole's note is read from the part again each time it changes**: a stale depth would be made wrong. One object in the
   design (`HoleNotes`) links to a face of each hole, which FreeCAD follows through changes, and the sizes take their words
   from it by an expression. An assembly's holes have no such faces: their words are made again by Lay Out Again.

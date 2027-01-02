@@ -62,7 +62,7 @@ class Laid(unittest.TestCase):
         self.check(layout.arrange((60, 40, 20), LETTER, third_angle=False), LETTER)
 
     def test_room_for_sizes(self):
-        """Left of the front and under it, inside the sheet."""
+        """Between the views, left of the top and under the right side, inside the sheet."""
         placed = layout.arrange((152.4, 101.6, 12.7), LETTER, sizes=True)
         front = boxes(placed)["Front"]
         self.assertGreaterEqual(front[0] - LETTER.area[0], layout.ROOM - 1e-6)
@@ -84,8 +84,7 @@ class Laid(unittest.TestCase):
         rooms = layout.rooms({("Front", "X"): 3, ("Top", "X"): 2})
         placed = layout.arrange((152.4, 101.6, 12.7), layout.SHEETS["ANSI_C"], sizes=rooms)
         front, top = boxes(placed)["Front"], boxes(placed)["Top"]
-        self.assertGreaterEqual(front[1] - layout.SHEETS["ANSI_C"].area[1], layout.ROOM + 2 * layout.ROW - 1e-6)
-        self.assertGreaterEqual(top[1] - front[3], layout.ROOM + layout.ROW - 1e-6)
+        self.assertGreaterEqual(top[1] - front[3], 2 * layout.ROOM + 3 * layout.ROW - 1e-6, "the front's are over it")
 
     def test_rows_the_sheet_has_no_room_for(self):
         """The longest side gives first; a larger sheet holds more."""
@@ -97,7 +96,8 @@ class Laid(unittest.TestCase):
 
     def test_numbers_clear_of_each_other(self):
         """Sizes from one corner, rows beside a view: no number on another, nor on a line out to a farther row; each in
-        its own line, or past its arrows where that is too short (ASME Y14.5 staggers them)."""
+        its own line (ASME Y14.5 staggers them), its arrows outside where only the number fits, or past them where not
+        even that does."""
         random.seed(9)
         for n in range(400):
             way, level = random.choice("XY"), random.random() < .7
@@ -111,8 +111,11 @@ class Laid(unittest.TestCase):
                     self.assertTrue(abs(a - c) >= (w + u) / 2 or abs(b - d) >= (h + v) / 2, (boxes, spots))
                 half = 14.5 / 2 if way == "X" or not level else layout.HIGH / 2
                 for line, at, end in zip(lines, spots, ends):
-                    if end < layout.need(line, way, level):
+                    if end < 2 * half:
                         self.assertFalse(0 < at < end, "no room there")
+                    elif 0 < at < end and end < layout.need(line, way, level):
+                        self.assertAlmostEqual(at, end / 2, msg="between its arrows")
+                        self.assertTrue(layout.arrows_out(line, at, way, level))
                     for farther in lines:
                         if farther.out < line.out:
                             self.assertGreaterEqual(min(abs(at - farther.low), abs(at - farther.high)), half)

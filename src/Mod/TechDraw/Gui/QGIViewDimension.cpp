@@ -47,6 +47,7 @@
 #include <Gui/Document.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
 #include <Mod/TechDraw/App/DrawViewDimension.h>
+#include <Mod/TechDraw/App/DrawViewDimExtent.h>
 #include <Mod/TechDraw/App/DrawViewPart.h>
 #include <Mod/TechDraw/App/Geometry.h>
 #include <Mod/TechDraw/App/ArrowPropEnum.h>
@@ -1830,6 +1831,35 @@ void QGIViewDimension::drawAreaExecutive(const Base::Vector2d& centerPoint, doub
     dimLines->setPath(areaPath);
 }
 
+//! Where the extension line of a whole view's extent starts: of the corners of the view as far out as
+//! point (along lineAngle), the one nearest the dimension line. The extent itself may be measured from
+//! anywhere on that side, such as the middle of an edge, and the line would run over the part from there.
+static Base::Vector2d nearestExtentCorner(
+    const TechDraw::DrawViewPart* view,
+    const Base::Vector2d& point,
+    const Base::Vector2d& label,
+    double lineAngle
+)
+{
+    constexpr double Tolerance {1e-3};
+    const Base::Vector2d along(Base::Vector2d::FromPolar(1.0, lineAngle));
+    const Base::Vector2d across(along.Perpendicular());
+    Base::Vector2d nearest(point);
+    for (const auto& edge : view->getEdgeGeometry()) {
+        if (edge->getCosmetic()) {
+            continue;
+        }
+        for (const Base::Vector3d& end : {edge->getStartPoint(), edge->getEndPoint()}) {
+            const Base::Vector2d corner(end.x, -end.y);
+            if (std::fabs((corner - point) * along) < Tolerance
+                && std::fabs((corner - label) * across) < std::fabs((nearest - label) * across)) {
+                nearest = corner;
+            }
+        }
+    }
+    return nearest;
+}
+
 void QGIViewDimension::drawDistance(TechDraw::DrawViewDimension* dimension,
                                     ViewProviderDimension* viewProvider) const
 {
@@ -1862,7 +1892,19 @@ void QGIViewDimension::drawDistance(TechDraw::DrawViewDimension* dimension,
                              Base::toRadians(dimension->ExtensionAngle.getValue()));
     }
     else {
-        drawDistanceExecutive(fromQtApp(linePoints.extensionLineFirst()), fromQtApp(linePoints.extensionLineSecond()),
+        Base::Vector2d first(fromQtApp(linePoints.extensionLineFirst()));
+        Base::Vector2d second(fromQtApp(linePoints.extensionLineSecond()));
+        const auto& picked = dimension->References2D.getSubValues();
+        const bool wholeView = picked.empty() || picked.front().empty();
+        if (wholeView && dimension->isDerivedFrom<TechDraw::DrawViewDimExtent>()
+            && dimension->References3D.getValues().empty()) {
+            if (const auto* view = dimension->getViewPart()) {
+                const Base::Vector2d label(labelRectangle.GetCenter());
+                first = nearestExtentCorner(view, first, label, lineAngle);
+                second = nearestExtentCorner(view, second, label, lineAngle);
+            }
+        }
+        drawDistanceExecutive(first, second,
                               lineAngle, labelRectangle, standardStyle, renderExtent, flipArrows);
     }
 }

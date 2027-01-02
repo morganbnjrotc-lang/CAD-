@@ -214,8 +214,8 @@ class HoleNotes(_Block):
         boxes = {}
         for size in (d for d in drawing.sizes(page) if d.References2D[0][0] == top):
             lines = size.getText(True).split("\n")
-            letter = drawing.LETTER[2 if size.Type == "Diameter" else 1]
-            boxes[f"{size.Name} {lines[-1]}"] = size.X.Value, size.Y.Value, letter * max(map(len, lines)), 5 + 7.5 * (len(lines) - 1)
+            boxes[f"{size.Name} {lines[-1]}"] = (size.X.Value, size.Y.Value, drawing_layout.wide(size.getText(True)),
+                                                 5 + 7.5 * (len(lines) - 1))
         self.assertEqual(len(boxes), 9, boxes)
         for (one, (a, b, w, h)), (two, (c, d, u, v)) in itertools.combinations(boxes.items(), 2):
             self.assertTrue(abs(a - c) >= (w + u) / 2 - 1e-6 or abs(b - d) >= (h + v) / 2 - 1e-6, (one, two, boxes))
@@ -223,7 +223,7 @@ class HoleNotes(_Block):
                if d.Type == "DistanceX" and d.References2D[0][0] == top]  # where each hole's line goes down to its row
         for hole in (d for d in drawing.sizes(page) if d.Type == "Diameter" and d.References2D[0][0] == top):
             x = top.getEdgeByIndex(int(hole.References2D[0][1][0][4:])).Curve.Center.x * top.Scale
-            wide = drawing.LETTER[2] * max(map(len, hole.getText(True).split("\n")))
+            wide = drawing_layout.wide(hole.getText(True))
             self.assertGreater(abs(hole.X.Value - x), wide / 2, "its leader would run through its own words")
             _, y, w, h = next(box for name, box in boxes.items() if name.startswith(f"{hole.Name} "))
             for across, low in out:
