@@ -76,6 +76,8 @@ def choose(wanted, views, extent, seen):
             if any(axis == known and abs(place.at - at) < SAME for known, at in given):
                 continue  # in another view: once is enough
             given.append((axis, place.at))
+        if any((place.view, place.way) == (p.view, p.way) and abs(place.at - p.at) < SAME for p in plan.places):
+            continue  # in line with one there already
         plan.places.append(place)
         middle = wanted.middle.get(place.view)
         start = middle["XY".index(place.way)] if middle else 0.0

@@ -506,7 +506,7 @@ class _Reader:
 
     def _steps(self, slot_ends):
         """Flat faces square to the part, inside its overall size: shoulders, pocket walls and bottoms."""
-        beside = [edge for face in slot_ends for edge in face.Edges]
+        beside = [edge for face in slot_ends for edge in face.Edges if edge.Curve.TypeId == "Part::GeomLine"]
         for face in self.shape.Faces:
             if face.Surface.TypeId != "Part::GeomPlane":
                 continue

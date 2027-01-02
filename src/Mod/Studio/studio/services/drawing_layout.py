@@ -34,6 +34,7 @@ UNDER, RUN = 3.8, 1.7  # millimeters (ISO): from the middle of words down to the
 JOINT = 3.0  # the level end of a leader, beside its words
 CLEAR = 6.5  # from a view to a note's words: the leader bends outside it
 NEAR = 3.5  # over or under it, where there is no more: the leader bends beside the words, outside anyway
+OVERHEAD = 14.0  # over the top view, for a line of notes, if the sheet has it to spare
 THUMB = 30.0  # the least the picture gets beside notes
 EM = 6.64  # mm: TechDraw's letters 5 mm high, and how wide each is for that
 WIDTHS = {"0": .468, "1": .342, "2": .466, "3": .48, "4": .513, "5": .497, "6": .495, "7": .478, "8": .516, "9": .503,
@@ -489,7 +490,10 @@ def arrange(size, sheet, right=True, sizes=True, inches=True, third_angle=None):
     long, deep, high = (side * scale for side in size)
     room = _room(sizes)
     wide, tall, column = _spare(size, sheet, scale, right, sizes)
-    wide, tall = wide / 3, tall / 3
+    wide, over = wide / 3, tall / 3
+    if third and room.notes:  # the top's float up, over it
+        over = min(max(over, OVERHEAD), 2 * over)
+    tall = (tall - over) / 2
     front = View(x0 + wide + room.left + long / 2, y0 + tall + room.under + high / 2, long, high, scale)
     views = {"Front": front,
              "Top": View(front.x, front.y + high / 2 + tall + GAP + room.between + deep / 2, long, deep, scale)}

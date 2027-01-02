@@ -4,6 +4,8 @@ off finished sheets of parts of several kinds."""
 
 import itertools
 import math
+import random
+import re
 
 import FreeCAD
 import Part
@@ -427,6 +429,15 @@ class FeatureSizes(_Rules):
         self.doc.recompute()
         self.assertTrue(cut.isValid(), cut.getStatusString())
 
+    def test_a_plate_with_a_slot_through_it_is_still_sized(self):
+        """Its top touches the slot's round ends, as the slot's sides do, whose place the ends say."""
+        self.block(5, 3, 0.5)
+        self.slot(2.75, 1, 1.5, 0.5)
+        self.boss(1.25, 1.5, 1, 0.5, 1.25)
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertIn(("Front", "DistanceY", ".500"), self.sized(page), "how thick the plate is")
+
     def test_a_slot(self):
         """Its width, and that both its ends are round; where its ends are."""
         self.block(4, 3, 0.5)
@@ -595,6 +606,77 @@ class FeatureSizes(_Rules):
         note = self.one(page, "⌀.266 THRU\n⌴⌀.440 ↧.500")
         edge = note.References2D[0][0].getEdgeByIndex(int(note.References2D[0][1][0][4:]))
         self.assertAlmostEqual(edge.Curve.Radius, 0.22 * INCH, 4)
+
+    def test_two_things_in_line_share_a_size(self):
+        """A slot's end over a pocket's side: the pocket's, hidden in the front, moves to the top, where the slot's is."""
+        self.block(6, 4, 0.75)
+        self.boss(1.5, 2.5, 1.25, 0.75, 1.5)
+        self.slot(3, 0.875, 1.5, 0.5)
+        self.box("Pocket", (1.25, 0.75, 1), (3.25, 2.5, 0.5))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.sized(page).count(("Top", "DistanceX", "4.500")), 1, self.sized(page))
+
+    def test_notes_go_up_where_there_is_room_to_make(self):
+        """The sheet's spare height goes over the top's notes first."""
+        self.block(6, 4, 0.75)
+        self.boss(1.5, 2.5, 1.25, 0.75, 1.5)
+        self.bore(1.5, 2.5, 0.5)
+        self.slot(3, 0.875, 1.5, 0.5)
+        self.box("Pocket", (1.25, 0.75, 1), (3.25, 2.5, 0.5))
+        there = self.check(self.make(sizes="Thorough"))
+        self.assertEqual(len(there.leaders), 3)
+        self.assertTrue(all(joint[1] > tip[1] for _, tip, joint in there.leaders), there.leaders)
+
+    def a_part(self, n):
+        """Random: what was put in it, [(what, inches)]."""
+        pick = random.Random(n)
+
+        def eighths(low, high):
+            return round(pick.uniform(low, high) * 8) / 8
+
+        long, deep, high = eighths(3, 7), eighths(2.5, 4.5), eighths(0.375, 1.5)
+        self.block(long, deep, high)
+        put, taken = [("long", long), ("deep", deep), ("high", high)], []
+
+        def spot(reach):
+            for _ in range(40):
+                x, y = eighths(reach + 0.15, long - reach - 0.15), eighths(reach + 0.15, deep - reach - 0.15)
+                if all(math.dist((x, y), at) > reach + other + 0.15 for at, other in taken):
+                    taken.append(((x, y), reach))
+                    return x, y
+            return None
+
+        for _ in range(pick.randint(1, 3)):
+            across, blind = pick.choice((0.25, 0.266, 0.3125, 0.5)), pick.random() < 0.3
+            if at := spot(across / 2):
+                self.bore(*at, across, low=high / 2 if blind else -1)
+                put += [("hole", across), ("hole x", at[0]), ("hole y", at[1])] + [("hole deep", high / 2)] * blind
+        if pick.random() < 0.6 and (at := spot(0.5)):
+            up = high + eighths(0.25, 1)
+            self.boss(*at, 1, 0, up)
+            put += [("boss", 1), ("boss x", at[0]), ("boss y", at[1]), ("boss high", up)]
+        if pick.random() < 0.6 and (at := spot(0.5)):
+            self.box("Pocket", (0.75, 0.5, high), (at[0] - 0.375, at[1] - 0.25, high * 0.6))
+            put += [("pocket x", at[0] - 0.375), ("pocket x", at[0] + 0.375), ("pocket y", at[1] - 0.25),
+                    ("pocket y", at[1] + 0.25), ("pocket deep", high * 0.4)]
+        if pick.random() < 0.6 and (at := spot(0.75)):
+            self.slot(at[0] - 0.5, at[1], 1, 0.375)
+            put += [("slot x", at[0] - 0.5), ("slot x", at[0] + 0.5), ("slot y", at[1]), ("slot", 0.375)]
+        return put
+
+    def test_all_that_was_put_in_a_part_is_on_its_sheet(self):
+        for n in range(12):
+            if n:
+                self.setUp()
+            with self.subTest(part=n):
+                put = self.a_part(n)
+                page = self.make(sizes="Thorough", sheet="Tabloid")
+                self.check(page, angles=(14, 76))
+                said = " ".join([size.getText(True) for size in drawing.sizes(page)] + self.noted(page))
+                given = [float(number) for number in re.findall(r"\d*\.\d+", said)]
+                missing = [one for one in put if not any(abs(one[1] - number) < 0.0011 for number in given)]
+                self.assertEqual(missing, [], f"{put}: {said}")
 
 
 if __name__ == "__main__":
