@@ -64,11 +64,12 @@ class OnADrawing(Kept):
         self.wall.Length, self.wall.Angle = 30, 60
         self.doc.recompute()
         self.assertIn("UP 60° R2", self.labels(page))
+        self.assertFalse(drawing.out_of_date(page))
         long = max(value for kind, value in self.sizes(page) if kind == "DistanceX")
         self.assertAlmostEqual(long, flat_pattern.sheet(self.body).flat().face.BoundBox.XLength, 2)
 
-    def test_two_bends_said_apart(self):
-        """Close together, their labels are not on each other, nor off the sheet."""
+    def bend_again(self):
+        """A second wall, on the first one's top."""
         self.wall.Length = 9
         self.doc.recompute()
         solid = self.body.Shape
@@ -77,6 +78,19 @@ class OnADrawing(Kept):
         flange.make(self.body, self.wall, [f"Edge{edge}"], length=9, radius=2)
         self.doc.recompute()
         self.assertGreater(self.body.Shape.Volume, solid.Volume)
+
+    def test_one_more_bend(self):
+        """No size is for where it is yet: the sheet says so."""
+        page = self.draw()
+        self.bend_again()
+        self.assertTrue(drawing.out_of_date(page))
+        drawing.lay_out(page)
+        self.doc.recompute()
+        self.assertFalse(drawing.out_of_date(page))
+
+    def test_two_bends_said_apart(self):
+        """Close together, their labels are not on each other, nor off the sheet."""
+        self.bend_again()
         page = self.draw()
         spots = flat_drawing.spots(page)
         self.assertEqual(len(spots), 2)
@@ -97,6 +111,33 @@ class OnADrawing(Kept):
                        if e.Curve.TypeId == "Part::GeomCircle"}:
             line = (circle - page.DrawingOf[0].Placement.Base.y - 20) * scale
             self.assertFalse(number[0] < line < number[1], f"through the number: {line} in {number}")
+
+    def test_its_holes_and_bends_changed(self):
+        """A hole's note follows it; a hole or a bend that no size is for yet, and the sheet says so."""
+        def hole(x, y, radius):
+            cut = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+            cut.Radius, cut.Height, cut.Placement.Base = radius, 10, V(x, y, -5)
+            self.doc.recompute()
+            return cut
+
+        first = hole(15, 10, 1.5)
+        flat = flat_pattern.make(self.body)
+        flat.Placement = FreeCAD.Placement(V(200, 0, 0), FreeCAD.Rotation(V(1, 0, 0), 90))  # stood up in the design
+        self.doc.recompute()
+        page = self.draw(inches=False)
+
+        def notes():
+            return [size.getText(True) for size in drawing.sizes(page) if size.Type == "Diameter"]
+
+        self.assertEqual((notes(), drawing.out_of_date(page)), (["⌀3 THRU"], False))
+        first.Radius = 2
+        self.doc.recompute()
+        self.assertEqual((notes(), drawing.out_of_date(page)), (["⌀4 THRU"], False))
+        hole(30, 25, 3)
+        self.assertTrue(drawing.out_of_date(page))
+        drawing.lay_out(page)
+        self.doc.recompute()
+        self.assertEqual((sorted(notes()), drawing.out_of_date(page)), (["⌀4 THRU", "⌀6 THRU"], False))
 
     def test_the_flat_kept_in_the_design_is_used(self):
         flat = flat_pattern.make(self.body, k=0.5)

@@ -43,7 +43,7 @@ from StudioTests.test_metals import ForAPart as MetalForAPart, TheList as MetalL
 from StudioTests.test_drawing_layout import Laid as DrawingLaid  # noqa: F401
 from StudioTests.test_flat_drawing import OnADrawing as FlatOnADrawing  # noqa: F401
 from StudioTests.test_drawing import OneClick as DrawingOneClick, Sizes as DrawingSizes, ThoroughSizes  # noqa: F401
-from StudioTests.test_drawing_asme import CenterLines, HoleNotes, Numbers as DrawingNumbers, Rows as DrawingRows, TitleBlock  # noqa: F401
+from StudioTests.test_drawing_asme import CenterLines, HoleNotes, Numbers as DrawingNumbers, Rows as DrawingRows, TitleBlock, PartChanged  # noqa: F401
 from StudioTests.test_flat_dxf import Dxf  # noqa: F401
 from StudioTests.test_flat_pattern import Kept, Overlapping  # noqa: F401
 from StudioTests.test_project_from import AnotherPart, InADesign, UpToAnotherPart  # noqa: F401

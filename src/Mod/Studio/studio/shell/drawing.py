@@ -227,7 +227,9 @@ class DrawingPanel:
         left = self.page.SizesLeftOut
         missing = f" <b>{left} size{'s aren' if left > 1 else ' isn'}’t on it:</b> try a larger sheet, or add " \
                   f"{'them' if left > 1 else 'it'} by hand." if left else ""
-        self.what.setText(f"<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
+        changed = "<b>The part has changed</b> since this was drawn: some sizes may be missing or wrong. Press Lay Out " \
+                  "Again.<br><br>" if service.out_of_date(self.page) else ""
+        self.what.setText(f"{changed}<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
                           f"block to change it. The tolerances there, how far off a size may be, go for every size "
                           f"on the sheet; yours are on your next drawing too.{missing}")
 

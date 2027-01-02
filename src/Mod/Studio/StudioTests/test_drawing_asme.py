@@ -5,6 +5,7 @@ title block."""
 import itertools
 import re
 import struct
+import tempfile
 import unittest
 
 import FreeCAD
@@ -299,6 +300,142 @@ class HoleNotes(_Block):
             there = _characters(file.read())
         self.assertNotIn(ord("\u6f22"), there)
         self.assertLessEqual({ord(symbol) for symbol in "⌀⌴⌵↧×°±"}, there)
+
+
+class PartChanged(_Block):
+    """A part changed after it was drawn: each note is right for the hole its arrow is on, and a drawing that no longer says
+    all of the part has it in red above its frame, until it is laid out again. One of three holes drilled wider was shown
+    as the size it had been."""
+
+    def setUp(self):
+        super().setUp()
+        before = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Units").GetInt("UserSchema", 0)
+        self.addCleanup(FreeCAD.Units.setSchema, before)
+        FreeCAD.Units.setSchema(3)
+        self.holes = [self.bore(x, y, 0.25) for x, y in ((0.5, 1), (1.5, 2), (2.5, 1))]
+
+    def warned(self, page):
+        """Whether the sheet says so, and that all who ask are told the same."""
+        self.doc.recompute()
+        there = [o for o in self.doc.Objects if o.TypeId == "TechDraw::DrawViewSymbol"]
+        self.assertEqual(len(there), 1)
+        self.assertIn(there[0], page.Views)
+        said = "LAY OUT AGAIN" in there[0].Symbol.upper()
+        self.assertEqual(drawing.out_of_date(page), said)
+        return said
+
+    def check_arrows(self, page):
+        for size in drawing.sizes(page):
+            if size.Type == "Diameter":
+                self.assertIn(f"⌀{hole_notes.number(size.getRawValue(), True)} ", size.getText(True))
+
+    def test_one_of_three_wider(self):
+        for n in range(3):
+            with self.subTest(hole=n):
+                page = self.make(sizes="Thorough")
+                self.assertFalse(self.warned(page))
+                self.holes[n].Radius = 0.25 * INCH
+                self.assertTrue(self.warned(page))
+                self.check_arrows(page)
+                drawing.lay_out(page)
+                self.assertFalse(self.warned(page))
+                self.assertEqual(self.notes(page), ["2X ⌀.250 THRU", "⌀.500 THRU"])
+                self.check_arrows(page)
+                drawing.remove(page)
+                self.holes[n].Radius = 0.125 * INCH
+                self.doc.recompute()
+
+    def test_what_the_drawing_keeps_up_with(self):
+        page = self.make(sizes="Thorough")
+        for hole in self.holes:
+            hole.Radius = 0.15 * INCH
+        self.holes[1].Placement.Base.x = 1.25 * INCH
+        self.plate.Length = 5 * INCH
+        self.assertFalse(self.warned(page))
+        self.assertEqual(self.notes(page), ["3X ⌀.300 THRU"])
+
+    def test_two_in_a_row_no_longer(self):
+        """One size said how far up both were."""
+        page = self.make(sizes="Thorough")
+        self.holes[2].Placement.Base.y = 1.25 * INCH
+        self.assertTrue(self.warned(page))
+        self.holes[2].Placement.Base.y = INCH
+        self.assertFalse(self.warned(page), "back as it was")
+
+    def test_a_new_hole(self):
+        page = self.make(sizes="Thorough")
+        self.bore(3.5, 2.5, 0.375)
+        self.assertTrue(self.warned(page))
+
+    def test_a_hole_gone(self):
+        page = self.make(sizes="Thorough")
+        last = self.holes[2]
+        self.body.removeObject(last)
+        self.doc.removeObject(last.Name)
+        self.assertTrue(self.warned(page))
+
+    def test_a_first_hole_or_step(self):
+        """A part with no holes yet is watched too."""
+        for hole in self.holes:
+            self.body.removeObject(hole)
+            self.doc.removeObject(hole.Name)
+        self.body.Tip = self.plate
+        self.doc.recompute()
+        page = self.make(sizes="Thorough")
+        self.assertFalse(self.warned(page))
+        cut = self.body.newObject("PartDesign::SubtractiveBox", "Step")
+        cut.Length, cut.Width, cut.Height = 2 * INCH, 4 * INCH, INCH
+        cut.Placement.Base = V(3 * INCH, -5, 0.5 * INCH)
+        self.assertTrue(self.warned(page))
+        drawing.lay_out(page)
+        self.assertFalse(self.warned(page))
+
+    def test_rounded_corners(self):
+        """How many there are of a radius was true when it was drawn."""
+        fillet = self.body.newObject("PartDesign::Fillet", "Fillet")
+        names = [f"Edge{n}" for n, e in enumerate(self.holes[2].Shape.Edges, 1)
+                 if e.Curve.TypeId == "Part::GeomLine" and abs(e.tangentAt(e.FirstParameter).z) > .99
+                 and any(abs(e.CenterOfMass.x - x) < 1e-6 for x in (0, 4 * INCH))]
+        fillet.Base, fillet.Radius = (self.holes[2], names), 6
+        self.doc.recompute()
+        self.assertTrue(fillet.isValid() and len(names) == 4, (names, fillet.getStatusString()))
+        page = self.make(sizes="Thorough")
+        self.assertFalse(self.warned(page))
+        fillet.Base = (self.holes[2], names[:2])
+        self.assertTrue(self.warned(page))
+
+    def test_saved_and_read_back(self):
+        page = self.make(sizes="Thorough")
+        with tempfile.TemporaryDirectory() as folder:
+            self.doc.saveAs(f"{folder}/bracket.FCStd")
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(f"{folder}/bracket.FCStd")
+            name = self.doc.Name
+            self.addCleanup(lambda: name in FreeCAD.listDocuments() and FreeCAD.closeDocument(name))
+            page = next(o for o in self.doc.Objects if drawing.is_drawing(o))
+            for obj in self.doc.Objects:
+                obj.touch()
+            self.assertFalse(self.warned(page))
+            self.doc.getObject("Cut").Radius = 0.25 * INCH
+            self.assertTrue(self.warned(page))
+
+    def test_in_the_sheets_margin(self):
+        """Never on the drawing: above its frame, all of it on the paper."""
+        for sheet in ("Letter", "A4", "ANSI_D"):
+            with self.subTest(sheet=sheet):
+                page = self.make(sizes="Thorough", sheet=sheet)
+                self.holes[0].Radius = 0.25 * INCH
+                self.assertTrue(self.warned(page))
+                notice = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewSymbol")
+                wide, high = map(float, re.search(r'viewBox="0 0 (\S+) (\S+)"', notice.Symbol).groups())
+                x0, _, x1, _ = drawing_layout.SHEETS[sheet].area
+                self.assertGreaterEqual(notice.Y.Value - high / 2, page.PageHeight - drawing_layout.MARGIN)
+                self.assertLessEqual(notice.Y.Value + high / 2, page.PageHeight)
+                self.assertGreaterEqual(notice.X.Value - wide / 2, x0)
+                self.assertLessEqual(notice.X.Value + wide / 2, x1)
+                drawing.remove(page)
+                self.holes[0].Radius = 0.125 * INCH
+                self.doc.recompute()
 
 
 class CenterLines(_Block):

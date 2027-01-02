@@ -192,6 +192,26 @@ class DrawingTool(_Plate):
                     self.assertFalse(size.ViewObject.AllowSnap, size.getText(True))
         self.assertTrue(all(mark.ViewObject.ClickThrough for mark in page.Marks))
 
+    def test_the_part_changed_since(self):
+        """A new hole no size is for: the sheet says so above its frame, and its panel, until it is laid out again."""
+        page = self.start().page
+        shell.current_panel().accept()
+        settle(200)
+        hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = INCH / 8, 30, FreeCAD.Vector(INCH, INCH, -5)
+        self.doc.recompute()
+        settle(300)
+        self.assertIn("LAY OUT AGAIN", page.Notes.Sign.Symbol)
+        self.assertTrue(page.Notes.Sign.ViewObject.ClickThrough)
+        panel = self.start()
+        self.assertFalse(panel.new)
+        self.assertIn("The part has changed", panel.what.text())
+        panel.fit_button.click()
+        settle(500)
+        self.assertNotIn("The part has changed", panel.what.text())
+        self.assertNotIn("LAY OUT AGAIN", page.Notes.Sign.Symbol)
+        self.assertIn("⌀.250 THRU", [d.getText(True) for d in drawing.sizes(page)])
+
     def bend_it(self):
         flange.make(self.body, self.plate, [self.edge(self.plate, 3, 1, 0.125)], length=INCH, radius=INCH / 8)
         self.doc.recompute()

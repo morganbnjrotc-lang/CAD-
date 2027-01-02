@@ -42,6 +42,10 @@ pick a template, insert views, choose a scale, move them apart, then add each di
 - **A hole's note is read from the part again each time it changes**: a stale depth would be made wrong. One object in the
   design (`HoleNotes`) links to a face of each hole, which FreeCAD follows through changes, and the sizes take their words
   from it by an expression. An assembly's holes have no such faces: their words are made again by Lay Out Again.
+- **A sheet that no longer says all of its part says so**, in red above its frame, on paper and PDF too, until it is laid
+  out again. Of three holes with one note, one drilled wider had no size left, and nothing told anyone. Laying it out by
+  itself would throw away numbers the user has moved. `HoleNotes` keeps which sizes the part needed and which holes share
+  them, and compares. Not watched: assemblies and parts without FreeCAD's face names, as above.
 - **The app never says a drawing complies.** The title block says what to read it by, which is the drafter's to keep or
   take out; tolerances and GD&T are theirs to decide.
 - A right side that would be a plain rectangle is left out: it says nothing the other two views don't.

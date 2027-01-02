@@ -234,8 +234,7 @@ def set_sizes(page, level):
     for size in old:
         page.removeView(size)
         doc.removeObject(size.Name)
-    if page.Notes is not None:
-        doc.removeObject(page.Notes.Name)
+    hole_notes.untie(page)
     page.Sizes, page.SizesLeftOut = level, 0
     shape = _shown(page)
     if level != "Thorough":
@@ -257,9 +256,14 @@ def set_sizes(page, level):
     overall = _overall(page)
     thorough = _Thorough(page, shape, wanted, extra, overall)
     page.SizesMade = overall + thorough.made
-    page.Notes = hole_notes.tie(page, shape, thorough.holes)
+    page.Notes = hole_notes.tie(page, shape, wanted, thorough.holes)
     if getattr(page.Notes, "ViewObject", None) is not None:
         page.Notes.ViewObject.ShowInTree = False  # it comes and goes with the drawing
+
+
+def out_of_date(page):
+    """Whether the part has changed so that the sizes on the drawing no longer say all of it, until it is laid out again."""
+    return getattr(getattr(page, "Notes", None), "OutOfDate", False)
 
 
 def _rooms(page, level):
@@ -400,7 +404,7 @@ class _Thorough:
 
     def __init__(self, page, whole, wanted, rows, overall):
         self.page, self.wanted, self.made = page, wanted, []
-        self.holes = []  # [(a size, the Round its note is of)]
+        self.holes = []  # [(a size, the Round its note is of, the middle its arrow is at)]
         self.side = -1 if layout.SHEETS[page.SheetSize].third_angle else 1
         left_out = 0
         for name, view in views(page).items():
@@ -482,7 +486,7 @@ class _Thorough:
             size = _new_size(self.page, "Diameter", "Thread" if round_.thread else "Hole", [found])
             size.FormatSpec = hole_notes.said(round_, self.page.Inches, number)
             size.Arbitrary = number not in size.FormatSpec  # a thread's name only
-            self.holes.append((size, round_))
+            self.holes.append((size, round_, at))
         elif round_.thread:
             size = _new_size(self.page, "Diameter", "Thread", [found])
             size.Arbitrary, size.FormatSpec = True, many + round_.thread.name
@@ -524,7 +528,7 @@ def remove(page):
     doc = page.Document
     # every one by name first: removing one takes others along, or lets go of them
     there = [*sizes(page), *page.getAllViews(), *views(page).values(), page.InLine, page.Template, page,
-             *getattr(page, "MadeWith", ()), *page.Marks, page.Notes]
+             *getattr(page, "MadeWith", ()), *page.Marks, getattr(page.Notes, "Sign", None), page.Notes]
     for name in dict.fromkeys(obj.Name for obj in there if obj is not None):
         if doc.getObject(name) is not None:  # a group takes its views along
             doc.removeObject(name)
