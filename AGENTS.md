@@ -77,7 +77,7 @@ pixi run python tools/test/run_headless_suites.py --exclude TestCAMApp   # every
 pixi run python tools/test/run_gui_suites.py TestStudioGui
 # GUI tests that load Part Design run in their own session (TestStudioGui needs it not loaded); they take
 # over the default 600 s, so give the time CI gives:
-pixi run python tools/test/run_gui_suites.py TestStudioModelingGui --timeout 1080
+pixi run python tools/test/run_gui_suites.py TestStudioModelingGui --timeout 1800
 # Studio's screens against their reviewed pictures (tests/visual/baselines/studio); --update after an
 # intended change, then review every changed picture:
 pixi run python tools/test/run_visual.py [--update]

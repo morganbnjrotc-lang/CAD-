@@ -63,6 +63,12 @@ def verdict(output: str, code: int) -> int:
     return code
 
 
+def last_stacks(text: str) -> str:
+    """Of the stacks written every 4 minutes (StudioTests/gui/stacks.py), the last: where the app was."""
+    start = text.rfind("Timeout (")
+    return f"\nWhere it was, at most 4 minutes before:\n{text[start:]}" if start >= 0 else ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("suites", nargs="*", default=["TestStudioGui"], help="GUI test module names")
@@ -88,7 +94,7 @@ def main() -> int:
         stacks_path = log_path.with_suffix(".stacks.txt")
         stacks_path.unlink(missing_ok=True)
         env["STUDIO_STACKS_FILE"] = str(stacks_path)
-        env["STUDIO_STACKS_EVERY"] = "240"
+        env["STUDIO_STACKS_EVERY"] = os.environ.get("STUDIO_STACKS_EVERY", "240")
         try:
             proc = subprocess.run(
                 [str(exe), "-t", suites],
@@ -107,8 +113,10 @@ def main() -> int:
                 output = output.decode("utf-8", errors="replace")
             output += (
                 f"\nERROR: FreeCAD did not exit within {args.timeout} s and was killed"
-                " (a test hung, or a dialog is waiting for input).\n"
+                " (a test hung, a dialog is waiting for input, or the tests need more time).\n"
             )
+            if stacks_path.exists():
+                output += last_stacks(stacks_path.read_text(encoding="utf-8", errors="replace"))
             code = 124
 
     sys.stdout.write(output)

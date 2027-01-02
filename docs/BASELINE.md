@@ -183,6 +183,14 @@ panel once the 3D view takes the focus, which a test window can't take while ano
 holds it. CI (no one at the keyboard) is the check.
 Seen once 2026-12-12 with the user's app open: `test_snap.SnapInTheApp.test_a_pin_let_go_near_a_hole_snaps_in` failed (the pin let go, not snapped) in the full TestStudioModelingGui run (291 of 292 OK), on a branch that changed only the Hole panel (POLISH #74; the test makes no Hole); test_snap alone passed three runs in a row.
 
+Seen once 2027-01-02 on GitHub: `test_model_patterns.ModelPatterns.test_with_nothing_selected_it_asks_for_the_feature`
+failed, its reason lost: the run was killed at its 1080 s (the suite had grown from 619 s to 827-1079 s), and unittest
+says why only after the last test. It passed here 13 times, also held to one core shared with 20 busy programs, and in
+GitHub's order. Likely its fixed pauses, too short there as on 2026-12-12: it waits for what it checks now
+(`sketch_input.until`). The run itself was moving, not hung: in the 3D spline's tests at 960 s, four classes on
+at the end. Now a failure's reason is printed as it happens, FreeCAD's output no longer waits for 4 KB to go out
+(StudioTests/gui/stacks.py), a run killed ends with its last stacks, and the suite has 1800 s.
+
 ### Known upstream issue: a geometry's text extension is saved unescaped
 
 `Part::GeometryDefaultExtension<std::string>::saveAttributes` (`GeometryStringExtension`, `src/Mod/Part/App/GeometryDefaultExtension.cpp`) writes its value into the file as it is. A value with a quote (or `&`, `<`) makes `Document.xml` invalid there: on reopen the sketch fails to restore ("Error while restoring … Sketch") and comes back with no geometry at all. Found 2026-11-27 (PLAN 4.1). Studio's text settings ride on such an extension and are stored base64-encoded (`studio/services/sketch_text.py`); FreeCAD itself isn't patched.

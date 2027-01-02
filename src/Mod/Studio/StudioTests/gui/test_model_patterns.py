@@ -9,7 +9,7 @@ feature in the view was hard): FreeCAD patterned the whole part, still there und
 
 import FreeCADGui
 
-from StudioTests.gui.sketch_input import settle
+from StudioTests.gui.sketch_input import settle, until
 from StudioTests.gui.test_extrude import Extruding
 from studio.shell import window
 
@@ -23,9 +23,12 @@ class ModelPatterns(Extruding):
         settle(300)  # the toolbar follows the selection
 
     def pick(self, way):
-        button = window.current().tool_widget("Pattern")
-        self.assertIsNotNone(button, "no Pattern button on the toolbar")
-        self.assertTrue(button.isEnabled(), "Pattern is off with a part to pattern")
+        def shown():
+            return window.current().tool_widget("Pattern")
+
+        self.assertIsNotNone(until(shown), "no Pattern button on the toolbar")
+        self.assertTrue(until(lambda: shown() is not None and shown().isEnabled()), "Pattern is off with a part to pattern")
+        button = shown()
         action = next((a for a in button.menu().actions() if a.text() == way), None)
         self.assertIsNotNone(action, [a.text() for a in button.menu().actions()])
         action.trigger()
@@ -37,10 +40,12 @@ class ModelPatterns(Extruding):
     def test_with_nothing_selected_it_asks_for_the_feature(self):
         self.pick("Rectangular Pattern")
         self.assertEqual(self.made("PartDesign::LinearPattern"), [], "patterned before anything was picked")
-        settle(450)
+        until(lambda: "Pick the feature" in window.current().hint.text())
         self.assertIn("Pick the feature to pattern", window.current().hint.text())
+        self.assertEqual(self.made("PartDesign::LinearPattern"), [], "patterned before anything was picked")
         FreeCADGui.Selection.addSelection(self.pad)  # picked: in the tree, as in the view
-        settle(1200)
+        until(lambda: self.made("PartDesign::LinearPattern"))
+        settle(600)  # its panel open, and no second one made
         patterns = self.made("PartDesign::LinearPattern")
         self.assertEqual(len(patterns), 1)
         self.assertEqual(patterns[0].Originals, [self.pad])
@@ -49,12 +54,15 @@ class ModelPatterns(Extruding):
         FreeCADGui.Selection.addSelection(self.pad)
         settle(300)
         self.pick("Circular Pattern")
+        until(lambda: self.made("PartDesign::PolarPattern"))
         patterns = self.made("PartDesign::PolarPattern")
         self.assertEqual(len(patterns), 1)
         self.assertEqual(patterns[0].Originals, [self.pad])
 
     def test_mirror(self):
         self.pick("Mirror")
+        until(lambda: "Pick the feature" in window.current().hint.text())
         FreeCADGui.Selection.addSelection(self.pad)  # the feature it asks for
-        settle(1200)
+        until(lambda: self.made("PartDesign::Mirrored"))
+        settle(600)
         self.assertEqual(len(self.made("PartDesign::Mirrored")), 1)

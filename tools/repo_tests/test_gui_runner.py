@@ -9,6 +9,7 @@ that FreeCAD destroys late). Its exit code was then sometimes 0, so the runner r
 crash messages too.
 """
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -49,6 +50,52 @@ class NoTestsRan(unittest.TestCase):
 
     def test_no_tests_fails_the_run(self):
         self.assertNotEqual(run_gui_suites.verdict("Ran 0 tests in 0.000s\n\nOK\n", 0), 0)
+
+
+# Two tests as a GUI suite runs them (TestApp.RunConfiguredTextTest): one fails, then FreeCAD is killed in the next.
+KILLED_AFTER_A_FAILURE = """
+import importlib.util, os, sys, unittest
+spec = importlib.util.spec_from_file_location("stacks", sys.argv[1])
+spec.loader.exec_module(importlib.util.module_from_spec(spec))
+
+class Two(unittest.TestCase):
+    def test_1_fails(self):
+        self.assertEqual(0, 1, "the pattern was not made")
+    def test_2_error(self):
+        raise ValueError("no such hole")
+    def test_3_killed(self):
+        sys.stdout.flush()
+        os._exit(1)
+
+unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Two))
+"""
+
+
+class WhyATestFailed(unittest.TestCase):
+    """unittest says why a test failed after the last one. Cut off at its time limit on GitHub (2027-01-02), the
+    modeling suite's log had a FAIL and no reason for it."""
+
+    def test_said_at_once_in_a_run_killed_later(self):
+        stacks = REPO / "src" / "Mod" / "Studio" / "StudioTests" / "gui" / "stacks.py"
+        out = subprocess.run([sys.executable, "-c", KILLED_AFTER_A_FAILURE, str(stacks)],
+                             capture_output=True, text=True, timeout=60).stdout
+        self.assertIn("test_1_fails", out)
+        self.assertNotIn("Ran ", out, "it wasn't cut off")
+        self.assertIn("AssertionError: 0 != 1 : the pattern was not made", out)
+        self.assertIn("ValueError: no such hole", out)
+
+
+class WhereItWas(unittest.TestCase):
+    """A run killed at its time limit ends with where it was, as last written (docs/BASELINE.md said so; it didn't)."""
+
+    def test_the_last_stacks_only(self):
+        each = "Timeout (0:04:00)!\nThread 0x1 (most recent call first):\n  File \"{}\", line 1 in test\n"
+        told = run_gui_suites.last_stacks(each.format("test_a.py") + each.format("test_b.py"))
+        self.assertIn("test_b.py", told)
+        self.assertNotIn("test_a.py", told)
+
+    def test_none_written_yet(self):
+        self.assertEqual(run_gui_suites.last_stacks(""), "")
 
 
 class LogName(unittest.TestCase):

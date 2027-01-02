@@ -40,6 +40,16 @@ def settle(ms=60):
     QtWidgets.QApplication.processEvents()
 
 
+def until(done, seconds=10):
+    """Waits for `done()` (GitHub's machine, with no graphics card, is several times slower than ours: a pause long
+    enough here was too short there); what it last gave, false when it never came."""
+    for _ in range(seconds * 20):
+        if done():
+            break
+        settle(50)
+    return done()
+
+
 def camera_still(view, timeout_ms=5000):
     """Waits until the camera has stopped moving (FreeCAD animates it to a sketch being edited)."""
     def state():
