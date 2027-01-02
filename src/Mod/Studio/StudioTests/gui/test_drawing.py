@@ -111,6 +111,35 @@ class DrawingTool(_Plate):
         self.assertTrue(all(d.isValid() for d in drawing.sizes(panel.page)))
         self.assertNotIn("on it:", panel.what.text())
 
+    def test_what_a_chamfer_and_a_pocket_say(self):
+        """PLAN 7.6: notes with a leader, there and gone with the rest of the drawing."""
+        pocket = self.body.newObject("PartDesign::SubtractiveBox", "Pocket")
+        pocket.Length, pocket.Width, pocket.Height = INCH, INCH / 2, INCH
+        pocket.Placement.Base = FreeCAD.Vector(INCH / 2, INCH / 2, INCH / 16)
+        self.doc.recompute()
+        chamfer = self.body.newObject("PartDesign::Chamfer", "Chamfer")
+        edge = next(n for n, e in enumerate(pocket.Shape.Edges, 1) if e.BoundBox.ZMin > 3 and e.BoundBox.XMin > 76)
+        chamfer.Base, chamfer.Size = (pocket, [f"Edge{edge}"]), INCH / 32
+        self.doc.recompute()
+        self.assertTrue(chamfer.isValid(), chamfer.getStatusString())
+        panel = self.start()
+        settle(1000)
+        notes = drawing.remarks(panel.page)
+        self.assertEqual(sorted(note.Text for note in notes), [".031 X 45°", "↧.062"])
+        said = self.exported(panel.page)
+        for words in ("45°", "↧"):
+            self.assertIn(words, said, "not drawn")
+        panel.accept()
+        settle(200)
+        self.doc.undo()
+        self.assertFalse([o.Name for o in self.doc.Objects if o.Name.startswith(("Drawing", "Note", "Dim"))])
+        self.doc.redo()
+        settle(500)
+        page = next(o for o in self.doc.Objects if drawing.is_drawing(o))
+        self.assertEqual(len(drawing.remarks(page)), 2)
+        drawing.remove(page)
+        self.assertFalse([o.Name for o in self.doc.Objects if o.Name.startswith(("Drawing", "Note", "Dim"))])
+
     def test_one_change_right_after_another(self):
         """A view drawn again while its last lines and faces are still being found in the background."""
         hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
@@ -250,15 +279,18 @@ class DrawingTool(_Plate):
         settle(300)
         self.assertEqual({o.Name for o in self.doc.Objects}, before)
 
-    def lines_drawn(self, page):
-        """Every straight line on the sheet as it is exported, ((x, y), (x, y)): a view's from its middle, mm, y up."""
+    def exported(self, page):
         import TechDrawGui
 
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "sheet.svg")
             TechDrawGui.exportPageAsSvg(page, path)
             with open(path, encoding="utf-8") as file:
-                said = re.findall(r'd="(M[^"]+)"', file.read())
+                return file.read()
+
+    def lines_drawn(self, page):
+        """Every straight line on the sheet as it is exported, ((x, y), (x, y)): a view's from its middle, mm, y up."""
+        said = re.findall(r'd="(M[^"]+)"', self.exported(page))
         found = []
         for a, b, c, d in re.findall(r"M(\S+),(\S+) L(\S+),(\S+) ", " ".join(said)):
             found.append(((float(a) / 10, -float(b) / 10), (float(c) / 10, -float(d) / 10)))
@@ -291,6 +323,40 @@ class DrawingTool(_Plate):
                 self.assertEqual(len(starts), 2, lines)
                 for start in starts:
                     self.assertGreater(start, out + 1, "no gap at the part")
+
+    def test_center_lines_are_over_the_part_in_a_saved_drawing_too(self):
+        """A part's faces are painted white: opened again, they were painted over its center lines, but in the holes."""
+        hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = INCH / 4, 30, FreeCAD.Vector(INCH, INCH, -5)
+        self.doc.recompute()
+        drawing.make([self.body], sizes="Basic")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for before in (False, True):  # as it is made now, as it was saved before this
+            page = next(o for o in self.doc.Objects if drawing.is_drawing(o))
+            for mark in page.Marks if before else ():
+                mark.ViewObject.StackOrder = 0
+            path = os.path.join(folder.name, f"saved{before}.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            settle(300)
+            self.assertFalse(FreeCADGui.getDocument(self.doc.Name).Modified, "opened, and asks to be saved")
+            page = next(o for o in self.doc.Objects if drawing.is_drawing(o))
+            page.ViewObject.show()
+            settle(1500)
+            painted = []  # in turn: a view's faces, center lines
+            for group in re.findall(r"<g fill=[^>]*>", self.exported(page)):
+                at = re.search(r'transform="matrix\(1,0,0,1,(\S+),(\S+)\)"', group)
+                face = 'fill="#ffffff"' in group and at and next((name for name, view in drawing.views(page).items() if math.dist(
+                    (float(at[1]) / 10, 215.9 - float(at[2]) / 10), drawing.center(view)) < 0.01), None)
+                if face or 'stroke-width="0.25"' in group and "transform" in group:
+                    painted.append(face or "center lines")
+            with self.subTest(before=before):
+                self.assertEqual(painted.count("center lines"), 3, painted)
+                for name in ("Front", "Top", "Right"):
+                    last = len(painted) - 1 - painted[::-1].index(name)
+                    self.assertEqual(painted[last + 1:last + 2], ["center lines"], f"under the {name} view: {painted}")
 
     def test_a_pdf(self):
         panel = self.start()

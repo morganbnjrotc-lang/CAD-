@@ -214,13 +214,18 @@ class Sizes(_Part):
                         self.assertFalse(a < x < c and b < y < d, f"{size.Label} is on the {name} view")
 
     def test_a_small_size_is_beside_its_arrows(self):
-        """There is no room for the number between them."""
+        """There is no room for the number between them. Where there is for the number alone, it is between them and its
+        arrows are outside, as drafting classes teach (PLAN 7.6): half an inch at half size."""
         page = self.make(sizes="Basic")
         long, high, deep = drawing.sizes(page)  # as made
         self.assertEqual((long.X.Value, deep.Y.Value), (0, 0), "in the middle of a long one")
         drawn = 12.7 * drawing.views(page)["Front"].Scale
         self.assertLess(drawn, drawing_layout.need(drawing_layout.Line(0, drawn, 0, 14.5), "Y", True))
-        self.assertGreater(high.Y.Value, drawn / 2 + 3)
+        self.assertEqual(high.Y.Value, 0)
+        self.plate.Height = 6
+        self.doc.recompute()
+        _, high, _ = drawing.sizes(self.make(sizes="Basic"))
+        self.assertGreater(abs(high.Y.Value), 6 * drawing.views(page)["Front"].Scale / 2 + 3)
 
     def test_changed_later(self):
         page = self.make(sizes="Basic")
@@ -326,7 +331,7 @@ class ThoroughSizes(_Part):
         self.assertTrue(pocket.isValid(), pocket.getStatusString())
         self.assertEqual(self.said(self.make([plate], sizes="Thorough"))["Top"], {
             ("DistanceY", 60, ""), ("Radius", 6, "4X R"), ("Radius", 4, "2X R"), ("DistanceX", 30, ""),
-            ("DistanceX", 60, ""), ("DistanceY", 30, "")})
+            ("DistanceX", 60, ""), ("DistanceY", 30, ""), ("DistanceY", 8, "")})  # how wide the slot is: PLAN 7.6
 
     def test_a_threaded_hole_by_its_thread(self):
         sketch = self.body.newObject("Sketcher::SketchObject", "Where")

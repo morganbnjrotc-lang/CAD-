@@ -9,7 +9,7 @@ import FreeCAD
 import Part
 
 from StudioTests.test_drawing_asme import INCH, _Block
-from studio.services import drawing
+from studio.services import center_lines, drawing
 from studio.services import drawing_layout as layout
 
 V = FreeCAD.Vector
@@ -46,13 +46,33 @@ class Sheet:
         self.page, self.views, self.size_lines, self.extension_lines, self.leaders = page, {}, [], [], []
         self.tails = []
         self.words = {}  # {size: its words' box}
-        self.arrows_out = {size for size in drawing.sizes(page) if self._short(size)}
         for name, view in drawing.views(page).items():
             box = Part.makeCompound(view.getVisibleEdges(True)).BoundBox
             x, y = drawing.center(view)
             self.views[name] = x + box.XMin, y + box.YMin, x + box.XMax, y + box.YMax
+        self.arrows_out = {size for size in drawing.sizes(page) if self._short(size)}
         for size in drawing.sizes(page):
             self._add(size)
+        for note in drawing.remarks(page):
+            self._add_remark(note)
+
+    def _add_remark(self, note):
+        """A chamfer's or a pocket's: its words, and its leader to the part."""
+        (cx, cy), k = drawing.center(note.SourceView), note.SourceView.Scale
+        x, y = cx + note.X.Value * k, cy + note.Y.Value * k
+        tip = cx + note.OriginX.Value * k, cy + note.OriginY.Value * k
+        wide = layout.wide(note.Text)
+        self.words[note] = x - wide / 2, y - 2.5, x + wide / 2, y + 2.5
+        side = 1 if tip[0] > x else -1
+        self.leaders.append((note, tip, (x + side * (wide / 2 + 2 + note.KinkLength.Value), y)))
+
+    @staticmethod
+    def says(size):
+        return size.Text if hasattr(size, "Text") else size.getText(True)
+
+    @staticmethod
+    def kind(size):
+        return "Remark" if hasattr(size, "Text") else size.Type
 
     def _add(self, size):
         view = size.References2D[0][0]
@@ -94,9 +114,13 @@ class Sheet:
         """Whether its arrows are outside its two lines: TechDraw puts them there, or is told to (ViewProvider only)."""
         if size.Type not in ("DistanceX", "DistanceY"):
             return False
-        long = size.getRawValue() * size.References2D[0][0].Scale
-        along = 5.0 if self.page.Inches and size.Type == "DistanceY" else layout.wide(size.getText(True))
-        return long < along + (2 * layout.ARROW if self.page.Inches else 2 * layout.OVER)
+        level, way = self.page.Inches, size.Type[-1]
+        ends, (x, y) = self._ends(size, size.References2D[0][0]), drawing.center(size.References2D[0][0])
+        low, high = sorted(end["XY".index(way)] for end in ends)
+        at = x + size.X.Value if way == "X" else y + size.Y.Value
+        along = 5.0 if level and way == "Y" else layout.wide(size.getText(True))
+        room = high - low if not low < at < high else 2 * min(at - low, high - at)  # beside the number, on its shorter side
+        return room < along + 2 * (layout.ARROW if level else layout.OVER)
 
     def _ends(self, size, view):
         cx, cy = drawing.center(view)
@@ -110,8 +134,8 @@ class Sheet:
             [(c if x > 0 else a, b), (c if x > 0 else a, d)]
 
 
-class ClassRules(_Block):
-    """The same checks on each kind of part."""
+class _Rules(_Block):
+    """The checks every sheet passes."""
 
     def setUp(self):
         super().setUp()
@@ -131,13 +155,16 @@ class ClassRules(_Block):
         self.assertEqual(page.SizesLeftOut, left_out)
         there = Sheet(page)
         x0, y0, x1, y1 = layout.SHEETS[page.SheetSize].area
-        said = {size: size.getText(True).replace("\n", " | ") for size in there.words}
+        said = {size: there.says(size).replace("\n", " | ") for size in there.words}
         for size, box in there.words.items():
             with self.subTest(size=said[size]):
                 self.assertTrue(box[0] >= x0 - 1 and box[1] >= y0 - 1 and box[2] <= x1 + 1 and box[3] <= y1 + 1, "off the sheet")
                 for name, view in there.views.items():
-                    self.assertFalse(_over(box, view, 3 if size.Type in ("Diameter", "Radius") else 0),
+                    self.assertFalse(_over(box, view, 3 if there.kind(size) in ("Diameter", "Radius", "Remark") else 0),
                                      f"on the {name} view: {box}, {view}")
+                    if there.kind(size) == "DistanceY" and page.Inches and view[1] < box[3] and box[1] < view[3]:
+                        self.assertGreaterEqual(max(view[0] - box[2], box[0] - view[2]), center_lines.PAST + 1,
+                                                f"on a center line that runs out of the {name} view")
                 for other, its in there.words.items():
                     self.assertFalse(other != size and _over(box, its), f"touches {said[other]}")
                 for other, a, b in there.extension_lines + there.size_lines + there.leaders + there.tails:
@@ -156,14 +183,27 @@ class ClassRules(_Block):
                 self.assertFalse(one != two and _cross(line, extension), f"{said[one]} crosses {said[two]}'s extension line")
         return there
 
-    def bracket(self):
+    def bracket(self, third=0.25):
         self.plate.Length, self.plate.Width, self.plate.Height = 6 * INCH, 4 * INCH, 0.75 * INCH
-        for x, y in ((1, 1), (1, 3), (4, 2.5)):
-            self.bore(x, y, 0.25)
+        for x, y, across in ((1, 1, 0.25), (1, 3, 0.25), (4, 2.5, third)):
+            self.bore(x, y, across)
         self.bore(2.5, 1, 0.266)
         self.bore(2.5, 1, 0.44, low=0.25)
         self.bore(5.4, 3.2, 0.38, low=0.125)
         self.box("Step", (2, 9, 1), (4.75, -1, 0.375))
+
+    def sized(self, page):
+        self.doc.recompute()
+        return sorted((d.References2D[0][0].Type, d.Type, d.getText(True)) for d in drawing.sizes(page)
+                      if d.Type not in ("Diameter", "Radius"))
+
+    def noted(self, page):
+        return sorted([d.getText(True) for d in drawing.sizes(page) if d.Type in ("Diameter", "Radius")]
+                      + [note.Text for note in drawing.remarks(page)])
+
+
+class ClassRules(_Rules):
+    """Where everything goes, on each kind of part."""
 
     def test_a_bracket(self):
         self.bracket()
@@ -173,6 +213,12 @@ class ClassRules(_Block):
                 there = self.check(page)
                 self.assertTrue(all(joint[1] > tip[1] for _, tip, joint in there.leaders), "they lead up to the words")
                 drawing.remove(page)
+
+    def test_a_note_finds_the_last_of_the_room_over_the_part(self):
+        """Four notes, two beside it: with one line's height left over the view, the last was put on the part."""
+        self.bracket(third=0.5)
+        there = self.check(self.make(sizes="Thorough"))
+        self.assertEqual(len(there.leaders), 4)
 
     def test_widths_and_heights_are_between_the_views(self):
         self.bracket()
@@ -230,11 +276,6 @@ class ClassRules(_Block):
         self.doc.recompute()
         return disc
 
-    def sized(self, page):
-        self.doc.recompute()
-        return sorted((d.References2D[0][0].Type, d.Type, d.getText(True)) for d in drawing.sizes(page)
-                      if d.Type not in ("Diameter", "Radius"))
-
     def test_a_round_part_is_sized_once_from_its_side(self):
         """Its diameter where it looks like a rectangle, with a ⌀; not across its circle as well."""
         disc = self.flange()
@@ -269,6 +310,273 @@ class ClassRules(_Block):
         fillet.Radius = 0.5 * INCH
         self.bore(2, 1.5, 0.5)
         self.check(self.make(sizes="Thorough"))
+
+
+class FeatureSizes(_Rules):
+    """Which view says how large each thing is."""
+
+    def boss(self, x, y, size, low, high, name="Boss"):
+        boss = self.body.newObject("PartDesign::AdditiveCylinder", name)
+        boss.Radius, boss.Height = size / 2 * INCH, (high - low) * INCH
+        boss.Placement.Base = V(x * INCH, y * INCH, low * INCH)
+        self.doc.recompute()
+        return boss
+
+    def block(self, *size):
+        self.plate.Length, self.plate.Width, self.plate.Height = (side * INCH for side in size)
+        self.doc.recompute()
+
+    def one(self, page, text):
+        found = [d for d in drawing.sizes(page) if d.getText(True) == text]
+        self.assertEqual(len(found), 1, f"{text} in {[d.getText(True) for d in drawing.sizes(page)]}")
+        return found[0]
+
+    def test_a_round_boss(self):
+        """Across it where it looks like a rectangle, with a ⌀; where it is, where it is round."""
+        self.block(4, 3, 0.5)
+        self.boss(1.5, 1.25, 1, 0, 1.5)
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.sized(page), [
+            ("Front", "DistanceX", "4.000"), ("Front", "DistanceX", "⌀1.000"), ("Front", "DistanceY", ".500"),
+            ("Front", "DistanceY", "1.500"), ("Top", "DistanceX", "1.500"), ("Top", "DistanceY", "1.250"),
+            ("Top", "DistanceY", "3.000")])
+        self.assertEqual(self.noted(page), [])
+        self.assertGreater(self.one(page, "⌀1.000").Y.Value, 0, "over the front, by the boss")
+
+    def test_bosses_of_one_size_are_said_once(self):
+        self.block(4, 3, 0.5)
+        self.boss(1, 1.25, 0.75, 0, 1)
+        self.boss(3, 1.25, 0.75, 0, 1, "Other")
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.one(page, "2X ⌀.750").References2D[0][0].Type, "Front")
+        self.assertEqual(self.noted(page), [])
+
+    def test_a_boss_underneath(self):
+        """Its lines don't run up through the part: the size is under it."""
+        self.block(4, 3, 0.5)
+        self.boss(1.5, 1.25, 1, -1, 0)
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertLess(self.one(page, "⌀1.000").Y.Value, 0)
+
+    def test_a_stepped_shaft(self):
+        """Every diameter where it is a rectangle, at the end it is at; no circle is sized."""
+        shaft = self.doc.addObject("PartDesign::Body", "Shaft")
+        at = 0
+        for size, long in ((0.5, 1), (1.5, 2), (1, 1.5)):
+            part = shaft.newObject("PartDesign::AdditiveCylinder", "Part")
+            part.Radius, part.Height = size / 2 * INCH, long * INCH
+            part.Placement = FreeCAD.Placement(V(at * INCH, 0, 0), FreeCAD.Rotation(V(0, 1, 0), 90))
+            at += long
+        self.doc.recompute()
+        page = self.make([shaft], sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.sized(page), [
+            ("Front", "DistanceX", "1.000"), ("Front", "DistanceX", "3.000"), ("Front", "DistanceX", "4.500"),
+            ("Front", "DistanceY", "⌀.500"), ("Front", "DistanceY", "⌀1.000"), ("Front", "DistanceY", "⌀1.500")])
+        self.assertEqual(self.noted(page), [])
+        self.assertLess(self.one(page, "⌀.500").X.Value, 0, "by the small end, not across the whole shaft")
+        self.assertGreater(self.one(page, "⌀1.000").X.Value, 0)
+
+    def test_a_boss_whose_size_would_cross_another(self):
+        """A shoulder halfway along it, in the front: another view says it, or a note at its circle."""
+        self.block(4, 3, 1)
+        self.box("Step", (3, 9, 1), (2, -1, 0.5))
+        self.boss(2, 1.25, 1, 0, 1.5)
+        self.check(self.make(sizes="Thorough"))
+
+    def test_a_square_one_as_wide_as_its_boss(self):
+        """3.000 across the front is the square's: the boss's is said at its circle."""
+        self.block(3, 3, 1)
+        self.boss(1.5, 1.5, 3, 0, 2)
+        page = self.make(sizes="Thorough")
+        self.assertEqual(self.noted(page), ["⌀3.000"])
+
+    def slot(self, x, y, long, wide):
+        """Through the plate, its middles `long` apart along x."""
+        sketch = self.body.newObject("Sketcher::SketchObject", "Slot")
+        sketch.AttachmentSupport, sketch.MapMode = (self.body.Origin.OriginFeatures[3], [""]), "FlatFace"
+        r = wide / 2
+        for start, end in (((x, y - r), (x + long, y - r)), ((x + long, y + r), (x, y + r))):
+            sketch.addGeometry(Part.LineSegment(*(V(a * INCH, b * INCH, 0) for a, b in (start, end))))
+        for at, low in ((x + long, -90), (x, 90)):
+            circle = Part.Circle(V(at * INCH, y * INCH, 0), V(0, 0, 1), r * INCH)
+            sketch.addGeometry(Part.ArcOfCircle(circle, math.radians(low), math.radians(low + 180)))
+        cut = self.body.newObject("PartDesign::Pocket", "Cut")
+        cut.Profile, cut.Type, cut.Midplane = sketch, "ThroughAll", True
+        self.doc.recompute()
+        self.assertTrue(cut.isValid(), cut.getStatusString())
+
+    def test_a_slot(self):
+        """Its width, and that both its ends are round; where its ends are."""
+        self.block(4, 3, 0.5)
+        self.slot(1, 1, 1.5, 0.5)
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.noted(page), ["2X R"])
+        marks = page.Marks[1].Symbol  # the top's: a cross at each end's middle
+        self.assertEqual(marks.count("<path"), 4, marks)
+        self.assertEqual([s for s in self.sized(page) if s[0] == "Top"], [
+            ("Top", "DistanceX", "1.000"), ("Top", "DistanceX", "2.500"), ("Top", "DistanceY", ".500"),
+            ("Top", "DistanceY", "1.000"), ("Top", "DistanceY", "3.000")])
+
+    def test_slots_of_one_size_and_corners_as_round(self):
+        self.block(4, 3, 0.5)
+        self.slot(1, 1, 1.5, 0.5)
+        self.slot(1, 2, 1.5, 0.5)
+        solid = self.body.Tip
+        fillet = self.body.newObject("PartDesign::Fillet", "Fillet")
+        fillet.Base = (solid, [f"Edge{n}" for n, e in enumerate(solid.Shape.Edges, 1)
+                               if e.Curve.TypeId == "Part::GeomLine" and abs(e.tangentAt(e.FirstParameter).z) > .99
+                               and min(e.CenterOfMass.x, 4 * INCH - e.CenterOfMass.x) < 1e-6])
+        fillet.Radius = 0.25 * INCH
+        self.doc.recompute()
+        self.assertTrue(fillet.isValid(), fillet.getStatusString())
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.noted(page), ["4X R", "4X R.250"])
+        self.one(page, "2X .500")
+
+    def chamfer(self, size, *ends):
+        """The straight edges of the part whose middles are at `ends`, cut off at 45 degrees."""
+        solid = self.body.Tip
+        cut = self.body.newObject("PartDesign::Chamfer", "Chamfer")
+        names = [f"Edge{n}" for n, e in enumerate(solid.Shape.Edges, 1)
+                 if any((e.CenterOfMass - V(*at) * INCH).Length < 0.01 for at in ends)]
+        self.assertEqual(len(names), len(ends))
+        cut.Base, cut.Size = (solid, names), size * INCH
+        self.doc.recompute()
+        self.assertTrue(cut.isValid(), cut.getStatusString())
+        return cut
+
+    def test_a_chamfer(self):
+        """In one note, from outside, where its slope is seen; no sizes to its two ends."""
+        self.block(4, 3, 0.5)
+        cut = self.chamfer(0.125, (4, 1.5, 0.5))
+        page = self.make(sizes="Thorough")
+        there = self.check(page)
+        self.assertEqual(self.noted(page), [".125 X 45°"])
+        self.assertEqual(len(self.sized(page)), 3)
+        note, = drawing.remarks(page)
+        self.assertEqual(note.SourceView.Type, "Front")
+        (_, tip, joint), = there.leaders
+        self.assertTrue(joint[0] > tip[0] and joint[1] > tip[1], "up and out, off the corner")
+        self.assertFalse(drawing.out_of_date(page))
+        before = note.OriginX.Value
+        cut.Size = 0.25 * INCH
+        self.doc.recompute()
+        self.assertEqual(self.noted(page), [".250 X 45°"])
+        self.assertAlmostEqual(before - note.OriginX.Value, INCH / 16, 3, "its arrow stays on it")
+        self.assertFalse(drawing.out_of_date(page))
+
+    def test_chamfered_corners_are_said_once(self):
+        self.block(4, 3, 0.5)
+        self.chamfer(0.25, (0, 0, 0.25), (4, 0, 0.25), (0, 3, 0.25), (4, 3, 0.25))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.noted(page), ["4X .250 X 45°"])
+        self.assertEqual(drawing.remarks(page)[0].SourceView.Type, "Top")
+
+    def test_a_chamfered_shaft(self):
+        shaft = self.doc.addObject("PartDesign::Body", "Shaft")
+        rod = shaft.newObject("PartDesign::AdditiveCylinder", "Rod")
+        rod.Radius, rod.Height = 0.5 * INCH, 3 * INCH
+        rod.Placement.Rotation = FreeCAD.Rotation(V(0, 1, 0), 90)
+        self.doc.recompute()
+        cut = shaft.newObject("PartDesign::Chamfer", "Chamfer")
+        cut.Base = rod, [f"Edge{n}" for n, e in enumerate(rod.Shape.Edges, 1) if e.Curve.TypeId == "Part::GeomCircle"]
+        cut.Size = 0.0625 * INCH
+        self.doc.recompute()
+        page = self.make([shaft], sizes="Thorough")
+        self.check(page)
+        self.assertEqual((self.noted(page), self.sized(page)), (["2X .062 X 45°"], [
+            ("Front", "DistanceX", "3.000"), ("Front", "DistanceY", "⌀1.000")]))
+
+    def test_a_slope(self):
+        """Too large for a chamfer, or not at 45 degrees: where it starts and ends."""
+        self.block(4, 3, 2)
+        sketch = self.body.newObject("Sketcher::SketchObject", "Slope")
+        sketch.AttachmentSupport, sketch.MapMode = (self.body.Origin.OriginFeatures[4], [""]), "FlatFace"  # XZ
+        spots = [(1, 2), (4, 2), (4, 0.5)]
+        for a, b in zip(spots, spots[1:] + spots[:1]):
+            sketch.addGeometry(Part.LineSegment(V(a[0] * INCH, a[1] * INCH, 0), V(b[0] * INCH, b[1] * INCH, 0)))
+        cut = self.body.newObject("PartDesign::Pocket", "Cut")
+        cut.Profile, cut.Type, cut.Midplane = sketch, "ThroughAll", True
+        self.doc.recompute()
+        self.assertTrue(cut.isValid(), cut.getStatusString())
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual([s for s in self.sized(page) if s[0] == "Front"], [
+            ("Front", "DistanceX", "1.000"), ("Front", "DistanceX", "4.000"), ("Front", "DistanceY", ".500"),
+            ("Front", "DistanceY", "2.000")])
+
+    def test_a_taper(self):
+        """A cone: how wide at each end."""
+        pin = self.doc.addObject("PartDesign::Body", "Pin")
+        cone = pin.newObject("PartDesign::AdditiveCone", "Cone")
+        cone.Radius1, cone.Radius2, cone.Height = 0.75 * INCH, 0.25 * INCH, 2 * INCH
+        self.doc.recompute()
+        page = self.make([pin], sizes="Thorough")
+        self.check(page)
+        self.assertEqual([s[2] for s in self.sized(page)], ["⌀.500", "⌀1.500", "2.000"])
+
+    def test_a_pockets_depth(self):
+        """Its floor is out of sight from every side: said where it is seen, from above, and never to a dashed line."""
+        self.block(4, 3, 0.75)
+        pocket = self.box("Pocket", (1.5, 1, 1), (0.5, 0.5, 0.5))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.noted(page), ["↧.250"])
+        self.assertEqual([s for s in self.sized(page) if s[0] == "Front"], [
+            ("Front", "DistanceX", "4.000"), ("Front", "DistanceY", ".750")])
+        self.assertEqual(drawing.remarks(page)[0].SourceView.Type, "Top")
+        pocket.Placement.Base.z = 0.25 * INCH
+        self.doc.recompute()
+        self.assertEqual((self.noted(page), drawing.out_of_date(page)), (["↧.500"], False))
+
+    def test_pockets_as_deep_are_said_once(self):
+        self.block(4, 3, 0.75)
+        self.box("Pocket", (1, 1, 1), (0.5, 0.5, 0.5))
+        self.box("Other", (1, 1, 1), (2.5, 0.5, 0.5))
+        self.box("Deeper", (1, 0.5, 1), (1.5, 2, 0.25))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual(self.noted(page), ["2X ↧.250", "↧.500"])
+
+    def test_a_place_is_given_in_one_view(self):
+        """Two shoulders in line, one seen best from above and one from the front: one size says both."""
+        self.block(4, 3, 1)
+        self.box("Front", (2, 1, 1), (2, -0.5, 0.5))
+        self.box("Top", (1, 1, 1), (2, 1.5, 0.5))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        self.assertEqual([s[2] for s in self.sized(page) if s[1] == "DistanceX"].count("2.000"), 1, self.sized(page))
+
+    def test_nothing_is_sized_to_a_line_out_of_sight(self):
+        """Every size's two ends are on a line that is drawn in full."""
+        self.bracket()
+        self.box("Pocket", (1, 0.5, 1), (1.5, 2, 0.5))
+        self.box("Notch", (1, 0.5, 1), (1.5, 3.75, 0.5))
+        page = self.make(sizes="Thorough")
+        self.check(page)
+        for size in drawing.sizes(page):
+            view, names = size.References2D[0]
+            if size.Label.startswith("Hole") or not names[0].startswith("Vertex"):
+                continue
+            ends = [v.Point for e in view.getVisibleEdges(True) for v in e.Vertexes]
+            for name in names:
+                at = view.getVertexBySelection(name).Point * view.Scale
+                with self.subTest(size=size.getText(True), view=view.Type):
+                    self.assertTrue(any((at - end).Length < 0.01 for end in ends), "out of sight")
+
+    def test_a_counterbores_arrow_is_at_its_outer_circle(self):
+        self.bracket()
+        page = self.make(sizes="Thorough")
+        note = self.one(page, "⌀.266 THRU\n⌴⌀.440 ↧.500")
+        edge = note.References2D[0][0].getEdgeByIndex(int(note.References2D[0][1][0][4:]))
+        self.assertAlmostEqual(edge.Curve.Radius, 0.22 * INCH, 4)
 
 
 if __name__ == "__main__":

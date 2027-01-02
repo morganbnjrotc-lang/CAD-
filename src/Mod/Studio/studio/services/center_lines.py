@@ -13,6 +13,7 @@ GROUP = "Drawing"
 PAST = 3.0  # mm on paper: how far past what it is of a center line goes
 WIDTH = 0.25  # its own
 SHORT, GAP, LONG = 3.0, 1.0, 14.0  # a chain's dashes
+OVER = 50  # how far up its view they are painted: over its faces, which are white, under its edges (TechDraw's ZVALUE.h)
 PAD = 8.0  # the symbol is so much larger than its view, all round
 
 
@@ -27,6 +28,9 @@ class CenterLines:
 
     def execute(self, obj):
         obj.Symbol = _svg(obj)
+
+    def onDocumentRestored(self, obj):
+        _lift(obj)  # saved before PLAN 7.6: under the faces once it was opened again
 
     def dumps(self):
         return None
@@ -87,6 +91,12 @@ def _svg(obj):
             f'{"".join(drawn)}</g></svg>')
 
 
+def _lift(obj):
+    shown = getattr(obj, "ViewObject", None)
+    if shown is not None and shown.StackOrder != OVER:
+        shown.StackOrder = OVER
+
+
 def add(page, views):
     """Each of `views` ({name: view}) its center lines: the objects that draw them."""
     made = []
@@ -100,5 +110,6 @@ def add(page, views):
         shown = getattr(obj, "ViewObject", None)
         if shown is not None:
             shown.ClickThrough, shown.ShowInTree = True, False
+        _lift(obj)
         made.append(obj)
     return made

@@ -124,6 +124,22 @@ class Laid(unittest.TestCase):
         self.assertEqual(layout.numbers([layout.Line(-30, 30, -10.5, 14.5)], "X", True), [0])
         self.assertLess(layout.numbers([layout.Line(-5, 5, -10.5, 14.5)], "X", True)[0], -12)
 
+    def test_a_number_with_air_beside_it_is_between_arrows_from_outside(self):
+        """Half an inch at full size, .500: TechDraw takes it for too wide, with its air, and turns the arrows itself."""
+        self.assertGreater(abs(layout.numbers([layout.Line(-6.35, 6.35, -10.5, 10.85)], "X", True)[0]), 12)
+        self.assertEqual(layout.numbers([layout.Line(-7.5, 7.5, -10.5, 10.85)], "X", True), [0])
+        self.assertEqual(layout.numbers([layout.Line(-3.175, 3.175, -10.5, 10.85)], "Y", True), [0], "one above its line")
+
+    def test_a_number_off_the_next_one_stays_between_its_ends_if_it_can(self):
+        """Two heights side by side, both with their number low: the longer one's goes up, its arrows outside."""
+        lines = [layout.Line(0, 12.2, -20, 10.9), layout.Line(0, 17.9, -30.4, 10.9)]
+        near, far = layout.numbers(lines, "Y", True)
+        self.assertAlmostEqual(near, 6.1)
+        self.assertGreaterEqual(far, near + layout.HIGH)
+        self.assertLessEqual(far, 17.9 - layout.HIGH / 2)
+        self.assertTrue(layout.arrows_out(lines[1], far, "Y", True), "no room over it for an arrow")
+        self.assertFalse(layout.arrows_out(lines[1], 8.95, "Y", True), "in its middle there is")
+
     def test_numbers_off_what_is_there(self):
         """One across, one up, both too short for their numbers, at the same corner."""
         line = layout.Line(0, 8, -10.5, 14.5)
@@ -132,6 +148,28 @@ class Laid(unittest.TestCase):
         up = layout.numbers([line], "Y", True, taken)[0]
         (a, b, w, h), (c, d, u, v) = taken[0], layout.number_box(line, up, "Y", True)
         self.assertTrue(abs(a - c) >= (w + u) / 2 or abs(b - d) >= (h + v) / 2)
+
+    def test_notes_make_way_for_the_one_with_no_other(self):
+        """A view with its sizes to the left and no room over it. The low hole's leader, drawn first, runs up across the
+        only way the high one's has."""
+        ways = tuple(itertools.product((1, -1), repeat=2))
+        ground = layout.Ground((0, 0, 260, 200), views=[(60, 60, 140, 197)], sizes=[((50, 60), (50, 197))])
+        low, high = ([(75, y, 2, ways)] for y in (85, 182))
+        notes = [(low, "⌀.375 THRU", layout.JOINT), (high, "⌀.250 THRU", layout.JOINT)]
+        first = layout.float_note(*notes[0][:2], ground)
+        self.assertGreater(first[1], 120, "up")
+        found = layout.float_notes(notes, ground)
+        self.assertNotIn(None, found)
+        (one, two) = (spot[3] for spot in found)
+        self.assertFalse(layout._crossing(one, two))
+        self.assertEqual([one[0][1] < 100, two[0][1] > 170], [True, True], "in the order they were given")
+        self.assertEqual((ground.words, ground.leaders), ([], []), "nothing is put down yet")
+
+    def test_notes_with_no_room_for_all(self):
+        ground = layout.Ground((0, 0, 100, 60), views=[(20, 10, 90, 50)])
+        ways = tuple(itertools.product((1, -1), repeat=2))
+        self.assertEqual(layout.float_notes([([(50, 30, 2, ways)], "⌀.375 THRU", 3)] * 2, ground), [None, None])
+        self.assertEqual(layout.float_notes([], ground), [])
 
     def test_a_label_finds_a_clear_spot(self):
         """Up and to the right of its circle, or the next way round that is free."""

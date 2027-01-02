@@ -66,6 +66,13 @@ def said(round_, inches, across=None):
     return "\n".join(lines)
 
 
+def remark(what, inches):
+    """A drawing_sizes.Remark in words: 4X .125 X 45°, ↧.250."""
+    size = number(what.size, inches)
+    many = times(len(what.faces), inches)
+    return f"{many}{size} {'X' if inches else '×'} 45{DEGREES}" if what.kind == drawing_sizes.CHAMFER else f"{many}{DEEP}{size}"
+
+
 class HoleNotes:
     """The proxy of the words of a drawing's holes (App::FeaturePython): Note1, Note2… each of the hole Hole1, Hole2…"""
 
@@ -99,16 +106,46 @@ class HoleNotes:
             if round_ is not None:  # gone: so is its size's circle, and FreeCAD marks that one
                 setattr(obj, f"Note{n}", said(round_, obj.Inches))
             n += 1
+        self._remarks(obj, shape, found)
         if hasattr(obj, "Needs"):  # not on a drawing from before it
             holes = [_round_of(shape, name, rounds) for name in obj.Every[1]] if obj.Every else []
             obj.OutOfDate = _needs(found, holes) != obj.Needs
             obj.Notice = _notice(obj.OutOfDate)
+
+    @staticmethod
+    def _remarks(obj, shape, found):
+        """What is said of chamfers and pockets, and where the arrows are, from the middles of their views."""
+        there = found.remarks + [place.floor for place in found.places if place.floor]
+        n = 1
+        while hasattr(obj, f"Remark{n}"):
+            try:
+                face = shape.getElement(getattr(obj, f"Face{n}")[1][0])
+            except Exception:  # noqa: BLE001 (no such face any more)
+                face = None
+            what = next((w for w in there if face is not None and any(face.isSame(f) for f in w.faces)), None)
+            if what is not None:
+                setattr(obj, f"Remark{n}", remark(what, obj.Inches))
+                was = getattr(obj, f"AtX{n}"), getattr(obj, f"AtY{n}")
+                spots = [_from_middle(shape, what.view, at) for at in what.at]
+                if spots:
+                    at = min(spots, key=lambda spot: math.dist(spot, was))
+                    setattr(obj, f"AtX{n}", at[0])
+                    setattr(obj, f"AtY{n}", at[1])
+            n += 1
 
     def dumps(self):
         return None
 
     def loads(self, state):
         return None
+
+
+def _from_middle(shape, view, at):
+    """A spot of the shape from the middle of a view of it, mm of the part."""
+    box = shape.BoundBox
+    size = box.XLength, box.YLength, box.ZLength
+    across, up, _ = drawing_sizes.AXES[view]
+    return at[0] - size[across] / 2, at[1] - size[up] / 2
 
 
 def _needs(found, holes):
@@ -127,6 +164,7 @@ def _needs(found, holes):
     for axis, way in enumerate("XY"):
         lines.append(f"{way} " + alike(there, lambda a, b, axis=axis: a is b or a[0] == b[0] and None not in (a[2], b[2])
                                        and abs(a[2][axis] - b[2][axis]) < drawing_sizes.SAME))
+    lines += [f"{w.view} {len(w.faces)} {w.kind}" for w in found.remarks]
     gone = sum(round_ is None for round_, _ in holes)
     return sorted(lines) + ([f"{gone} gone"] if gone else [])
 
@@ -168,10 +206,10 @@ def can_follow(page):
     return len(there) == 1 and there[0].isDerivedFrom("Part::Feature") and there[0].Shape.ElementMapSize > 0
 
 
-def tie(page, whole, wanted, sized):
+def tie(page, whole, wanted, sized, remarked=()):
     """The words of `sized` ([(a size on the page, the Round it says, which of its middles its arrow is at)]) put on them,
-    from now on read from the part, and that there are others than `wanted` said on the sheet: the object that does, or
-    None."""
+    from now on read from the part, those of `remarked` ([(a note on the page, its Remark)]) with where their arrows are,
+    and that there are others than `wanted` said on the sheet: the object that does, or None."""
     if not can_follow(page):
         return None
     from studio.services import drawing
@@ -198,6 +236,16 @@ def tie(page, whole, wanted, sized):
         setattr(obj, f"Note{n}", said(round_, page.Inches))
         size.Arbitrary, size.FormatSpec = True, said(round_, page.Inches)
         size.setExpression("FormatSpec", f"{obj.Name}.Note{n}")
+    for n, (note, what) in enumerate(remarked, 1):
+        obj.addProperty("App::PropertyLinkSubGlobal", f"Face{n}", GROUP, "A chamfer, or a pocket's floor")
+        obj.addProperty("App::PropertyString", f"Remark{n}", GROUP, "What the drawing says of it")
+        setattr(obj, f"Face{n}", (page.DrawingOf[0], [called(what.faces[0])]))
+        setattr(obj, f"Remark{n}", note.Text)
+        for letter in "XY":
+            obj.addProperty("App::PropertyFloat", f"At{letter}{n}", GROUP, "Where its arrow is, from the view's middle")
+            setattr(obj, f"At{letter}{n}", getattr(note, f"Origin{letter}").Value)
+            note.setExpression(f"Origin{letter}", f"{obj.Name}.At{letter}{n} * 1mm")
+        note.setExpression("Text", f"{obj.Name}.Remark{n}")
     _add_sign(page, obj)
     return obj
 

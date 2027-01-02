@@ -45,8 +45,17 @@ pick a template, insert views, choose a scale, move them apart, then add each di
   the front and the right side, so the two views they belong to are read together; the top's depth on its left. All the
   sizes are placed first, then the notes: outside the views (`drawing_layout.float_note`), on a leader aimed at the
   circle's middle, 45 degrees if it can be, 30 to 60 if not, up rather than down. It may cross a line out to a size, at a
-  cost; never a size's own line, another leader or words. `Ground` is what is on the sheet so far. Where a leader has no
-  way out at all, the note goes to the clearest spot near its hole rather than being left out.
+  cost; never a size's own line, another leader or words. `Ground` is what is on the sheet so far. A note that finds no
+  way out past the others goes first, and they go round it (`float_notes`): one by one in a fixed order, a twelfth of
+  random parts had a note on the part. Where a leader has no way out at all, the note goes to the clearest spot near its
+  hole rather than being left out.
+- **Each thing is sized in the view that shows it** (`drawing_ways`). `drawing_sizes` says what needs a size and in which
+  views it could go; only the finished views know which lines are in sight, so the sheet is laid out as if all were, looked
+  at, and laid out again where that was wrong. A size never goes to a dashed line, its line crosses no line out to
+  another, and a place along an edge is given once. A round boss, a step of a shaft, a slot: across where it looks like a
+  rectangle, its center located where it is round. Where no view shows a pocket's floor its depth is a note (↧), and a
+  chamfer, a 45 degree slope no larger than half the part, is a note too (.125 X 45°), once for all of a kind. Those
+  notes are TechDraw balloons without a bubble, tied to a face of the part like a hole's.
 - **What is round is sized once**, across its rectangular view with a ⌀, and not across its circle again.
 - **A hole's note is read from the part again each time it changes**: a stale depth would be made wrong. One object in the
   design (`HoleNotes`) links to a face of each hole, which FreeCAD follows through changes, and the sizes take their words

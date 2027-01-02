@@ -197,13 +197,16 @@ class HoleNotes(_Block):
         self.assertEqual(self.notes(self.draw()), ["⌀.250 THRU", "⌀.250 ↧.250"])
 
     def test_a_wall_inside_is_still_sized(self):
-        """A pocket beside a blind hole with the same floor."""
+        """A pocket beside a blind hole with the same floor. How deep it is, is said where its floor is seen (PLAN 7.6: no size
+        goes to a line out of sight, as its floor is from the front)."""
         self.bore(1, 1, 0.25, low=0.5)
         cut = self.body.newObject("PartDesign::SubtractiveBox", "Pocket")
         cut.Length = cut.Width = cut.Height = INCH
         cut.Placement.Base = V(2.5 * INCH, INCH, 0.5 * INCH)
         self.doc.recompute()
-        self.assertIn(("Y", 0.5), self.places(self.draw(), "Front"))
+        page = self.draw()
+        self.assertEqual([note.Text for note in drawing.remarks(page)], ["↧.500"])
+        self.assertEqual(self.places(page, "Front"), {("X", 4.0), ("Y", 1.0)})
 
     def test_a_ring_of_them(self):
         disc = self.doc.addObject("PartDesign::Body", "Disc")

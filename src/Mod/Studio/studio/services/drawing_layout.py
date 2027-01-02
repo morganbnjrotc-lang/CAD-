@@ -13,7 +13,7 @@ leaders at 30 to 60 degrees that lead up to them where they can (`float_note`).
 
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 MARGIN = 8.0  # mm from the paper's edge to the border
 TITLE = 30.0  # the title block's height, along the bottom
@@ -24,6 +24,7 @@ LEVEL_ROOM, LEVEL_ROW = 20.5, 10.5  # the same beside a view, where numbers read
 SHARE = 0.45  # of the sheet, at most, for rows of sizes
 PICTURE = 45.0, 38.0  # the least the picture gets
 HIGH, LINE = 6.0, 7.5  # a size's number with a little air, and each line more of a note
+BESIDE = 1.5  # air at each end of a number: with less TechDraw takes it for too wide for its line, and turns the arrows
 ARROW = 5.0  # an arrow in its line, and a little of the line
 TAIL = 7.0  # an arrow's line past the end of a size too short to hold it: twice TechDraw's arrow
 OVERHANG = 2.8  # the lines out to a size run on past it
@@ -31,6 +32,7 @@ OVER = 1.0  # a line under its number (millimeters) is this much longer at each 
 LEAD = 10.0  # from a view to the notes beside it
 JOINT = 3.0  # the level end of a leader, beside its words
 CLEAR = 6.5  # from a view to a note's words: the leader bends outside it
+NEAR = 3.5  # over or under it, where there is no more: the leader bends beside the words, outside anyway
 THUMB = 30.0  # the least the picture gets beside notes
 EM = 6.64  # mm: TechDraw's letters 5 mm high, and how wide each is for that
 WIDTHS = {"0": .468, "1": .342, "2": .466, "3": .48, "4": .513, "5": .497, "6": .495, "7": .478, "8": .516, "9": .503,
@@ -92,7 +94,8 @@ SIDES = tuple((view, way) for view in ("Front", "Top", "Right", "Flat") for way 
 @dataclass(frozen=True)
 class Rooms:
     """Room for sizes, in mm: left of the front and the top, under the front and the right side, between the front and
-    the top, between the front and the right side; and for notes: how wide beside the top, how high over the right side."""
+    the top, between the front and the right side; and for notes: how wide beside the top, how high over the right side.
+    On the far sides, for sizes that would cross others: over the top, beside it, and beyond the right side."""
 
     left: float = 0.0
     under: float = 0.0
@@ -100,6 +103,9 @@ class Rooms:
     beside: float = 0.0
     notes: float = 0.0
     over: float = 0.0
+    above: float = 0.0
+    aside: float = 0.0
+    end: float = 0.0
 
 
 ONE_ROW = Rooms(ROOM, ROOM, ROOM, ROOM)
@@ -121,35 +127,40 @@ def high(said):
     return HIGH + LINE * said.count("\n")
 
 
-def rooms(rows, level=False, notes=None):
-    """Room for so many rows on each of SIDES ({side: how many}), and for `notes` ({view: [words]})."""
-    def deep(view, way):
-        many = rows.get((view, way), 0)
-        return ((LEVEL_ROOM if level and way == "Y" else ROOM) + row(way, level) * (many - 1)) if many else 0.0
+def rooms(rows, level=False, notes=None, more=None):
+    """Room for so many rows on each of SIDES ({side: how many}), on the far side ({(*side, True): how many}), and for
+    `notes` ({view: [words]}); `more`: how much farther out than usual a side's rows start, for wide numbers."""
+    def deep(view, way, *far):
+        many, out = rows.get((view, way, *far), 0), (more or {}).get((view, way, *far), 0.0)
+        return ((LEVEL_ROOM if level and way == "Y" else ROOM) + row(way, level) * (many - 1) + 2 * out) if many else 0.0
 
     def widest(*views):
         return max((wide(said) for view in views for said in (notes or {}).get(view, ())), default=0.0)
 
-    left = max(deep("Top", "Y"), deep("Flat", "Y"))
+    left = max(deep("Top", "Y"), deep("Flat", "Y"), deep("Front", "Y", True))
     beside_front = widest("Front")
-    return Rooms(max(left, min(beside_front + LEAD, 60.0) if beside_front else AIR), max(deep("Right", "X"), deep("Flat", "X"), AIR),
-                 deep("Front", "X") + deep("Top", "X"), deep("Front", "Y") + deep("Right", "Y"), widest("Top", "Flat"),
-                 min(25.0, max((high(said) + AIR for said in (notes or {}).get("Right", ())), default=0.0)))
+    over = min(25.0, max((high(said) + AIR for said in (notes or {}).get("Right", ())), default=0.0))
+    return Rooms(left=max(left, min(beside_front + LEAD, 60.0) if beside_front else AIR),
+                 under=max(deep("Right", "X"), deep("Flat", "X"), deep("Front", "X", True), AIR),
+                 between=deep("Front", "X") + deep("Top", "X"), beside=deep("Front", "Y") + deep("Right", "Y"),
+                 notes=widest("Top", "Flat"), over=over + deep("Right", "X", True),
+                 above=deep("Top", "X", True) + deep("Flat", "X", True),
+                 aside=deep("Top", "Y", True) + deep("Flat", "Y", True), end=deep("Right", "Y", True))
 
 
-def trimmed(rows, sheet, level=False):
+def trimmed(rows, sheet, level=False, more=None):
     """`rows`, the longest side's fewer until they take no more than SHARE of the sheet."""
     rows = dict(rows)
     x0, y0, x1, y1 = sheet.area
     while True:
-        room = rooms(rows, level)
+        room = rooms(rows, level, more=more)
         if room.left + room.beside > SHARE * (x1 - x0):
             way = "Y"
         elif room.under + room.between > SHARE * (y1 - y0):
             way = "X"
         else:
             return rows
-        longest = max((side for side in rows if side[1] == way), key=rows.get)
+        longest = max((side for side in rows if side[1:] == (way,)), key=rows.get)
         if rows[longest] <= 1:
             return rows
         rows[longest] -= 1
@@ -178,7 +189,7 @@ def need(line, way, level):
 def arrows_out(line, at, way, level):
     """Whether its number, `at` along it, is between its ends with no room left for the arrows: they point in from
     outside."""
-    return line.low < at < line.high and line.high - line.low < need(line, way, level)
+    return line.low < at < line.high and min(at - line.low, line.high - at) < need(line, way, level) / 2 - 1e-9
 
 
 def number_box(line, at, way, level):
@@ -192,27 +203,34 @@ def _overlap(one, other):
     return abs(one[0] - other[0]) < (one[2] + other[2]) / 2 and abs(one[1] - other[1]) < (one[3] + other[3]) / 2
 
 
-def numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf)):
+def numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf), drawn=()):
     """Where along each of `lines`, nearest row first, its number goes: the middle, moved off the other numbers, off
     `taken` (boxes as number_box gives them) and off the lines that run out past it to the farther rows; the middle with
     its arrows outside (`arrows_out`) where only the number fits; past its arrows where that doesn't, on the sheet, which
-    `ends` there along the lines."""
+    `ends` there along the lines, and off the lines `drawn` there before ((x, y), (x, y)), of sizes the other way."""
     spots, taken = [], list(taken)
     for line in lines:
         half = _along(line, way, level) / 2
         past = [end for other in lines if abs(other.out) > abs(line.out) or other.out != line.out and not level
-                and abs(other.out - line.out) < ROW + 1 for end in (other.low, other.high)]  # over its line: near the next
+                and abs(other.out - line.out) < ROW + 1 for end in (other.low, other.high)  # over its line: near the next
+                if min(abs(end - line.low), abs(end - line.high)) > 0.01]  # its own: between them there is room, or not
         free = (line.high - line.low - need(line, way, level)) / 2
         middle = (line.low + line.high) / 2
-        ways = [(abs(n) * 0.1, middle + n) for n in range(-int(free), int(free) + 1)] if free >= 0 else \
-            [(20, middle)] if line.high - line.low >= 2 * half + 1 else []
-        for n in range(12):  # past the start first across a view, past the end up it
+        fits = (line.high - line.low) / 2 - half - (0.5 if not level else BESIDE if way == "X" else 0.17)  # HIGH has its own air
+        ways = [(abs(n) * 0.1 + (20 if abs(n) > free else 0), middle + n) for n in range(-int(fits), int(fits) + 1)] if fits >= 0 else []
+        for n in range(30):  # past the start first across a view, past the end up it
             off = half + TAIL + 1.5 + n
             ways += [(50 + n + (way == "Y"), line.low - off), (50 + n + (way == "X"), line.high + off)]
 
         def cost(choice):
             box = number_box(line, choice[1], way, level)
-            return (choice[0] + 1000 * sum(_overlap(box, other) for other in taken)
+            x, y, w, h = box
+            out = min(line.low - TAIL, choice[1]), max(line.high + TAIL, choice[1])  # with its arrows outside
+            own = tuple((end, line.out) if way == "X" else (line.out, end) for end in out)
+            hits = 0 if choice[0] < 20 else sum(_in_box(own, (a - b / 2, c - d / 2, a + b / 2, c + d / 2)) for a, c, b, d in taken)
+            through = sum(out[0] < end < line.low or line.high < end < out[1] for end in past)
+            return (choice[0] + 1000 * sum(_overlap(box, other) for other in taken) + 1000 * hits + 15 * through
+                    + 1000 * sum(_in_box(other, (x - w / 2, y - h / 2, x + w / 2, y + h / 2)) for other in drawn)
                     + 1000 * sum(abs(end - choice[1]) < half + 0.5 for end in past)
                     + 1000 * (not ends[0] + half <= choice[1] <= ends[1] - half))
 
@@ -260,10 +278,10 @@ class Ground:
 ANGLES = (45, 50, 40, 55, 35, 60, 30), (25, 65, 20, 70, 15, 75)  # of a leader, from level: as taught; where there is no other
 
 
-def float_note(ats, said, ground, air=1.5):
+def float_note(ats, said, ground, air=1.5, joint=JOINT):
     """Where a note goes outside the views, and its leader: (x, y of its middle, which of `ats`, (from, to)), or None
     where there is no room. `ats`: [(x, y, radius, quadrants)], the circles the leader may be at; `quadrants`: the ways
-    it may leave it, ((1, 1), ...). Leaders point at the circle's middle, at 30 to 60 degrees and up if they can; they
+    it may leave it, ((1, 1), ...); `joint`: from the words to the leader's bend. Leaders point at the circle's middle, at 30 to 60 degrees and up if they can; they
     cross no size's line and no other leader."""
     wide_, high_, lines = wide(said), high(said), said.count("\n")
     limit = ground.area[2] - ground.area[0]
@@ -276,11 +294,11 @@ def float_note(ats, said, ground, air=1.5):
                 tip = x + radius * run, y + radius * rise
                 far = radius + 6.0
                 while far < limit:
-                    joint = x + far * run, y + far * rise
-                    middle = joint[0] + h * (JOINT + wide_ / 2), joint[1] - h * LINE * lines / 2
+                    bend = x + far * run, y + far * rise
+                    middle = bend[0] + h * (joint + wide_ / 2), bend[1] - h * LINE * lines / 2
                     box = (middle[0] - wide_ / 2 - air, middle[1] - high_ / 2 - air,
                            middle[0] + wide_ / 2 + air, middle[1] + high_ / 2 + air)
-                    if not (ground.area[0] - 1e-6 <= joint[0] <= ground.area[2] and ground.area[1] <= joint[1] <= ground.area[3]):
+                    if not (ground.area[0] - 1e-6 <= bend[0] <= ground.area[2] and ground.area[1] <= bend[1] <= ground.area[3]):
                         break
                     far += 2.0
                     if best is not None and far / 20 > best[0]:
@@ -288,9 +306,11 @@ def float_note(ats, said, ground, air=1.5):
                     if box[0] + air < ground.area[0] or box[2] - air > ground.area[2] or box[1] + air < ground.area[1] \
                             or box[3] - air > ground.area[3]:
                         continue
-                    if any(_on(box, b, CLEAR - air) for b in ground.views) or any(_on(box, b) for b in ground.words):
+                    near = CLEAR - NEAR
+                    closer = box[0], box[1] + near, box[2], box[3] - near
+                    if any(_on(closer, b, CLEAR - air) for b in ground.views) or any(_on(box, b) for b in ground.words):
                         continue
-                    leader, level = (tip, joint), (joint, (joint[0] + h * JOINT, joint[1]))
+                    leader, level = (tip, bend), (bend, (bend[0] + h * joint, bend[1]))
                     if any(_in_box(line, box) for line in itertools.chain(ground.sizes, ground.extensions, ground.leaders)):
                         continue
                     if any(_crossing(part, line) for part in (leader, level)
@@ -299,6 +319,7 @@ def float_note(ats, said, ground, air=1.5):
                     if any(_in_box(part, b) for part in (leader, level) for b in ground.words):
                         break
                     cost = (far / 20 + abs(degrees - 45) / 20 + (0 if v > 0 else 4)
+                            + 2.0 * any(_on(box, b, CLEAR - air) for b in ground.views)
                             + 1.5 * sum(_crossing(leader, line) for line in ground.extensions)
                             + 3.0 * sum(_passes(leader, c) for c in others) + 4.0 * any(_on(box, b) for b in ground.rows))
                     if best is None or cost < best[0]:
@@ -307,6 +328,31 @@ def float_note(ats, said, ground, air=1.5):
         if best is not None:
             return best[1]
     return None
+
+
+def float_notes(wanted, ground):
+    """`float_note` for each of `wanted` [(ats, words, joint)], none on another: [what it gives], in their order. One that
+    finds no room past those before it goes first, and they find theirs round it."""
+    order, tried, best = list(range(len(wanted))), set(), None
+    while tuple(order) not in tried and len(tried) < 4 * len(wanted):
+        tried.add(tuple(order))
+        there = replace(ground, words=list(ground.words), leaders=list(ground.leaders))
+        spots = [None] * len(wanted)
+        for n in order:
+            ats, said, joint = wanted[n]
+            spots[n] = spot = float_note(ats, said, there, joint=joint)
+            if spot is not None:
+                x, y, _, leader = spot
+                there.words.append((x - wide(said) / 2, y - high(said) / 2, x + wide(said) / 2, y + high(said) / 2))
+                there.leaders.append(leader)
+        if best is None or spots.count(None) < best.count(None):
+            best = spots
+        if None not in spots:
+            break
+        missed = next(n for n in order if spots[n] is None)
+        order.remove(missed)
+        order.insert(0, missed)
+    return best or []
 
 
 def _on(one, other, air=0.0):
@@ -386,12 +432,12 @@ def _room(sizes):
 def _notes(room, sheet):
     """How wide the notes beside the top may be: with a picture beside them, and something left of the part."""
     x0, _, x1, _ = sheet.area
-    return max(0.0, min(room.notes, x1 - x0 - room.left - LEAD - THUMB - 20.0))
+    return max(0.0, min(room.notes, x1 - x0 - room.left - room.aside - LEAD - THUMB - 20.0))
 
 
 def _beside_notes(left, view, room, sheet):
     """Where the picture starts: past the notes, if that leaves it room."""
-    past = view.x + view.width / 2 + LEAD + _notes(room, sheet) + AIR if room.notes else left
+    past = view.x + view.width / 2 + room.aside + (LEAD + _notes(room, sheet) + AIR if room.notes else 0.0)
     return past if left < past <= sheet.area[2] - THUMB else left
 
 
@@ -400,11 +446,11 @@ def _spare(size, sheet, scale, right, sizes):
     x0, y0, x1, y1 = sheet.area
     long, deep, high = (side * scale for side in size)
     room = _room(sizes)
-    column = max(deep if right else 0.0, PICTURE[0])
-    wide = (x1 - x0) - (room.left + long + GAP + room.beside + column)
+    column = max(deep + room.end if right else 0.0, PICTURE[0])
+    wide = (x1 - x0) - (room.left + long + GAP + max(room.beside, room.aside) + column)
     if room.notes:
-        wide = min(wide, (x1 - x0) - (room.left + long + LEAD + _notes(room, sheet) + THUMB))
-    tall = (y1 - y0) - (room.under + high + GAP + room.between + deep)
+        wide = min(wide, (x1 - x0) - (room.left + long + room.aside + LEAD + _notes(room, sheet) + THUMB))
+    tall = (y1 - y0) - (room.under + high + GAP + room.between + deep + room.above)
     if right:  # the picture is over the right view
         tall = min(tall, (y1 - y0) - (room.under + high + room.over + GAP + PICTURE[1]))
     return wide, tall, column
@@ -438,9 +484,9 @@ def arrange(size, sheet, right=True, sizes=True, inches=True, third_angle=None):
     front = View(x0 + wide + room.left + long / 2, y0 + tall + room.under + high / 2, long, high, scale)
     views = {"Front": front,
              "Top": View(front.x, front.y + high / 2 + tall + GAP + room.between + deep / 2, long, deep, scale)}
-    left, low = front.x + long / 2 + wide + GAP + room.beside, y0
+    left, low = front.x + long / 2 + wide + GAP + max(room.beside, room.aside), y0
     if right:
-        views["Right"] = View(left + column / 2, front.y, deep, high, scale)
+        views["Right"] = View(left + (column - room.end) / 2, front.y, deep, high, scale)
         low = front.y + high / 2 + GAP + room.over
     left = _beside_notes(left, views["Top"], room, sheet)
     across, up = picture_size(size)
@@ -459,8 +505,8 @@ def arrange_flat(size, folded, sheet, sizes=True, inches=True):
     room = _room(sizes)
 
     def spare(scale):
-        return ((x1 - x0) - (room.left + size[0] * scale + max(GAP + PICTURE[0], LEAD + _notes(room, sheet) + THUMB)),
-                (y1 - y0) - (room.under + size[1] * scale + NOTE))
+        return ((x1 - x0) - (room.left + size[0] * scale + room.aside + max(GAP + PICTURE[0], LEAD + _notes(room, sheet) + THUMB)),
+                (y1 - y0) - (room.under + size[1] * scale + max(NOTE, room.above)))
 
     scale = _largest(lambda s: min(spare(s)) >= 0, scales(inches))
     wide, tall = (left / 2 for left in spare(scale))
