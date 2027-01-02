@@ -51,6 +51,31 @@ class DimensionFormatTest(unittest.TestCase):
                     self.document.recompute()
                     self.assertEqual(self.dimension.getText(True), text)
 
+    def testWhatItIsCloseTo(self):
+        """[%b]: after a number, the fraction of an inch or the metric size it is close to, or nothing"""
+        for spec, inches, text in (
+            ("%.3n [%b]", 0.125, ".125 [1/8]"),
+            ("%.3n [%b]", 1.5, "1.500 [1 1/2]"),
+            ("%.3n [%b]", 0.3135, ".314 [5/16]"),  # a thousandth off
+            ("%.3n [%b]", 0.37, ".370"),  # five off: nothing, nor the space before it
+            ("%.3n [%b]", 2, "2.000"),  # it says so itself
+            ("%.3n [%b]", 8 / 25.4, ".315 [8 mm]"),
+            ("%.3n [%b]", 2.5 / 25.4, ".098 [2.5 mm]"),
+            ("%.3n [%b]", 1.3, "1.300"),  # near 33 mm by chance
+            ("2X %.3n [%b] THRU", 0.25, "2X .250 [1/4] THRU"),
+            ("2X %.3n [%b] THRU", 0.4, "2X .400 THRU"),
+            ("%.3n\n[%b]", 0.25, ".250\n[1/4]"),
+            ("%.3n\n[%b]", 0.4, ".400"),
+            ("%.2m [%b]", 0.5, "12.7 [1/2]"),
+            ("%.2m [%b]", 2, "50.8 [2]"),
+            ("%.2m [%b]", 50 / 25.4, "50"),  # 1 31/32 by chance
+        ):
+            with self.subTest(spec=spec, inches=inches):
+                self.box.Length = self.box.Width = self.box.Height = inches * 25.4
+                self.dimension.FormatSpec = spec
+                self.document.recompute()
+                self.assertEqual(self.dimension.getText(True), text)
+
 
 if __name__ == "__main__":
     unittest.main()

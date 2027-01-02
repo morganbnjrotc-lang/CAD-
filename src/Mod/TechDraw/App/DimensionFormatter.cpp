@@ -23,8 +23,10 @@
  ***************************************************************************/
 
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <format>
+#include <numeric>
 #include <string>
 
 #include <QLocale>
@@ -117,6 +119,51 @@ std::string printfFormat(const std::string& spec, double value)
     return text;
 }
 
+/// What a length in mm is close to, a thousandth of an inch off at most: a fraction of an inch to
+/// 64ths ("1 1/2"), or whole and half millimeters ("8 mm"), the nearer of the two; "" if the number
+/// on a sheet in \a inches, or in millimeters, says it itself.
+std::string closeTo(double length, bool inches)
+{
+    constexpr double inch = 25.4;
+    constexpr double close = inch / 1000;
+    const double value = std::fabs(length);
+    const long parts = std::lround(value / inch * 64);
+    const long halves = std::lround(value * 2);
+    const double offInches = std::fabs(value - parts * inch / 64);
+    const double offMetric = std::fabs(value - halves / 2.0);
+
+    if (offInches <= offMetric + 1e-7) {
+        if (offInches > close + 1e-7 || parts == 0 || (inches && parts % 64 == 0)) {
+            return "";
+        }
+        const long whole = parts / 64;
+        const long rest = parts % 64;
+        std::string text = whole > 0 ? std::to_string(whole) : "";
+        if (rest > 0) {
+            const long divisor = std::gcd(rest, 64L);
+            text += std::format("{}{}/{}", whole > 0 ? " " : "", rest / divisor, 64 / divisor);
+        }
+        return text;
+    }
+
+    // 1.3 in is a round number itself, and a hair from 33 mm by chance
+    const double twentieths = value / inch * 20;
+    if (!inches || offMetric > close + 1e-7 || halves == 0
+        || std::fabs(twentieths - std::round(twentieths)) < 1e-5) {
+        return "";
+    }
+    return std::format("{:g} mm", halves / 2.0);
+}
+
+/// Put in place of "[%b]" in \a suffix what stands there; with nothing to say, the space before it goes too.
+QString withCloseTo(QString suffix, const std::string& text)
+{
+    static const QRegularExpression beside(QStringLiteral("(\\s*)\\[%b\\]"));
+    return suffix.replace(beside,
+                          text.empty() ? QString()
+                                       : QStringLiteral("\\1[%1]").arg(QString::fromStdString(text)));
+}
+
 }  // namespace
 
 bool DimensionFormatter::isMultiValueSchema() const
@@ -152,7 +199,7 @@ std::string DimensionFormatter::formatValue(const qreal value,
 
     QStringList qsl = getPrefixSuffixSpec(qFormatSpec);
     const std::string formatPrefix = qsl[0].toStdString();
-    const std::string formatSuffix = qsl[1].toStdString();
+    std::string formatSuffix = withCloseTo(qsl[1], "").toStdString();
     QString formatSpecifier = qsl[2];
 
     // this handles mm to inch/km/parsec etc and decimal positions but
@@ -210,6 +257,11 @@ std::string DimensionFormatter::formatValue(const qreal value,
         } else if (angularMeasure) {
             unitText = "°";
         }
+    }
+
+    if (distanceMeasure) {
+        const bool inches = std::fabs(factor - 25.4) < 1e-9;
+        formatSuffix = withCloseTo(qsl[1], closeTo(value, inches)).toStdString();
     }
 
     double userVal = asQuantity.getValue();
@@ -371,6 +423,8 @@ std::string DimensionFormatter::getFormattedDimensionValue(const Format partial)
 // '%n', which works as %f but without the zero before the decimal point: an inch size
 // under 1 as ASME Y14.5 writes it (.250), always in inches,
 // and '%m', which works as %w, always in millimeters.
+// After any of them '[%b]' stands for the fraction of an inch or the metric size the value is close
+// to, ".125 [1/8]" or ".315 [8 mm]", and for nothing if there is none: see closeTo().
 QString DimensionFormatter::formatValueToSpec(const double value, QString formatSpecifier) const
 {
     QString formattedValue;
