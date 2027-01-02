@@ -16,6 +16,8 @@ import FreeCAD
 
 TIMEOUT = int(os.environ.get("STUDIO_TEST_TIMEOUT", "300"))
 SUITES = os.environ.get("STUDIO_SUITES", "0")
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="utf-8", errors="backslashreplace")  # a failure may say ⌀, which cp1252 lacks
 
 
 class WatchdogResult(unittest.TextTestResult):

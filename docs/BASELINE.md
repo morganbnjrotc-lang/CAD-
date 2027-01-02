@@ -66,6 +66,12 @@ upstream with a minimal script.
 popup that asks for the keyboard (`activateWindow`) is closed at once, a bare Qt one too (measured 2026-12-30). Run it
 again unlocked before looking for a bug.
 
+### A failing headless run could pass (fixed 2027-01-01)
+
+A failure whose message had a character the console's code page lacks (a ⌀) ended the script inside FreeCAD before it set
+its exit code, and the run ended with 0. `run_headless_suites.py` now passes only a run whose summary says every test
+passed (`tools/repo_tests/test_headless_runner.py`), and the script prints in UTF-8.
+
 ### Known issue: FreeCAD aborts at exit when Python holds some of its widgets
 
 Found while styling FreeCAD's panels (PLAN 2.9 step 3, 2026-11-15). After the last test, or when the

@@ -18,6 +18,7 @@ Output goes to stdout and to build/test-logs/<name>.log. The exit code is 0 only
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 RUNNER = Path(__file__).resolve().parent / "_suite_runner.py"
+
+
+def verdict(output: str, code: int) -> int:
+    """The run's exit code: 0 only if the script inside FreeCAD got to its summary and that says every test passed.
+    FreeCAD exits 0 when the script ends on an error of its own."""
+    found = re.search(r"^STUDIO_SUITE_SUMMARY ran=(\d+) failures=(\d+) errors=(\d+)", output, re.MULTILINE)
+    passed = found is not None and int(found[1]) > 0 and found[2] == found[3] == "0"
+    return code or (0 if passed else 1)
 
 
 def main() -> int:
@@ -68,14 +77,18 @@ def main() -> int:
                 encoding="utf-8",
                 errors="replace",
             )
-            isolated = False
+            isolated, summary = False, ""
             for line in proc.stdout:
                 sys.stdout.write(line)
                 log.write(line)
+                if line.startswith("STUDIO_SUITE_SUMMARY "):
+                    summary = line
                 if line.startswith("STUDIO_USER_PARAMETER "):
                     used = Path(line.split(" ", 1)[1].strip()).resolve()
                     isolated = used.is_relative_to(Path(tmp).resolve())
-            code = proc.wait()
+            code = verdict(summary, proc.wait())
+        if not summary:
+            print("\nERROR: the run ended before its summary (see the messages above).")
         if not isolated:
             print("\nERROR: FreeCAD did not use the throwaway profile; results may depend on your settings.")
             code = code or 2
