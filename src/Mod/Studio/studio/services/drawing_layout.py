@@ -30,6 +30,7 @@ TAIL = 7.0  # an arrow's line past the end of a size too short to hold it: twice
 OVERHANG = 2.8  # the lines out to a size run on past it
 OVER = 1.0  # a line under its number (millimeters) is this much longer at each end, or its arrows turn about
 LEAD = 10.0  # from a view to the notes beside it
+UNDER, RUN = 3.8, 1.7  # millimeters (ISO): from the middle of words down to the line under them, and how far that runs past
 JOINT = 3.0  # the level end of a leader, beside its words
 CLEAR = 6.5  # from a view to a note's words: the leader bends outside it
 NEAR = 3.5  # over or under it, where there is no more: the leader bends beside the words, outside anyway
@@ -192,6 +193,11 @@ def arrows_out(line, at, way, level):
     return line.low < at < line.high and min(at - line.low, line.high - at) < need(line, way, level) / 2 - 1e-9
 
 
+def drawn_at(line, way, level):
+    """How far out its line is: through its number, or (not `level`) under it, as the number reads."""
+    return line.out if level else line.out + (-UNDER if way == "X" else UNDER)
+
+
 def number_box(line, at, way, level):
     """(x, y, width, height) of its number, `at` along it."""
     along = _along(line, way, level)
@@ -226,7 +232,8 @@ def numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf), drawn=()):
             box = number_box(line, choice[1], way, level)
             x, y, w, h = box
             out = min(line.low - TAIL, choice[1]), max(line.high + TAIL, choice[1])  # with its arrows outside
-            own = tuple((end, line.out) if way == "X" else (line.out, end) for end in out)
+            where = drawn_at(line, way, level)
+            own = tuple((end, where) if way == "X" else (where, end) for end in out)
             hits = 0 if choice[0] < 20 else sum(_in_box(own, (a - b / 2, c - d / 2, a + b / 2, c + d / 2)) for a, c, b, d in taken)
             through = sum(out[0] < end < line.low or line.high < end < out[1] for end in past)
             return (choice[0] + 1000 * sum(_overlap(box, other) for other in taken) + 1000 * hits + 15 * through
@@ -278,10 +285,11 @@ class Ground:
 ANGLES = (45, 50, 40, 55, 35, 60, 30), (25, 65, 20, 70, 15, 75)  # of a leader, from level: as taught; where there is no other
 
 
-def float_note(ats, said, ground, air=1.5, joint=JOINT):
+def float_note(ats, said, ground, air=1.5, joint=JOINT, over=False):
     """Where a note goes outside the views, and its leader: (x, y of its middle, which of `ats`, (from, to)), or None
     where there is no room. `ats`: [(x, y, radius, quadrants)], the circles the leader may be at; `quadrants`: the ways
-    it may leave it, ((1, 1), ...); `joint`: from the words to the leader's bend. Leaders point at the circle's middle, at 30 to 60 degrees and up if they can; they
+    it may leave it, ((1, 1), ...); `joint`: from the words to the leader's bend; `over`: the words are over the level end
+    of the leader (ISO), not beside it. Leaders point at the circle's middle, at 30 to 60 degrees and up if they can; they
     cross no size's line and no other leader."""
     wide_, high_, lines = wide(said), high(said), said.count("\n")
     limit = ground.area[2] - ground.area[0]
@@ -295,7 +303,8 @@ def float_note(ats, said, ground, air=1.5, joint=JOINT):
                 far = radius + 6.0
                 while far < limit:
                     bend = x + far * run, y + far * rise
-                    middle = bend[0] + h * (joint + wide_ / 2), bend[1] - h * LINE * lines / 2
+                    middle = (bend[0] + h * (RUN + wide_ / 2), bend[1] + UNDER + LINE * lines / 2) if over else \
+                        (bend[0] + h * (joint + wide_ / 2), bend[1] - h * LINE * lines / 2)
                     box = (middle[0] - wide_ / 2 - air, middle[1] - high_ / 2 - air,
                            middle[0] + wide_ / 2 + air, middle[1] + high_ / 2 + air)
                     if not (ground.area[0] - 1e-6 <= bend[0] <= ground.area[2] and ground.area[1] <= bend[1] <= ground.area[3]):
@@ -310,7 +319,7 @@ def float_note(ats, said, ground, air=1.5, joint=JOINT):
                     closer = box[0], box[1] + near, box[2], box[3] - near
                     if any(_on(closer, b, CLEAR - air) for b in ground.views) or any(_on(box, b) for b in ground.words):
                         continue
-                    leader, level = (tip, bend), (bend, (bend[0] + h * joint, bend[1]))
+                    leader, level = (tip, bend), (bend, (bend[0] + h * (wide_ + 2 * RUN if over else joint), bend[1]))
                     if any(_in_box(line, box) for line in itertools.chain(ground.sizes, ground.extensions, ground.leaders)):
                         continue
                     if any(_crossing(part, line) for part in (leader, level)
@@ -331,16 +340,16 @@ def float_note(ats, said, ground, air=1.5, joint=JOINT):
 
 
 def float_notes(wanted, ground):
-    """`float_note` for each of `wanted` [(ats, words, joint)], none on another: [what it gives], in their order. One that
-    finds no room past those before it goes first, and they find theirs round it."""
+    """`float_note` for each of `wanted` [(ats, words, joint, over)], none on another: [what it gives], in their order. One
+    that finds no room past those before it goes first, and they find theirs round it."""
     order, tried, best = list(range(len(wanted))), set(), None
     while tuple(order) not in tried and len(tried) < 4 * len(wanted):
         tried.add(tuple(order))
         there = replace(ground, words=list(ground.words), leaders=list(ground.leaders))
         spots = [None] * len(wanted)
         for n in order:
-            ats, said, joint = wanted[n]
-            spots[n] = spot = float_note(ats, said, there, joint=joint)
+            ats, said, joint, over = wanted[n]
+            spots[n] = spot = float_note(ats, said, there, joint=joint, over=over)
             if spot is not None:
                 x, y, _, leader = spot
                 there.words.append((x - wide(said) / 2, y - high(said) / 2, x + wide(said) / 2, y + high(said) / 2))

@@ -155,7 +155,7 @@ class Laid(unittest.TestCase):
         ways = tuple(itertools.product((1, -1), repeat=2))
         ground = layout.Ground((0, 0, 260, 200), views=[(60, 60, 140, 197)], sizes=[((50, 60), (50, 197))])
         low, high = ([(75, y, 2, ways)] for y in (85, 182))
-        notes = [(low, "⌀.375 THRU", layout.JOINT), (high, "⌀.250 THRU", layout.JOINT)]
+        notes = [(low, "⌀.375 THRU", layout.JOINT, False), (high, "⌀.250 THRU", layout.JOINT, False)]
         first = layout.float_note(*notes[0][:2], ground)
         self.assertGreater(first[1], 120, "up")
         found = layout.float_notes(notes, ground)
@@ -168,7 +168,7 @@ class Laid(unittest.TestCase):
     def test_notes_with_no_room_for_all(self):
         ground = layout.Ground((0, 0, 100, 60), views=[(20, 10, 90, 50)])
         ways = tuple(itertools.product((1, -1), repeat=2))
-        self.assertEqual(layout.float_notes([([(50, 30, 2, ways)], "⌀.375 THRU", 3)] * 2, ground), [None, None])
+        self.assertEqual(layout.float_notes([([(50, 30, 2, ways)], "⌀.375 THRU", 3, False)] * 2, ground), [None, None])
         self.assertEqual(layout.float_notes([], ground), [])
 
     def test_a_label_finds_a_clear_spot(self):

@@ -14,7 +14,7 @@ import datetime
 import itertools
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import FreeCAD
 import Part
@@ -288,7 +288,18 @@ def set_sizes(page, level):
             notes.setdefault(round_.view, []).append(_note(page, round_)[1])
         for what in plan.remarks:
             notes.setdefault(what.view, []).append(hole_notes.remark(what, page.Inches))
-        return rows, _fit(page, shape, layout.rooms(rows, page.Inches, notes, more)), _look(page)
+        room = layout.rooms(rows, page.Inches, notes, more)
+        placed = _fit(page, shape, room)
+        if not page.Inches:  # a number along its line, past the low end: over it are the lines out to the others
+            low = min((name for name in placed.views if name != "Picture"),
+                      key=lambda name: placed.views[name].y - placed.views[name].height / 2)
+            longs = [(p.at, _read(page, p.at)) for p in plan.places if (p.view, p.way) == (low, "Y")]
+            short = [layout.wide(text) for long, text in longs if long * placed.scale < layout.wide(text) + 2 * layout.OVER]
+            under = max(short, default=0.0) + layout.TAIL + 2.0
+            if short and placed.views[low].y - placed.views[low].height / 2 - sheet.area[1] < under:
+                side = "under" if placed.third_angle else "above"  # first angle is laid out the other way up
+                placed = _fit(page, shape, replace(room, **{side: max(getattr(room, side), under)}))
+        return rows, placed, _look(page)
 
     def choose(seen):
         return drawing_ways.choose(wanted, names, lambda view, way: box[drawing_sizes.AXES[view]["XY".index(way)]], seen)
@@ -465,9 +476,10 @@ def _put_in_rows(page, view, way, sized, rows, taken, far=False, there=()):
         boxes.append(box)
         half, past = box[2 if way == "X" else 3] / 2, 0 if line.low < at < line.high and not arrows_out else layout.TAIL
         ends = min(line.low - past, at - half if at < line.low else at), max(line.high + past, at + half if at > line.high else at)
-        drawn.append(tuple((end, line.out) if way == "X" else (line.out, end) for end in ends))
+        where = layout.drawn_at(line, way, page.Inches)
+        drawn.append(tuple((end, where) if way == "X" else (where, end) for end in ends))
         for end, start in zip((line.low, line.high), starts or (side * other / 2,) * 2):
-            out.append(((end, start), (end, line.out)) if way == "X" else ((start, end), (line.out, end)))
+            out.append(((end, start), (end, where)) if way == "X" else ((start, end), (where, end)))
     return boxes, drawn, out
 
 
@@ -617,8 +629,10 @@ class _Thorough:
         self.ground.circles = [spot[:3] for note in notes for spot in note.spots if spot[2]]
         notes.sort(key=lambda note: note.inside)  # the one with the shortest way out first
         said = [self._said(note) for note in notes]
-        spots = layout.float_notes([([s[:4] for s in note.near], read, 2 * KINK if isinstance(
-            note.round, drawing_sizes.Remark) else layout.JOINT) for note, (_, read) in zip(notes, said)], self.ground)
+        remark = [isinstance(note.round, drawing_sizes.Remark) for note in notes]
+        spots = layout.float_notes([([s[:4] for s in note.near], read, 2 * KINK if is_one else layout.JOINT,
+                                     not (is_one or page.Inches)) for note, (_, read), is_one in zip(notes, said, remark)],
+                                   self.ground)
         self.ground.leaders += [spot[3] for spot in spots if spot]
         for note, words, spot in sorted(zip(notes, said, spots), key=lambda put: put[2] is None):
             self._put(note, *words, spot)

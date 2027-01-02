@@ -91,6 +91,8 @@ class Sheet:
             right = x > at[0]
             first = y + (1 if right else -1) * layout.LINE * (len(lines) - 1) / 2
             joint = (box[0] - 3 if right else box[2] + 3), first
+            if not page_level:  # ISO: the words are over a line, the leader at its near end
+                joint = (box[0] - 1.7 if right else box[2] + 1.7), box[1] - 1.3
             far = math.dist(at, joint)
             tip = tuple(a + (j - a) * edge.Curve.Radius * k / far for a, j in zip(at, joint))
             self.leaders.append((size, tip, joint))
@@ -238,6 +240,22 @@ class ClassRules(_Rules):
         FreeCAD.Units.setSchema(0)
         self.bracket()
         self.check(self.make(sizes="Thorough", sheet="A4", inches=False))
+
+    def metric(self, size, holes):
+        FreeCAD.Units.setSchema(0)
+        self.plate.Length, self.plate.Width, self.plate.Height = (side * INCH for side in size)
+        for x, y, across in holes:
+            self.bore(x, y, across)
+        return self.check(self.make(sizes="Thorough", sheet="A4", inches=False), angles=(14, 76))
+
+    def test_in_millimeters_a_short_sizes_number_has_room_under_the_lowest_view(self):
+        """Written along its line, it fits neither between its arrows nor over them, between the lines out to the others."""
+        there = self.metric((5.625, 4.375, 0.875), ((0.375, 2.375, 0.25), (2.375, 3.5, 0.375), (4.75, 2.375, 0.5),
+                                                    (3.5, 0.875, 0.25)))
+        self.assertGreater(there.views["Top"][1], layout.SHEETS["A4"].area[1] + 20)
+
+    def test_in_millimeters_a_leader_is_at_the_end_of_the_line_under_its_words(self):
+        self.metric((2.875, 1.5, 1.25), ((1.625, 1, 0.5), (2.125, 0.375, 0.375)))
 
     def test_holes_in_each_side(self):
         self.plate.Height = 2 * INCH
