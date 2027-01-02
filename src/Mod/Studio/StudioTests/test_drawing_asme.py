@@ -93,6 +93,19 @@ class Numbers(_Block):
             with self.subTest(inches=inches):
                 self.assertEqual(self.said(page, inches * INCH), said)
 
+    def test_the_sheet_keeps_its_units(self):
+        """Its title block says inches: switching the app to millimeters doesn't change its numbers, nor the other way."""
+        before = FreeCAD.Units.getSchema()
+        self.addCleanup(FreeCAD.Units.setSchema, before)
+        self.plate.Length = 2 * INCH
+        self.doc.recompute()
+        inch, metric = (self.make(sizes="Thorough", sheet=sheet, inches=sheet == "Letter") for sheet in ("Letter", "A4"))
+        for schema in (0, 3):  # millimeters, decimal inches
+            FreeCAD.Units.setSchema(schema)
+            self.doc.recompute()
+            with self.subTest(schema=schema):
+                self.assertEqual([drawing.sizes(page)[0].getText(True) for page in (inch, metric)], ["2.000", "50.8"])
+
     def test_millimeters(self):
         page = self.make(sizes="Basic", sheet="A4", inches=False)
         for value, said in ((0.5, "0.5"), (12.0, "12"), (12.25, "12.25")):

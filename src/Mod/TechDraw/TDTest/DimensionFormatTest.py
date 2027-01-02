@@ -40,6 +40,17 @@ class DimensionFormatTest(unittest.TestCase):
                 self.document.recompute()
                 self.assertEqual(self.dimension.getText(True), text)
 
+    def testUnitsOfTheSheet(self):
+        """%n is in inches and %m in millimeters, whatever units the user works in; %m: no zeros at the end"""
+        self.box.Length = self.box.Width = self.box.Height = 12.7
+        for schema in (0, 3):  # millimeters, decimal inches
+            FreeCAD.Units.setSchema(schema)
+            for spec, text in (("%.3n", ".500"), ("%.2m", "12.7"), ("2X %.1m THRU", "2X 12.7 THRU")):
+                with self.subTest(schema=schema, spec=spec):
+                    self.dimension.FormatSpec = spec
+                    self.document.recompute()
+                    self.assertEqual(self.dimension.getText(True), text)
+
 
 if __name__ == "__main__":
     unittest.main()

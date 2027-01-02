@@ -188,6 +188,20 @@ std::string DimensionFormatter::formatValue(const qreal value,
     asQuantity.getUserString(factor, unitText);
     std::string squareTag{"^2"};
 
+    // '%n' and '%m' name their own unit: a sheet that says it is in inches, or in millimeters,
+    // stays so whatever units the user works in
+    const QChar specLetter = formatSpecifier.isEmpty() ? QChar() : formatSpecifier.back().toLower();
+    if ((distanceMeasure || areaMeasure)
+        && (specLetter == QLatin1Char('n') || specLetter == QLatin1Char('m'))) {
+        const bool inches = specLetter == QLatin1Char('n');
+        factor = inches ? 25.4 : 1.0;
+        unitText = inches ? "in" : "mm";
+        if (areaMeasure) {
+            factor *= factor;
+            unitText += squareTag;
+        }
+    }
+
     if (unitText.empty()) {
         if (distanceMeasure) {
             unitText = Base::UnitsApi::getBasicLengthUnit();
@@ -354,8 +368,9 @@ std::string DimensionFormatter::getFormattedDimensionValue(const Format partial)
 // format the value using the formatSpec. Also, handle the non-standard format-
 // specifiers '%w', which works as %f but without trailing zeros
 // '%r', which round the value to the given precision,
-// and '%n', which works as %f but without the zero before the decimal point: an inch size
-// under 1 as ASME Y14.5 writes it (.250).
+// '%n', which works as %f but without the zero before the decimal point: an inch size
+// under 1 as ASME Y14.5 writes it (.250), always in inches,
+// and '%m', which works as %w, always in millimeters.
 QString DimensionFormatter::formatValueToSpec(const double value, QString formatSpecifier) const
 {
     QString formattedValue;
@@ -364,7 +379,7 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
         return QString::fromStdString(printfFormat(f.toStdString(), value));
     };
 
-    QRegularExpression wrRegExp(QStringLiteral("%(?<dec>.*)(?<spec>[wWrRnN])"));
+    QRegularExpression wrRegExp(QStringLiteral("%(?<dec>.*)(?<spec>[wWrRnNmM])"));
     QRegularExpressionMatch wrMatch = wrRegExp.match(formatSpecifier);
 
     if (! wrMatch.hasMatch()) {
@@ -377,7 +392,7 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
     QString spec = wrMatch.captured(QStringLiteral("spec")).toLower();
     QString dec = wrMatch.captured(QStringLiteral("dec"));
 
-    if (spec == QStringLiteral("w")) {
+    if (spec == QStringLiteral("w") || spec == QStringLiteral("m")) {
         formattedValue = format(QStringLiteral("%") + dec + QStringLiteral("f"), value);
         if (formattedValue.contains(QStringLiteral("."))){
             // First, cut trailing zeros
@@ -425,7 +440,7 @@ QString DimensionFormatter::formatValueToSpec(const double value, QString format
 bool DimensionFormatter::isNumericFormat(const QString& formatSpecifier) const
 {
     //printf double format spec
-    const QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgnwAEFGNW]"));
+    const QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgmnwAEFGMNW]"));
     QRegularExpressionMatch rxMatch;
     return formatSpecifier.indexOf(rxFormat, 0, &rxMatch) != -1;
 }
@@ -435,7 +450,7 @@ QStringList DimensionFormatter::getPrefixSuffixSpec(const QString& fSpec) const
 {
     QStringList result;
     //find the %x.y tag in FormatSpec
-    QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgnrwAEFGNRW]")); //printf double format spec
+    QRegularExpression rxFormat(QStringLiteral("%[+-]?[0-9]*\\.*[0-9]*[aefgmnrwAEFGMNRW]")); //printf double format spec
     QRegularExpressionMatch rxMatch;
     int pos = fSpec.indexOf(rxFormat, 0, &rxMatch);
     if (pos != -1)  {

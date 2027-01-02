@@ -238,7 +238,7 @@ class Sizes(_Part):
         said = [d.FormatSpec for d in drawing.sizes(page)]
         self.assertEqual(set(said), {"%.3n"})
         self.assertEqual({d.FormatSpec for d in drawing.sizes(self.make(sizes="Basic", sheet="A4", inches=False))},
-                         {"%.2w"})
+                         {"%.2m"})
 
 
 class ThoroughSizes(_Part):

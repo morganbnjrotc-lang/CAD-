@@ -39,6 +39,8 @@ pick a template, insert views, choose a scale, move them apart, then add each di
     numbers of a view's lines: after one more hole, one was across another hole;
   - the title block has the general tolerances, drawing number, revision, sheet size and projection symbol. What the user
     changes of the tolerances and their name is on their next drawing too.
+- **A sheet keeps its units**: its title block says inches or millimeters, so its numbers are in them whatever the app is
+  switched to later (`%.3n` and `%.2m`, docs/CORE_PATCHES.md). FreeCAD's own numbers follow the app.
 - **Sizes and notes go where drafting classes teach** (PLAN 7.6): widths between the front and the top, heights between
   the front and the right side, so the two views they belong to are read together; the top's depth on its left. All the
   sizes are placed first, then the notes: outside the views (`drawing_layout.float_note`), on a leader aimed at the

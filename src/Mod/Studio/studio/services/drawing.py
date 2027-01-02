@@ -320,7 +320,9 @@ def _leave_gap(size, inside=0.0):
 
 
 def _number(page):
-    return "%.3n" if page.Inches else "%.2w"  # %n: as %f, without the zero before the point (docs/CORE_PATCHES.md)
+    """Ours (docs/CORE_PATCHES.md): in inches with no zero before the point, or in millimeters with none at the end,
+    whatever units the app is in."""
+    return "%.3n" if page.Inches else "%.2m"
 
 
 def _note(page, round_):
