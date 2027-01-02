@@ -77,6 +77,23 @@ class DrawViewBalloonTest(unittest.TestCase):
         FreeCAD.ActiveDocument.recompute()
         self.assertTrue("Up-to-date" in balloon2.State)
 
+    def testDeletingAViewTakesWhatIsOnIt(self):
+        """Its balloons and dimensions go with it, and nothing else does"""
+        doc = FreeCAD.ActiveDocument
+        for name, view in (("Here", self.view1), ("There", self.view2)):
+            balloon = doc.addObject("TechDraw::DrawViewBalloon", name)
+            balloon.SourceView = view
+            self.page.addView(balloon)
+        size = doc.addObject("TechDraw::DrawViewDimension", "Size")
+        size.Type = "DistanceX"
+        size.References2D = [(self.view1, ("Edge0",))]
+        self.page.addView(size)
+        doc.recompute()
+        doc.removeObject(self.view1.Name)
+        self.assertEqual([doc.getObject(name) for name in ("View", "Here", "Size")], [None] * 3)
+        self.assertIsNotNone(doc.getObject("There"))
+        self.assertEqual([view.Name for view in self.page.getAllViews()], ["View001", "There"])
+
 
 if __name__ == "__main__":
     unittest.main()
