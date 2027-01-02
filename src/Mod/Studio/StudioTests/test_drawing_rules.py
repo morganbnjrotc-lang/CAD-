@@ -101,7 +101,8 @@ class Sheet:
             return
         points = self._ends(size, view)
         if not page_level:  # ISO: the number is over its line
-            x, y = (x, y - 3.5) if size.Type == "DistanceX" else (x + 3.5, y)
+            under = 3.5 + layout.LINE * (len(lines) - 1) / 2
+            x, y = (x, y - under) if size.Type == "DistanceX" else (x + under, y)
         for p in points:
             past = [layout.OVERHANG * math.copysign(1, a) for a in (size.X.Value, size.Y.Value)]  # a little past the size's line
             end = (p[0], y + past[1]) if size.Type == "DistanceX" else (x + past[0], p[1])
@@ -122,7 +123,7 @@ class Sheet:
         ends, (x, y) = self._ends(size, size.References2D[0][0]), drawing.center(size.References2D[0][0])
         low, high = sorted(end["XY".index(way)] for end in ends)
         at = x + size.X.Value if way == "X" else y + size.Y.Value
-        along = 5.0 if level and way == "Y" else layout.wide(size.getText(True))
+        along = 5.0 + layout.LINE * size.getText(True).count("\n") if level and way == "Y" else layout.wide(size.getText(True))
         room = high - low if not low < at < high else 2 * min(at - low, high - at)  # beside the number, on its shorter side
         return room < along + 2 * (layout.ARROW if level else layout.OVER)
 

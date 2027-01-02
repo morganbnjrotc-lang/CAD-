@@ -19,6 +19,7 @@ import Part
 
 from studio.services import drawing, flat_pattern, hole_notes, metals
 from studio.services import drawing_layout as layout
+from studio.services.drawing_numbers import USUAL, Numbers
 
 V = FreeCAD.Vector
 GROUP = "Drawing"
@@ -67,8 +68,9 @@ class BendLabels:
         obj.addProperty("App::PropertyLink", "Bends", GROUP, "The bend lines they are on")
         obj.addProperty("App::PropertyLink", "Of", GROUP, "The view they are on")
         obj.addProperty("App::PropertyBool", "Inches", GROUP, "Radii in inches")
+        obj.addProperty("App::PropertyString", "Numbers", GROUP, "How they are written")
         obj.addProperty("App::PropertyBool", "NoteBelow", GROUP, "What is said of the sheet is under the view")
-        obj.Bends, obj.Of, obj.Inches = page.Bends, page.FlatView, page.Inches
+        obj.Bends, obj.Of, obj.Inches, obj.Numbers = page.Bends, page.FlatView, page.Inches, page.Numbers
         obj.ScaleType, obj.Scale = "Custom", 1.0
 
     def execute(self, obj):
@@ -105,7 +107,7 @@ def _spots(labels):
     holes = [V((at.x - size[0] / 2) * scale, (at.y - size[1] / 2) * scale, 0) for at in _holes(bends)]
     found = []
     for start, end, angle, radius, up in zip(bends.Starts, bends.Ends, bends.Angles, bends.Radii, bends.Ups):
-        said = f"{'UP' if up else 'DOWN'} {angle:.4g}° R{hole_notes.number(radius, labels.Inches)}"
+        said = f"{'UP' if up else 'DOWN'} {angle:.4g}° R{Numbers.of(labels).said(radius)}"
         a, b = (V((p.x - size[0] / 2) * scale, (p.y - size[1] / 2) * scale, 0) for p in (start, end))
         along = (b - a).normalize()
         if along.x < -1e-6 or abs(along.x) <= 1e-6 and along.y < 0:
@@ -154,7 +156,7 @@ def _svg(labels):
     scale = labels.Of.Scale
     long, wide = (side * scale for side in _flat_size(labels.Bends))
     w, h = long + 2 * PAD, wide + 2 * PAD
-    note = f"{hole_notes.number(labels.Bends.Thickness.Value, labels.Inches)} THICK, RADII ARE INSIDE"
+    note = f"{Numbers.of(labels).said(labels.Bends.Thickness.Value)} THICK, RADII ARE INSIDE"
     words = [(s.said, s.x, s.y, s.turn) for s in _spots(labels)]
     words.append((note, 0.0, (wide / 2 + layout.NOTE / 2) * (-1 if labels.NoteBelow else 1), 0.0))
     drawn = "".join(
@@ -186,7 +188,7 @@ def can(source):
         return False
 
 
-def make(source, sheet="Letter", inches=True, sizes="Thorough", words=None):
+def make(source, sheet="Letter", inches=True, sizes="Thorough", words=None, numbers=USUAL):
     """A drawing of `source`'s flat pattern (a part, or its flat pattern) on `sheet`: its TechDraw page."""
     part, flat = _part(source)
     flat_pattern.sheet(part, metals.k_for(part)).flat()  # says what is wrong before anything is made
@@ -200,7 +202,7 @@ def make(source, sheet="Letter", inches=True, sizes="Thorough", words=None):
     BendLines(bends, flat)
     bends.Label, bends.Visibility = f"{part.Label}, bend lines", False
     doc.recompute([flat, bends])
-    page = drawing.blank(doc, [flat], sheet, f"{part.Label} flat pattern", inches)
+    page = drawing.blank(doc, [flat], sheet, f"{part.Label} flat pattern", inches, numbers)
     page.addProperty("App::PropertyLinkHidden", "FlatView", GROUP, "Its view of the flat pattern")
     page.addProperty("App::PropertyLinkHidden", "Bends", GROUP, "Its bend lines")
     page.addProperty("App::PropertyLinkHidden", "Labels", GROUP, "What it says of each bend")

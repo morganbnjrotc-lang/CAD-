@@ -19,22 +19,13 @@ import FreeCAD
 
 from studio.services import drawing_layout as layout
 from studio.services import drawing_sizes
+from studio.services.drawing_numbers import Numbers
 
 GROUP = "Drawing"
-INCH = 25.4
 ACROSS, DEEP, BORE, SINK, DEGREES = "⌀", "↧", "⌴", "⌵", "°"
 NEAR = 0.01  # mm: a face's middle is this near to the hole it is of
 CHANGED = "THE PART HAS CHANGED: SOME SIZES MAY BE MISSING OR WRONG. CLICK DRAWING, THEN LAY OUT AGAIN."
 SIGN = 210.0, 5.0  # mm on paper: how wide and high the room for those words is
-
-
-def number(value, inches):
-    """A size in words. Inches: no zero before the point, three decimals, as many as its tolerance has (ASME Y14.5); an
-    exact half goes to the even digit, as TechDraw's %n has it: .062, .188. Millimeters: the zero, and none at the end."""
-    if inches:
-        text = f"{round(value / INCH, 7):.3f}"
-        return text[1:] if text.startswith("0.") else text
-    return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
 def times(many, inches):
@@ -42,33 +33,34 @@ def times(many, inches):
     return f"{many}{'X' if inches else '×'} " if many > 1 else ""
 
 
-def said(round_, inches, across=None):
-    """The note of a drawing_sizes.Round that is a hole; `across`: what stands for its diameter's number."""
-    hole, thread = round_.hole, round_.thread
-    wide = f"{ACROSS}{across or number(2 * round_.radius, inches)}"
-    deep = "THRU" if hole.depth is None else f"{DEEP}{number(hole.depth, inches)}"
+def said(round_, numbers, across=None):
+    """The note of a drawing_sizes.Round that is a hole, its `numbers` (a drawing_numbers.Numbers) as the sheet has them;
+    `across`: what stands for its diameter's."""
+    hole, thread, inches, number = round_.hole, round_.thread, numbers.inches, numbers.said
+    wide = f"{ACROSS}{across or number(2 * round_.radius)}"
+    deep = "THRU" if hole.depth is None else f"{DEEP}{number(hole.depth)}"
     name = thread and (thread.name if inches else thread.name.replace("X", "×"))
     if thread is None:
         lines = [f"{wide} {deep}"]
     elif thread.depth is None or hole.depth is not None and thread.depth >= hole.depth - 1e-3:
         lines = [f"{name} {deep}"]
     else:
-        lines = [f"{wide} {deep}", f"{name} {DEEP}{number(thread.depth, inches)}"]
+        lines = [f"{wide} {deep}", f"{name} {DEEP}{number(thread.depth)}"]
     lines[0] = times(len(round_.at), inches) + lines[0]
     if hole.bore:
-        lines.append(f"{BORE}{ACROSS}{number(hole.bore[0], inches)} {DEEP}{number(hole.bore[1], inches)}")
+        lines.append(f"{BORE}{ACROSS}{number(hole.bore[0])} {DEEP}{number(hole.bore[1])}")
     if hole.sink:
-        lines.append(f"{SINK}{ACROSS}{number(hole.sink[0], inches)} {'X' if inches else '×'} "
+        lines.append(f"{SINK}{ACROSS}{number(hole.sink[0])} {'X' if inches else '×'} "
                      f"{hole.sink[1]:.4g}{DEGREES}")
     lines[-1] += " FAR SIDE" if hole.far else ""
     if round_.even:
-        lines.append(f"EQUALLY SPACED ON {ACROSS}{number(round_.ring, inches)} B.C.")  # their bolt circle
+        lines.append(f"EQUALLY SPACED ON {ACROSS}{number(round_.ring)} B.C.")  # their bolt circle
     return "\n".join(lines)
 
 
-def remark(what, inches):
+def remark(what, numbers):
     """A drawing_sizes.Remark in words: 4X .125 X 45°, ↧.250."""
-    size = number(what.size, inches)
+    size, inches = numbers.said(what.size), numbers.inches
     many = times(len(what.faces), inches)
     return f"{many}{size} {'X' if inches else '×'} 45{DEGREES}" if what.kind == drawing_sizes.CHAMFER else f"{many}{DEEP}{size}"
 
@@ -81,13 +73,16 @@ class HoleNotes:
         obj.addProperty("App::PropertyLinkGlobal", "Of", GROUP, "The part")
         obj.addProperty("App::PropertyStringList", "Views", GROUP, "The drawing's views")
         obj.addProperty("App::PropertyBool", "Inches", GROUP, "Sizes in inches")
+        obj.addProperty("App::PropertyString", "Numbers", GROUP, "How they are written")
         obj.addProperty("App::PropertyLink", "Bends", GROUP, "A flat pattern's bend lines")
         obj.addProperty("App::PropertyLinkSubGlobal", "Every", GROUP, "Each hole of the part")
         obj.addProperty("App::PropertyStringList", "Needs", GROUP, "Which sizes the part needed when it was drawn")
         obj.addProperty("App::PropertyBool", "OutOfDate", GROUP, "The part needs others now")
         obj.addProperty("App::PropertyString", "Notice", GROUP, "What the sheet says then")
         obj.addProperty("App::PropertyLinkHidden", "Sign", GROUP, "Where it says so")
-        obj.Of, obj.Views, obj.Inches = page.DrawingOf[0], views, page.Inches
+        obj.Of, obj.Views = page.DrawingOf[0], views
+        numbers = Numbers.of(page)
+        obj.Inches, obj.Numbers = numbers.inches, numbers.kind
         obj.Bends = getattr(page, "Bends", None)
         obj.Notice = _notice(False)
 
@@ -104,7 +99,7 @@ class HoleNotes:
             _, (name,) = getattr(obj, f"Hole{n}")
             round_, _ = _round_of(shape, name, rounds)
             if round_ is not None:  # gone: so is its size's circle, and FreeCAD marks that one
-                setattr(obj, f"Note{n}", said(round_, obj.Inches))
+                setattr(obj, f"Note{n}", said(round_, Numbers.of(obj)))
             n += 1
         self._remarks(obj, shape, found)
         if hasattr(obj, "Needs"):  # not on a drawing from before it
@@ -124,7 +119,7 @@ class HoleNotes:
                 face = None
             what = next((w for w in there if face is not None and any(face.isSame(f) for f in w.faces)), None)
             if what is not None:
-                setattr(obj, f"Remark{n}", remark(what, obj.Inches))
+                setattr(obj, f"Remark{n}", remark(what, Numbers.of(obj)))
                 was = getattr(obj, f"AtX{n}"), getattr(obj, f"AtY{n}")
                 spots = [_from_middle(shape, what.view, at) for at in what.at]
                 if spots:
@@ -233,8 +228,9 @@ def tie(page, whole, wanted, sized, remarked=()):
         obj.addProperty("App::PropertyLinkSubGlobal", f"Hole{n}", GROUP, "One of the holes")
         obj.addProperty("App::PropertyString", f"Note{n}", GROUP, "What the drawing says of it")
         setattr(obj, f"Hole{n}", (page.DrawingOf[0], [called(round_.faces[round_.at.index(at)])]))
-        setattr(obj, f"Note{n}", said(round_, page.Inches))
-        size.Arbitrary, size.FormatSpec = True, said(round_, page.Inches)
+        words = said(round_, Numbers.of(page))
+        setattr(obj, f"Note{n}", words)
+        size.Arbitrary, size.FormatSpec = True, words
         size.setExpression("FormatSpec", f"{obj.Name}.Note{n}")
     for n, (note, what) in enumerate(remarked, 1):
         obj.addProperty("App::PropertyLinkSubGlobal", f"Face{n}", GROUP, "A chamfer, or a pocket's floor")

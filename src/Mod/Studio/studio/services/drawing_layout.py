@@ -29,6 +29,7 @@ ARROW = 5.0  # an arrow in its line, and a little of the line
 TAIL = 7.0  # an arrow's line past the end of a size too short to hold it: twice TechDraw's arrow
 OVERHANG = 2.8  # the lines out to a size run on past it
 OVER = 1.0  # a line under its number (millimeters) is this much longer at each end, or its arrows turn about
+IN_THE_WAY = 1000  # what it costs a number to be on something: more than any place clear of all
 LEAD = 10.0  # from a view to the notes beside it
 UNDER, RUN = 3.8, 1.7  # millimeters (ISO): from the middle of words down to the line under them, and how far that runs past
 JOINT = 3.0  # the level end of a leader, beside its words
@@ -39,7 +40,7 @@ THUMB = 30.0  # the least the picture gets beside notes
 EM = 6.64  # mm: TechDraw's letters 5 mm high, and how wide each is for that
 WIDTHS = {"0": .468, "1": .342, "2": .466, "3": .48, "4": .513, "5": .497, "6": .495, "7": .478, "8": .516, "9": .503,
           ".": .201, "⌀": .668, "⌴": 1.068, "⌵": 1.024, "↧": .526, "°": .391, " ": .435, "-": .465, "/": .491,
-          "×": .467, "I": .221, "E": .49, "L": .492, "C": .49, "F": .49}
+          "×": .467, "[": .266, "]": .266, "m": .642, "n": .494, "i": .218, "I": .221, "E": .49, "L": .492, "C": .49, "F": .49}
 NOTE = 9.0  # over a flat pattern, for what is said of it
 
 
@@ -114,10 +115,12 @@ ONE_ROW = Rooms(ROOM, ROOM, ROOM, ROOM)
 AIR = 4.0  # where a view has no sizes: its center lines run out
 
 
-def row(way, level=False):
-    """How far apart the rows of sizes across ("X") or up ("Y") a view are; `level`: every number is read from the
-    bottom of the sheet."""
-    return LEVEL_ROW if level and way == "Y" else ROW
+def row(way, level=False, texts=()):
+    """How far apart the rows of sizes across ("X") or up ("Y") a view are, which say `texts`; `level`: every number is
+    read from the bottom of the sheet, and the widest beside a view is clear of the lines out to the next row."""
+    if level and way == "Y":
+        return max(LEVEL_ROW, max(map(wide, texts), default=0.0) / 2 + OVERHANG + 0.5)
+    return ROW + max(map(high, texts), default=HIGH) - HIGH
 
 
 def wide(said):
@@ -131,10 +134,11 @@ def high(said):
 
 def rooms(rows, level=False, notes=None, more=None):
     """Room for so many rows on each of SIDES ({side: how many}), on the far side ({(*side, True): how many}), and for
-    `notes` ({view: [words]}); `more`: how much farther out than usual a side's rows start, for wide numbers."""
+    `notes` ({view: [words]}); `more`, for large numbers: {side: (how much farther out than usual its rows start, how far
+    apart they are)}."""
     def deep(view, way, *far):
-        many, out = rows.get((view, way, *far), 0), (more or {}).get((view, way, *far), 0.0)
-        return ((LEVEL_ROOM if level and way == "Y" else ROOM) + row(way, level) * (many - 1) + 2 * out) if many else 0.0
+        many, (out, apart) = rows.get((view, way, *far), 0), (more or {}).get((view, way, *far), (0.0, row(way, level)))
+        return ((LEVEL_ROOM if level and way == "Y" else ROOM) + apart * (many - 1) + 2 * out) if many else 0.0
 
     def widest(*views):
         return max((wide(said) for view in views for said in (notes or {}).get(view, ())), default=0.0)
@@ -170,17 +174,19 @@ def trimmed(rows, sheet, level=False, more=None):
 
 @dataclass(frozen=True)
 class Line:
-    """A size's line beside a view: from `low` to `high` along it, `out` from the view's middle, its number `wide`."""
+    """A size's line beside a view: from `low` to `high` along it, `out` from the view's middle, its number `wide` and
+    `tall`."""
 
     low: float
     high: float
     out: float
     wide: float
+    tall: float = HIGH
 
 
 def _along(line, way, level):
     """How much of its line a number takes."""
-    return line.wide if way == "X" or not level else HIGH
+    return line.wide if way == "X" or not level else line.tall
 
 
 def need(line, way, level):
@@ -196,13 +202,14 @@ def arrows_out(line, at, way, level):
 
 def drawn_at(line, way, level):
     """How far out its line is: through its number, or (not `level`) under it, as the number reads."""
-    return line.out if level else line.out + (-UNDER if way == "X" else UNDER)
+    under = UNDER + (line.tall - HIGH) / 2
+    return line.out if level else line.out + (-under if way == "X" else under)
 
 
 def number_box(line, at, way, level):
     """(x, y, width, height) of its number, `at` along it."""
     along = _along(line, way, level)
-    across = line.wide + HIGH - along
+    across = line.wide + line.tall - along
     return (at, line.out, along, across) if way == "X" else (line.out, at, across, along)
 
 
@@ -210,22 +217,47 @@ def _overlap(one, other):
     return abs(one[0] - other[0]) < (one[2] + other[2]) / 2 and abs(one[1] - other[1]) < (one[3] + other[3]) / 2
 
 
-def numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf), drawn=()):
-    """Where along each of `lines`, nearest row first, its number goes: the middle, moved off the other numbers, off
-    `taken` (boxes as number_box gives them) and off the lines that run out past it to the farther rows; the middle with
-    its arrows outside (`arrows_out`) where only the number fits; past its arrows where that doesn't, on the sheet, which
-    `ends` there along the lines, and off the lines `drawn` there before ((x, y), (x, y)), of sizes the other way."""
-    spots, taken = [], list(taken)
-    for line in lines:
+def numbers(lines, way, level, *there):
+    """Where the numbers go: see `place_numbers`."""
+    return place_numbers(lines, way, level, *there)[1]
+
+
+def place_numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf), drawn=()):
+    """Where along each of `lines`, nearest row first, its number goes: the middle, moved off the other numbers, off `taken`
+    (boxes as number_box gives them) and off the lines that run out past it to the farther rows; the middle with its arrows
+    outside (`arrows_out`) where only the number fits; past its arrows where that doesn't, on the sheet, which `ends` there
+    along the lines, and off the lines `drawn` there before ((x, y), (x, y)), of sizes the other way. One that finds no
+    clear place past those before it goes first, and they find theirs round it. (how bad it is, IN_THE_WAY or more if one
+    is on something, [where])."""
+    order, tried, best = list(range(len(lines))), set(), None
+    while tuple(order) not in tried and len(tried) <= 3 * len(lines):
+        tried.add(tuple(order))
+        found = _numbers_in(order, lines, way, level, taken, ends, drawn)
+        cost = sum(one[0] for one in found.values())
+        if best is None or cost < best[0] - 1e-9:
+            best = cost, [found[n][1] for n in range(len(lines))]
+        missed = next((n for n in order if found[n][0] >= IN_THE_WAY), None)
+        if missed is None:
+            break
+        order.remove(missed)
+        order.insert(0, missed)
+    return best
+
+
+def _numbers_in(order, lines, way, level, taken, ends, drawn):
+    """`numbers`, one after another in `order`: {which line: (how bad its place is, where along it)}."""
+    spots, taken = {}, list(taken)
+    for line in (lines[n] for n in order):
         half = _along(line, way, level) / 2
-        past = [end for other in lines if abs(other.out) > abs(line.out) or other.out != line.out and not level
-                and abs(other.out - line.out) < ROW + 1 for end in (other.low, other.high)  # over its line: near the next
+        side, deep = math.copysign(1, line.out), number_box(line, 0, way, level)[3 if way == "X" else 2]
+        past = [end for other in lines if abs(other.out) > abs(line.out) or other.out != line.out  # or ends in its row
+                and side * drawn_at(other, way, level) + OVERHANG > abs(line.out) - deep / 2 for end in (other.low, other.high)
                 if min(abs(end - line.low), abs(end - line.high)) > 0.01]  # its own: between them there is room, or not
         free = (line.high - line.low - need(line, way, level)) / 2
         middle = (line.low + line.high) / 2
         fits = (line.high - line.low) / 2 - half - (0.5 if not level else BESIDE if way == "X" else 0.17)  # HIGH has its own air
         ways = [(abs(n) * 0.1 + (20 if abs(n) > free else 0), middle + n) for n in range(-int(fits), int(fits) + 1)] if fits >= 0 else []
-        for n in range(30):  # past the start first across a view, past the end up it
+        for n in range(80):  # past the start first across a view, past the end up it; past all the others if need be
             off = half + TAIL + 1.5 + n
             ways += [(50 + n + (way == "Y"), line.low - off), (50 + n + (way == "X"), line.high + off)]
 
@@ -237,13 +269,14 @@ def numbers(lines, way, level, taken=(), ends=(-math.inf, math.inf), drawn=()):
             own = tuple((end, where) if way == "X" else (where, end) for end in out)
             hits = 0 if choice[0] < 20 else sum(_in_box(own, (a - b / 2, c - d / 2, a + b / 2, c + d / 2)) for a, c, b, d in taken)
             through = sum(out[0] < end < line.low or line.high < end < out[1] for end in past)
-            return (choice[0] + 1000 * sum(_overlap(box, other) for other in taken) + 1000 * hits + 15 * through
-                    + 1000 * sum(_in_box(other, (x - w / 2, y - h / 2, x + w / 2, y + h / 2)) for other in drawn)
-                    + 1000 * sum(abs(end - choice[1]) < half + 0.5 for end in past)
-                    + 1000 * (not ends[0] + half <= choice[1] <= ends[1] - half))
+            bad = (sum(_overlap(box, other) for other in taken) + hits + (not ends[0] + half <= choice[1] <= ends[1] - half)
+                   + sum(_in_box(other, (x - w / 2, y - h / 2, x + w / 2, y + h / 2)) for other in drawn)
+                   + sum(abs(end - choice[1]) < half + 0.5 for end in past))
+            return choice[0] + 15 * through + IN_THE_WAY * bad
 
-        spots.append(min(ways, key=cost)[1])
-        taken.append(number_box(line, spots[-1], way, level))
+        worst, (_, at) = min(((cost(choice), choice) for choice in ways), key=lambda one: one[0])
+        spots[order[len(spots)]] = worst, at
+        taken.append(number_box(line, at, way, level))
     return spots
 
 

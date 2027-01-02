@@ -3,7 +3,7 @@
 
 Insert › Drawing on a part or an assembly (picked, or everything in view): a sheet opens with its views laid out, its
 sizes on (all a shop needs for one part, the overall ones for several) and its title block filled in. The panel picks
-the sheet and how many sizes go on, and saves a PDF.
+the sheet, how many sizes go on and how their numbers are written, and saves a PDF.
 A sheet metal part gets a second button, Draw Its Flat Pattern: a sheet of its own to cut and bend from.
 OK keeps the drawing as one step to undo, Cancel takes it away. With a drawing open, or picked in the model tree, the
 same button opens its panel again.
@@ -20,6 +20,7 @@ from studio.services import drawing as service
 from studio.services import drawing_layout as layout
 from studio.services import flat_drawing, flat_pattern
 from studio.services import icons as icon_service
+from studio.services.drawing_numbers import BEST, TWO, USUAL, Numbers
 from studio.services.settings import Setting, Settings
 
 SHEET = Setting("Drawing/Sheet", "")  # none picked yet: Letter or A4, by the units
@@ -27,6 +28,13 @@ WORDS = {True: Setting("Drawing/WordsInches", ""), False: Setting("Drawing/Words
 KEPT = ("DrawnBy", "Tolerances", "Angles", "Standard")  # the title block's words their next drawing has too
 SIZES = (("None", "No sizes"), ("Basic", "Overall sizes"),
          ("Thorough", "Everything to make it"))
+NUMBERS = {True: ((USUAL, "Three decimals: .125"), (TWO, "Two decimals: .12"), (BEST, "Best fit: .125 [1/8]")),
+           False: ((USUAL, "Up to two decimals: 12.7"), (BEST, "Best fit: 12.7 [1/2]"))}
+NUMBERS_TIP = {
+    True: "Three decimals: what a shop expects. Two decimals: as many drafting classes ask; the title block's looser .XX "
+          "tolerance goes for them. Best fit: three, and after a size within .001 of a fraction (to 64ths) or of a "
+          "whole or half millimeter, that in brackets",
+    False: "Best fit: a size within .025 mm of a fraction of an inch (to 64ths) has that after it in brackets"}
 _panel = None
 
 
@@ -201,6 +209,13 @@ class DrawingPanel:
         self.sizes.setCurrentIndex(self.sizes.findData(self.page.Sizes))
         self.sizes.currentIndexChanged.connect(self._sizes_changed)
         rows.addRow("Sizes", self.sizes)
+        self.numbers = QtWidgets.QComboBox(objectName="drawingNumbers")
+        for kind, said in NUMBERS[self.page.Inches]:
+            self.numbers.addItem(said, kind)
+        self.numbers.setToolTip(NUMBERS_TIP[self.page.Inches])
+        self.numbers.setCurrentIndex(self.numbers.findData(Numbers.of(self.page).kind))
+        self.numbers.currentIndexChanged.connect(self._numbers_changed)
+        rows.addRow("Numbers", self.numbers)
         self.fit_button = QtWidgets.QPushButton("Lay Out Again", objectName="drawingFit")
         self.fit_button.setToolTip("Fits the views to the sheet at the largest scale that will go, after the part "
                                    "has changed size or views were moved")
@@ -221,6 +236,7 @@ class DrawingPanel:
         return form
 
     def _say(self):
+        self.numbers.setEnabled(self.page.Sizes != "None" or service.is_flat(self.page))  # else there are none
         scale = next(iter(service.views(self.page).values())).Scale
         size = "full size" if scale == 1 else f"{round(scale)} times its size" if scale > 1 \
             else f"1/{round(1 / scale)} of its size"
@@ -248,6 +264,10 @@ class DrawingPanel:
 
     def _sizes_changed(self, *_):
         service.set_sizes(self.page, self.sizes.currentData())
+        self._done()
+
+    def _numbers_changed(self, *_):
+        service.set_numbers(self.page, self.numbers.currentData())
         self._done()
 
     def lay_out(self):

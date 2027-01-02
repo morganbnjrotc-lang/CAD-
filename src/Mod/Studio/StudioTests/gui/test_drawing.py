@@ -13,7 +13,7 @@ import Part
 
 from StudioTests.gui.sketch_input import settle
 from StudioTests.gui.test_sheet_metal import INCH, _Plate
-from studio.services import drawing, flange
+from studio.services import drawing, drawing_layout, flange
 from studio.services.settings import Settings
 from studio.shell import drawing as shell
 
@@ -94,6 +94,54 @@ class DrawingTool(_Plate):
         panel = self.start()
         self.assertFalse(panel.new, "the drawing in front gets its panel again")
         self.assertEqual(panel.sheet.currentData(), "Tabloid")
+
+    def test_how_numbers_are_written(self):
+        """PLAN 7.7: three decimals until someone says otherwise, on the next drawing too."""
+        panel = self.start()
+        self.assertEqual([panel.numbers.itemText(n) for n in range(panel.numbers.count())],
+                         ["Three decimals: .125", "Two decimals: .12", "Best fit: .125 [1/8]"])
+        said = lambda: {d.getText(True) for d in drawing.sizes(panel.page)}  # noqa: E731
+        self.assertEqual(panel.numbers.currentIndex(), 0)
+        self.assertEqual(said(), {"3.000", "2.000", ".125"})
+        for n, expected in ((1, {"3.00", "2.00", ".12"}), (2, {"3.000", "2.000", ".125\n[1/8]"})):
+            panel.numbers.setCurrentIndex(n)
+            settle(300)
+            self.assertEqual(said(), expected)
+        panel.sizes.setCurrentIndex(0)
+        self.assertFalse(panel.numbers.isEnabled(), "no sizes, no numbers")
+        panel.sizes.setCurrentIndex(1)
+        self.assertTrue(panel.numbers.isEnabled())
+        panel.accept()
+        settle(200)
+        panel = self.start()
+        self.assertEqual(panel.numbers.currentData(), "BestFit", "the drawing in front gets its panel again")
+        panel.accept()
+        settle(200)
+        FreeCADGui.getMainWindow().centralWidget().activeSubWindow().close()
+        settle(200)
+        FreeCADGui.Selection.addSelection(self.body)
+        panel = self.start()
+        self.assertTrue(panel.new)
+        self.assertEqual(panel.numbers.currentData(), "Usual", "a new one starts as ever")
+
+    def test_a_number_on_two_lines(self):
+        """Beside a view what it is close to is under it: as large as the layout has it, its line and arrows off it."""
+        self.plate.Height = 1.5 * INCH
+        self.doc.recompute()
+        page = drawing.make([self.body], sizes="Basic", numbers="BestFit")
+        self.doc.recompute()
+        page.ViewObject.show()
+        settle(1000)
+        size = next(d for d in drawing.sizes(page) if d.Label == "High")
+        self.assertEqual(size.getText(True), "1.500\n[1 1/2]")
+        line = [sorted((p[1], q[1])) for p, q in self.lines_drawn(page)
+                if max(abs(p[0] - size.X.Value), abs(q[0] - size.X.Value)) < 0.05]
+        half = 0.75 * INCH * size.References2D[0][0].Scale
+        below, above = max(y for _, y in line if y < 0), min(y for y, _ in line if y > 0)
+        self.assertAlmostEqual(max(y for _, y in line), half, delta=0.1, msg=f"its arrows are at its ends: {line}")
+        self.assertAlmostEqual(above, -below, delta=0.5)
+        self.assertGreater(above - below, drawing_layout.LINE + 3, "through its words")
+        self.assertLess(above - below, drawing_layout.high("a\nb") + 2)
 
     def test_thorough_sizes(self):
         """PLAN 7.3: they name what is drawn, which FreeCAD finds in the background."""

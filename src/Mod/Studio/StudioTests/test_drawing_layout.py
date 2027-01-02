@@ -149,6 +149,18 @@ class Laid(unittest.TestCase):
         (a, b, w, h), (c, d, u, v) = taken[0], layout.number_box(line, up, "Y", True)
         self.assertTrue(abs(a - c) >= (w + u) / 2 or abs(b - d) >= (h + v) / 2)
 
+    def test_a_number_makes_way_for_the_next_with_no_other(self):
+        """Beside a 3 in plate: both on two lines, .875's with nowhere to go but between its ends."""
+        said = {0.75: ".750\n[3/4]", 0.875: ".875\n[7/8]", 1.75: "1.750\n[1 3/4]", 2.0: "2.000", 2.5: "2.500\n[2 1/2]", 3.0: "3.000"}
+        apart = layout.row("Y", True, said.values())
+        lines = [layout.Line(0, at * 25.4, -12 - apart * n, layout.wide(text), layout.high(text))
+                 for n, (at, text) in enumerate(said.items())]
+        taken = [(-26, -11, 30, 6)]  # a size's under the view, out past its start
+        boxes = [layout.number_box(line, at, "Y", True) for line, at in zip(lines, layout.numbers(lines, "Y", True, taken))]
+        for one, other in itertools.combinations(boxes + taken, 2):
+            self.assertFalse(abs(one[0] - other[0]) < (one[2] + other[2]) / 2 and abs(one[1] - other[1]) < (one[3] + other[3]) / 2,
+                             (one, other))
+
     def test_notes_make_way_for_the_one_with_no_other(self):
         """A view with its sizes to the left and no room over it. The low hole's leader, drawn first, runs up across the
         only way the high one's has."""

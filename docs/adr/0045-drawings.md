@@ -41,13 +41,24 @@ pick a template, insert views, choose a scale, move them apart, then add each di
     changes of the tolerances and their name is on their next drawing too.
 - **A sheet keeps its units**: its title block says inches or millimeters, so its numbers are in them whatever the app is
   switched to later (`%.3n` and `%.2m`, docs/CORE_PATCHES.md). FreeCAD's own numbers follow the app.
+- **How numbers are written is the drawing's own choice** (PLAN 7.7, `drawing_numbers`): three decimals in inches, which
+  every new drawing starts with; two, as many classes ask, under the title block's looser .XX tolerance; or the best fit,
+  three and a second measure in brackets where there is one.
+  - **Close to** is a thousandth of an inch at most, the nearer of a fraction to 64ths and a whole or half millimeter.
+    Wider, a quarter and more of all sizes would get one by chance, and a shop might make it. A round number of inches
+    (1.300) gets no metric one: 33 mm is chance. A whole inch says it itself.
+  - Brackets are what ASME Y14.5 has for the other unit; the title block says they are for reference. A sheet in
+    millimeters has only inches in them, and says that.
+  - TechDraw writes a size's (`%.3n [%b]`), so that it follows the part, Studio a note's. Beside a view it is on a second
+    line, where a wide number would be in the next row; rows are as far apart as their numbers need.
 - **Sizes and notes go where drafting classes teach** (PLAN 7.6): widths between the front and the top, heights between
   the front and the right side, so the two views they belong to are read together; the top's depth on its left. All the
   sizes are placed first, then the notes: outside the views (`drawing_layout.float_note`), on a leader aimed at the
   circle's middle, 45 degrees if it can be, 30 to 60 if not, up rather than down. It may cross a line out to a size, at a
   cost; never a size's own line, another leader or words. `Ground` is what is on the sheet so far. A note that finds no
   way out past the others goes first, and they go round it (`float_notes`): one by one in a fixed order, a twelfth of
-  random parts had a note on the part. Where a leader has no way out at all, the note goes to the clearest spot near its
+  random parts had a note on the part. Numbers in their rows do the same (`drawing_layout.place_numbers`), those up a view
+  before those across it if that is the way all fit, off the numbers of the views placed before. Where a leader has no way out at all, the note goes to the clearest spot near its
   hole rather than being left out.
 - **Each thing is sized in the view that shows it** (`drawing_ways`). `drawing_sizes` says what needs a size and in which
   views it could go; only the finished views know which lines are in sight, so the sheet is laid out as if all were, looked

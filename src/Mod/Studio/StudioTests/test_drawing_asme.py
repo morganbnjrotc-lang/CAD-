@@ -12,7 +12,7 @@ import FreeCAD
 import Part
 
 from StudioTests.test_drawing import _Part
-from studio.services import center_lines, drawing, drawing_layout, hole_notes
+from studio.services import center_lines, drawing, drawing_layout, drawing_numbers
 
 V = FreeCAD.Vector
 INCH = 25.4
@@ -113,9 +113,9 @@ class Numbers(_Block):
                 self.assertEqual(self.said(page, value), said)
 
     def test_in_words(self):
-        self.assertEqual([hole_notes.number(v * INCH, True) for v in (0.25, 1.5, 0.0625 + 1e-11, 0.1875 - 1e-11)],
+        self.assertEqual([drawing_numbers.number(v * INCH, True) for v in (0.25, 1.5, 0.0625 + 1e-11, 0.1875 - 1e-11)],
                          [".250", "1.500", ".062", ".188"])
-        self.assertEqual([hole_notes.number(v, False) for v in (0.25, 1.5, 10)], ["0.25", "1.5", "10"])
+        self.assertEqual([drawing_numbers.number(v, False) for v in (0.25, 1.5, 10)], ["0.25", "1.5", "10"])
 
 
 class HoleNotes(_Block):
@@ -273,7 +273,7 @@ class HoleNotes(_Block):
     def test_threaded_and_blind(self):
         """The tap's drill, then the thread: each as deep as it goes."""
         hole = self.threaded("UNF", "#10", "2B", deep=0.75, thread_deep=0.5)
-        drill = hole_notes.number(hole.Diameter.Value, True)
+        drill = drawing_numbers.number(hole.Diameter.Value, True)
         self.assertEqual(self.notes(self.draw()), [f"⌀{drill} ↧.750\n#10-32 UNF-2B ↧.500"])
 
     def test_a_thread_class_nobody_picked_is_not_said(self):
@@ -343,7 +343,7 @@ class PartChanged(_Block):
     def check_arrows(self, page):
         for size in drawing.sizes(page):
             if size.Type == "Diameter":
-                self.assertIn(f"⌀{hole_notes.number(size.getRawValue(), True)} ", size.getText(True))
+                self.assertIn(f"⌀{drawing_numbers.number(size.getRawValue(), True)} ", size.getText(True))
 
     def test_one_of_three_wider(self):
         for n in range(3):
