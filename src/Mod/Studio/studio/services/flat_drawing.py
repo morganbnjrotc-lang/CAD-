@@ -8,7 +8,7 @@ corner, which way it bends, how far and how round, and a picture of the part fol
   and sizes can be taken to their ends;
 - the words are a TechDraw symbol (`BendLabels`) that writes itself again whenever the part changes.
 
-The page is one of studio.services.drawing's: its sizes, sheets and Lay Out Again are the same.
+The page is one of studio.services.drawing's: its sizes, sheets and Update Drawing are the same.
 """
 
 import math
@@ -229,11 +229,14 @@ def make(source, sheet="Letter", inches=True, sizes="Thorough", words=None, numb
     return page
 
 
-def fit(page, size, rooms):
-    """Its views laid out with so much room for sizes: the layout."""
+def folded(page):
+    """How large the part is that it folds into: (long, deep, high)."""
+    return drawing.box_of(drawing.shape_of(page.DrawingOf[0].Source))
+
+
+def put(page, placed):
+    """Its views put where a drawing_layout.Placed has them."""
     flat, view, picture, labels = page.DrawingOf[0], page.FlatView, page.Picture, page.Labels
-    folded = drawing.box_of(drawing.shape_of(flat.Source))
-    placed = layout.arrange_flat(size, folded, layout.SHEETS[page.SheetSize], rooms, page.Inches)
     turn = flat.Placement.Rotation  # seen from its own top, however it is turned in the design
     view.Direction, view.XDirection = turn.multVec(V(0, 0, 1)), turn.multVec(V(1, 0, 0))
     page.Scale = placed.scale
@@ -243,4 +246,3 @@ def fit(page, size, rooms):
     labels.X, labels.Y = 0, 0  # from its owner's middle
     labels.NoteBelow = not placed.third_angle
     page.Document.recompute([labels])
-    return placed

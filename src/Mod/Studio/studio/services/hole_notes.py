@@ -24,8 +24,14 @@ from studio.services.drawing_numbers import Numbers
 GROUP = "Drawing"
 ACROSS, DEEP, BORE, SINK, DEGREES = "⌀", "↧", "⌴", "⌵", "°"
 NEAR = 0.01  # mm: a face's middle is this near to the hole it is of
-CHANGED = "THE PART HAS CHANGED: SOME SIZES MAY BE MISSING OR WRONG. CLICK DRAWING, THEN LAY OUT AGAIN."
+CHANGED = "THE PART HAS CHANGED: SOME SIZES MAY BE MISSING OR WRONG. CLICK UPDATE DRAWING."
 SIGN = 210.0, 5.0  # mm on paper: how wide and high the room for those words is
+
+
+def _as_notes_have_them(page):
+    from studio.services import drawing
+
+    return drawing.numbers_of(page, drawing.NOTES)
 
 
 def times(many, inches):
@@ -35,20 +41,28 @@ def times(many, inches):
 
 def said(round_, numbers, across=None):
     """The note of a drawing_sizes.Round that is a hole, its `numbers` (a drawing_numbers.Numbers) as the sheet has them;
-    `across`: what stands for its diameter's."""
+    `across`: what stands for its diameter's. A depth is on a line of its own where brackets make the two wide."""
     hole, thread, inches, number = round_.hole, round_.thread, numbers.inches, numbers.said
-    wide = f"{ACROSS}{across or number(2 * round_.radius)}"
-    deep = "THRU" if hole.depth is None else f"{DEEP}{number(hole.depth)}"
+
+    def deep(what, its, depth):
+        if depth is None:
+            return f"{what} THRU"
+        words = number(depth)
+        return f"{what}{chr(10) if '[' in its + words else ' '}{DEEP}{words}"
+
+    its = number(2 * round_.radius)
+    wide = f"{ACROSS}{across or its}"
     name = thread and (thread.name if inches else thread.name.replace("X", "×"))
     if thread is None:
-        lines = [f"{wide} {deep}"]
+        lines = [deep(wide, its, hole.depth)]
     elif thread.depth is None or hole.depth is not None and thread.depth >= hole.depth - 1e-3:
-        lines = [f"{name} {deep}"]
+        lines = [deep(name, "", hole.depth)]
     else:
-        lines = [f"{wide} {deep}", f"{name} {DEEP}{number(thread.depth)}"]
+        lines = [deep(wide, its, hole.depth), deep(name, "", thread.depth)]
     lines[0] = times(len(round_.at), inches) + lines[0]
     if hole.bore:
-        lines.append(f"{BORE}{ACROSS}{number(hole.bore[0])} {DEEP}{number(hole.bore[1])}")
+        its = number(hole.bore[0])
+        lines.append(deep(f"{BORE}{ACROSS}{its}", its, hole.bore[1]))
     if hole.sink:
         lines.append(f"{SINK}{ACROSS}{number(hole.sink[0])} {'X' if inches else '×'} "
                      f"{hole.sink[1]:.4g}{DEGREES}")
@@ -81,7 +95,7 @@ class HoleNotes:
         obj.addProperty("App::PropertyString", "Notice", GROUP, "What the sheet says then")
         obj.addProperty("App::PropertyLinkHidden", "Sign", GROUP, "Where it says so")
         obj.Of, obj.Views = page.DrawingOf[0], views
-        numbers = Numbers.of(page)
+        numbers = _as_notes_have_them(page)
         obj.Inches, obj.Numbers = numbers.inches, numbers.kind
         obj.Bends = getattr(page, "Bends", None)
         obj.Notice = _notice(False)
@@ -228,7 +242,7 @@ def tie(page, whole, wanted, sized, remarked=()):
         obj.addProperty("App::PropertyLinkSubGlobal", f"Hole{n}", GROUP, "One of the holes")
         obj.addProperty("App::PropertyString", f"Note{n}", GROUP, "What the drawing says of it")
         setattr(obj, f"Hole{n}", (page.DrawingOf[0], [called(round_.faces[round_.at.index(at)])]))
-        words = said(round_, Numbers.of(page))
+        words = said(round_, Numbers.of(obj))
         setattr(obj, f"Note{n}", words)
         size.Arbitrary, size.FormatSpec = True, words
         size.setExpression("FormatSpec", f"{obj.Name}.Note{n}")

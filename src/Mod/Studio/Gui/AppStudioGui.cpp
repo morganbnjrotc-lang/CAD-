@@ -2426,6 +2426,13 @@ public:
             "if none is."
         );
         add_varargs_method(
+            "front_window",
+            &Module::frontWindow,
+            "front_window() -> str\n\n"
+            "The title of the window in front, as its tab has it ('' with none open), for the toolbar that\n"
+            "follows it. PLAN 7.7: a drawing's sheet has its own tools."
+        );
+        add_varargs_method(
             "remove_task_panel",
             &Module::removeTaskPanel,
             "remove_task_panel(widget) -> bool\n\n"
@@ -4288,6 +4295,19 @@ private:
         result.setItem(1, Py::Boolean(inView));
         result.setItem(2, Py::String(spinBox ? spinBox->text().toStdString() : std::string()));
         return result;
+    }
+
+    Py::Object frontWindow(const Py::Tuple& args)
+    {
+        if (!PyArg_ParseTuple(args.ptr(), "")) {
+            throw Py::Exception();
+        }
+        const Gui::MainWindow* main = Gui::getMainWindow();
+        const QWidget* window = main ? main->activeWindow() : nullptr;
+        if (!window) {
+            return Py::String("");
+        }
+        return Py::String(window->windowTitle().remove(QStringLiteral("[*]")).toStdString());
     }
 
     Py::Object addCommands(const Py::Tuple& args)

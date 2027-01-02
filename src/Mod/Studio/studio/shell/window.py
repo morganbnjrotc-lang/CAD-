@@ -21,7 +21,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui, QtWidgets  # FreeCAD's PySide shim
 
-from studio.shell import icons
+from studio.shell import front, icons
 from studio.shell.palette import icon_file
 from studio.shell.shortcuts import _live_is_active
 from studio.viewmodels.context_toolbar import NEEDS_SELECTION, Selected, selection_kind
@@ -78,6 +78,7 @@ class StudioWindow:
         self._look = None  # Studio's palette once the look applies (restyle)
         self._pending = False
         self._shown_task = False  # whether the tools shown are for an open task panel
+        self._shown_sheet = False  # whether they are for a drawing in front
         self.kind = None
         self.extra_menus = []  # Studio's own menus after FreeCAD's in ☰ (e.g. Appearance)
         self._model_panel = None
@@ -266,7 +267,7 @@ class StudioWindow:
 
     def refresh(self):
         self._pending = False
-        self.show_tools_for(self._selection(), self._editing(), self._task_open())
+        self.show_tools_for(self._selection(), self._editing(), self._task_open(), front.drawing() is not None)
 
     @staticmethod
     def _task_open():
@@ -292,9 +293,9 @@ class StudioWindow:
         target = getattr(view_provider, "Object", None)
         return getattr(target, "TypeId", None)
 
-    def show_tools_for(self, selected, editing, task=False):
-        kind = selection_kind(selected, editing, task)
-        self._shown_task = task
+    def show_tools_for(self, selected, editing, task=False, sheet=False):
+        kind = selection_kind(selected, editing, task, sheet)
+        self._shown_task, self._shown_sheet = task, sheet
         contexts = self._contexts()
         self.tools.clear()
         for widget in self._tool_widgets + self._extra_widgets:
@@ -423,7 +424,8 @@ class StudioWindow:
 
     def _update_enabled(self):
         self._show_hint()
-        if self._task_open() != self._shown_task:  # a panel opened or closed without an edit (Measure)
+        if (self._task_open() != self._shown_task  # a panel opened or closed without an edit (Measure)
+                or (front.drawing() is not None) != self._shown_sheet):  # another window came to the front
             self.schedule_refresh()
         for action in self.tools.actions():
             command = action.data()

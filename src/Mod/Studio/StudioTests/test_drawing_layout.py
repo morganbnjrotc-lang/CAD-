@@ -101,7 +101,7 @@ class Laid(unittest.TestCase):
         random.seed(9)
         for n in range(400):
             way, level = random.choice("XY"), random.random() < .7
-            pitch = layout.row(way, level)
+            pitch = layout.LEVEL_ROW if level and way == "Y" else layout.ROW
             ends = sorted(random.uniform(3, 150) for _ in range(random.randint(1, 6)))
             lines = [layout.Line(0, end, -(10.5 + pitch * row), 14.5) for row, end in enumerate(ends)]
             spots = layout.numbers(lines, way, level)
@@ -152,9 +152,8 @@ class Laid(unittest.TestCase):
     def test_a_number_makes_way_for_the_next_with_no_other(self):
         """Beside a 3 in plate: both on two lines, .875's with nowhere to go but between its ends."""
         said = {0.75: ".750\n[3/4]", 0.875: ".875\n[7/8]", 1.75: "1.750\n[1 3/4]", 2.0: "2.000", 2.5: "2.500\n[2 1/2]", 3.0: "3.000"}
-        apart = layout.row("Y", True, said.values())
-        lines = [layout.Line(0, at * 25.4, -12 - apart * n, layout.wide(text), layout.high(text))
-                 for n, (at, text) in enumerate(said.items())]
+        out = [0, *itertools.accumulate(layout.gaps("Y", True, list(said.values())))]
+        lines = [layout.Line(0, at * 25.4, -12 - far, layout.wide(text), layout.high(text)) for far, (at, text) in zip(out, said.items())]
         taken = [(-26, -11, 30, 6)]  # a size's under the view, out past its start
         boxes = [layout.number_box(line, at, "Y", True) for line, at in zip(lines, layout.numbers(lines, "Y", True, taken))]
         for one, other in itertools.combinations(boxes + taken, 2):
@@ -176,6 +175,23 @@ class Laid(unittest.TestCase):
         self.assertFalse(layout._crossing(one, two))
         self.assertEqual([one[0][1] < 100, two[0][1] > 170], [True, True], "in the order they were given")
         self.assertEqual((ground.words, ground.leaders), ([], []), "nothing is put down yet")
+
+    def test_a_note_is_off_the_end_of_anothers_leader(self):
+        """.250 [1/4] started a millimeter past where the leader of ⌀.500 turned down to its hole: it read as one line."""
+        random.seed(3)
+        for n in range(150):
+            view = (90, 70, 190, 130)
+            ground = layout.Ground((10, 40, 270, 205), views=[view])
+            ways = tuple(itertools.product((1, -1), repeat=2))
+            said = [random.choice(("⌀.500 [1/2] THRU", "↧.250 [1/4]", "⌀.315 [8 mm]\n↧.250 [1/4]")) for _ in range(4)]
+            notes = [([(random.uniform(95, 185), random.uniform(75, 125), 3, ways)], one, layout.JOINT, False) for one in said]
+            found = layout.float_notes(notes, ground)
+            boxes = [spot and (spot[0] - layout.wide(one) / 2 - 1.4, spot[1] - layout.high(one) / 2 - 1.4,
+                               spot[0] + layout.wide(one) / 2 + 1.4, spot[1] + layout.high(one) / 2 + 1.4) for spot, one in zip(found, said)]
+            for a, b in itertools.permutations(range(4), 2):
+                if found[a] and found[b]:
+                    with self.subTest(n=n, said=(said[a], said[b])):
+                        self.assertFalse(layout._in_box(found[a][3], boxes[b]))
 
     def test_notes_with_no_room_for_all(self):
         ground = layout.Ground((0, 0, 100, 60), views=[(20, 10, 90, 50)])

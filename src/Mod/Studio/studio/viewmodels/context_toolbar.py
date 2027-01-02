@@ -44,6 +44,8 @@ TOOLS = {
     "path": [("Studio_Pipe", None), ("Std_ViewFitSelection", None)],
     # A hole picked in the model tree: chamfer its openings in one click (PLAN 3.9).
     "hole": [("Studio_HoleChamfer", None), ("PartDesign_LinearPattern", "Pattern"), ("Std_ViewFitSelection", None)],
+    # A drawing's sheet is the window in front (PLAN 7.7).
+    "drawing": [("Studio_UpdateDrawing", None), ("Studio_Drawing", "Sheet and Sizes"), ("Studio_CommandPalette", "Search")],
     # A panel is open (Extrude, Fillet, Measure…): its OK and Cancel, on the toolbar (PLAN 3.5).
     "task": [("Studio_Finish", None), ("Studio_Cancel", None)],
     # A panel that only closes (Play: it changes nothing): its Close (POLISH #168).
@@ -160,15 +162,18 @@ def _sub_kind(sub: str) -> str:
     return "other"
 
 
-def selection_kind(selected, editing=None, task=False) -> str:
+def selection_kind(selected, editing=None, task=False, sheet=False) -> str:
     """One of TOOLS' kinds for the selection, the type of the object in edit (or None) and whether a
-    task panel is open (some open without an object in edit: Measure); `task` "close" for one that only closes."""
+    task panel is open (some open without an object in edit: Measure); `task` "close" for one that only closes; `sheet`:
+    a drawing is in front, not the model."""
     if editing == SKETCH:
         return "editing"
     if task == "close" and not editing:
         return "closing"
     if editing or task:
         return "task"
+    if sheet:
+        return "drawing"
     if not selected:
         return "nothing"
     if all(s.type_id == SKETCH for s in selected):
@@ -274,6 +279,7 @@ class ContextToolbar:
             "feature": "Mirror or pattern the selected feature",
             "task": "Finish keeps the changes; Cancel takes them back",
             "closing": "Close when you're done here",
+            "drawing": "Update Drawing measures the part again and fits the sizes, after you change the part",
             "hole": "Chamfer Hole bevels the hole's openings",
             "path": "Pipe makes a wire, cable or tube along the 3D spline; double-click it to move its points",
             "part": "Work on This Part puts new sketches and features into it",

@@ -20,7 +20,9 @@ TITLE = 30.0  # the title block's height, along the bottom
 GAP = 8.0  # between views
 ROOM = 14.0  # for a view's sizes: one row of them
 ROW = 7.0  # each row more: TechDraw puts size lines in steps of 7
-LEVEL_ROOM, LEVEL_ROW = 20.5, 10.5  # the same beside a view, where numbers read level stand in their lines: a number's width
+SIZE_OUT, LEVEL_OUT = 10.5, 12.0  # from a view to its first size: ASME Y14.5 wants 10 or more; where the number reads
+# level in its line beside the view, off the center lines that run out of it
+LEVEL_ROOM, LEVEL_ROW = 20.5, 10.5  # ROOM and ROW beside a view, where such a number's width counts
 SHARE = 0.45  # of the sheet, at most, for rows of sizes
 PICTURE = 45.0, 38.0  # the least the picture gets
 HIGH, LINE = 6.0, 7.5  # a size's number with a little air, and each line more of a note
@@ -115,12 +117,25 @@ ONE_ROW = Rooms(ROOM, ROOM, ROOM, ROOM)
 AIR = 4.0  # where a view has no sizes: its center lines run out
 
 
-def row(way, level=False, texts=()):
-    """How far apart the rows of sizes across ("X") or up ("Y") a view are, which say `texts`; `level`: every number is
-    read from the bottom of the sheet, and the widest beside a view is clear of the lines out to the next row."""
+def gaps(way, level, texts):
+    """How far it is from each row of sizes across ("X") or up ("Y") a view to the next, those that say `texts`, nearest
+    first; `level`: every number is read from the bottom of the sheet, and one beside a view is clear of the line before
+    its own, where the lines out to that end, and of the line after."""
     if level and way == "Y":
-        return max(LEVEL_ROW, max(map(wide, texts), default=0.0) / 2 + OVERHANG + 0.5)
-    return ROW + max(map(high, texts), default=HIGH) - HIGH
+        return [max(LEVEL_ROW, wide(after) / 2 + OVERHANG + 0.5, wide(text) / 2 + BESIDE) for text, after in itertools.pairwise(texts)]
+    return [ROW + (high(text) + high(after)) / 2 - HIGH for text, after in itertools.pairwise(texts)]
+
+
+def depths(way, level, texts, firsts):
+    """How much room the rows of sizes that say `texts` take, nearest first, the nearest `firsts` of them from the view:
+    [for none of them, for any one, any two… all]."""
+    def past(text):  # its line
+        return max(LEVEL_ROOM - LEVEL_OUT, wide(text) / 2 + 1.0) if level and way == "Y" else ROOM - SIZE_OUT + (high(text) - HIGH) / 2
+
+    apart = gaps(way, level, texts)
+    widest = sorted(apart, reverse=True)
+    some = [max(firsts) + sum(widest[:many]) + max(map(past, texts)) for many in range(len(texts) - 1)]
+    return [0.0, *some, firsts[0] + sum(apart) + past(texts[-1])]
 
 
 def wide(said):
@@ -132,13 +147,15 @@ def high(said):
     return HIGH + LINE * said.count("\n")
 
 
-def rooms(rows, level=False, notes=None, more=None):
+def rooms(rows, level=False, notes=None, deeper=None):
     """Room for so many rows on each of SIDES ({side: how many}), on the far side ({(*side, True): how many}), and for
-    `notes` ({view: [words]}); `more`, for large numbers: {side: (how much farther out than usual its rows start, how far
-    apart they are)}."""
+    `notes` ({view: [words]}); `deeper`, for large numbers: {side: its `depths`}."""
     def deep(view, way, *far):
-        many, (out, apart) = rows.get((view, way, *far), 0), (more or {}).get((view, way, *far), (0.0, row(way, level)))
-        return ((LEVEL_ROOM if level and way == "Y" else ROOM) + apart * (many - 1) + 2 * out) if many else 0.0
+        many, its = rows.get((view, way, *far), 0), (deeper or {}).get((view, way, *far))
+        if its or not many:
+            return its[many] if many else 0.0
+        room, apart = (LEVEL_ROOM, LEVEL_ROW) if level and way == "Y" else (ROOM, ROW)
+        return room + apart * (many - 1)
 
     def widest(*views):
         return max((wide(said) for view in views for said in (notes or {}).get(view, ())), default=0.0)
@@ -154,12 +171,12 @@ def rooms(rows, level=False, notes=None, more=None):
                  aside=deep("Top", "Y", True) + deep("Flat", "Y", True), end=deep("Right", "Y", True))
 
 
-def trimmed(rows, sheet, level=False, more=None):
+def trimmed(rows, sheet, level=False, deeper=None):
     """`rows`, the longest side's fewer until they take no more than SHARE of the sheet."""
     rows = dict(rows)
     x0, y0, x1, y1 = sheet.area
     while True:
-        room = rooms(rows, level, more=more)
+        room = rooms(rows, level, deeper=deeper)
         if room.left + room.beside > SHARE * (x1 - x0):
             way = "Y"
         elif room.under + room.between > SHARE * (y1 - y0):
@@ -359,7 +376,7 @@ def float_note(ats, said, ground, air=1.5, joint=JOINT, over=False):
                     if any(_crossing(part, line) for part in (leader, level)
                            for line in itertools.chain(ground.sizes, ground.leaders)):
                         break  # farther out it still does
-                    if any(_in_box(part, b) for part in (leader, level) for b in ground.words):
+                    if any(_in_box(part, (b[0] - air, b[1] - air, b[2] + air, b[3] + air)) for part in (leader, level) for b in ground.words):
                         break
                     cost = (far / 20 + abs(degrees - 45) / 20 + (0 if v > 0 else 4)
                             + 2.0 * any(_on(box, b, CLEAR - air) for b in ground.views)

@@ -31,13 +31,13 @@ PICTURE_FROM = V(1, -1, 1)  # the front, the right and the top seen at once
 SIZES = ("None", "Basic", "Thorough")  # "Basic": how long, deep and high it is; "Thorough": what a shop needs, too
 OVERALL = (("Front", "X", "Long"), ("Front", "Y", "High"), ("Top", "Y", "Deep"))
 FLAT_OVERALL = (("Flat", "X", "Long"), ("Flat", "Y", "Wide"))  # a flat pattern's (studio.services.flat_drawing)
-SIZE_OUT, LEVEL_OUT = 10.5, 12.0  # mm on paper from a view to its first size: ASME Y14.5 wants 10 or more; where the
-# number reads level in its line beside the view, off the center lines that run out of it
 SAME = 1e-4
 DRAWN = 0.01  # mm: how near a drawn line's end is to the shape's own
 INCH_WORDS = {"Units": "DIMENSIONS ARE IN INCHES", "Tolerances": "TOLERANCES: .XX ±.01  .XXX ±.005",
               "Angles": "ANGLES ±1°", "Standard": "INTERPRET PER ASME Y14.5-2018"}
 MM_WORDS = {"Units": "DIMENSIONS ARE IN MILLIMETERS", "Tolerances": "TOLERANCES: ISO 2768-m", "Angles": "", "Standard": ""}
+PLACES, WIDTHS, NOTES = "Places", "Widths", "Notes"  # sizes: where things are, how wide they are, what is said of holes
+PLAIN = (), (PLACES,), (PLACES, WIDTHS), (PLACES, WIDTHS, NOTES)  # which go without brackets where the sheet is too small
 BRACKETS = {True: ", [ ] FOR REFERENCE", False: ", [ ] IN INCHES"}  # said of the units where sizes have a second one
 KINK = 2.0  # mm: the level end of a chamfer's or a pocket's leader; it starts as far from the words
 GAP = 1.5  # mm on paper from the part to the line out to a size
@@ -163,6 +163,7 @@ def blank(doc, sources, sheet, label, inches, numbers=USUAL):
     page.addProperty("App::PropertyString", "Sizes", GROUP, "How many sizes were put on it: None, Basic or Thorough")
     page.addProperty("App::PropertyInteger", "SizesLeftOut", GROUP, "Sizes the sheet had no room for")
     page.addProperty("App::PropertyLinkListHidden", "SizesMade", GROUP, "The sizes put on it by themselves")
+    page.addProperty("App::PropertyStringList", "Plain", GROUP, "The sizes it has no room for the brackets of")
     _and_its_marks(page)
     page.DrawingOf, page.SheetSize, page.Inches, page.Sizes = sources, sheet, inches, "None"
     page.Numbers = _one_of(KINDS, numbers)
@@ -263,84 +264,137 @@ def set_numbers(page, kind):
         _say(page, Units=usual(page.Inches, kind)["Units"])
 
 
+def numbers_of(page, what):
+    """How those of its numbers are written that are `what`, one of PLACES, WIDTHS and NOTES."""
+    numbers = Numbers.of(page)
+    return replace(numbers, kind=USUAL) if numbers.kind == BEST and what in getattr(page, "Plain", ()) else numbers
+
+
 def _one_of(kinds, kind):
     if kind not in kinds:
         raise ValueError(f"It is one of {', '.join(kinds)}.")
     return kind
 
 
-def set_sizes(page, level):
-    """Puts sizes on the drawing, one of SIZES, in place of those put on before; the user's own stay."""
-    if level not in SIZES:
-        raise ValueError(f"Sizes are one of {', '.join(SIZES)}.")
-    doc = page.Document
+def _take_off(page):
+    """Takes the sizes and notes that were put on by themselves off the drawing."""
     old = sizes(page) + remarks(page)
-    page.SizesMade = []
-    if not hasattr(page, "Remarks"):  # made before PLAN 7.6
-        page.addProperty("App::PropertyLinkListHidden", "Remarks", GROUP, "The notes of chamfers and pockets")
-    page.Remarks = []
+    page.SizesMade = page.Remarks = []
     for size in old:
         page.removeView(size)
-        doc.removeObject(size.Name)
+        page.Document.removeObject(size.Name)
     hole_notes.untie(page)
-    page.Sizes, page.SizesLeftOut = level, 0
+
+
+def set_sizes(page, level):
+    """Puts sizes on the drawing, one of SIZES, in place of those put on before; the user's own stay.
+
+    What a size is close to, in brackets after it, costs no size its place, and makes no drawing smaller that isn't larger
+    than the part: where the sheet has no room for all of them, the sizes that say where things are go without, then
+    those that say how wide things are, then the notes (PLAIN)."""
+    if level not in SIZES:
+        raise ValueError(f"Sizes are one of {', '.join(SIZES)}.")
+    for kind, name, what in (("LinkListHidden", "Remarks", "The notes of chamfers and pockets"),  # new in PLAN 7.6, 7.7
+                             ("StringList", "Plain", "The sizes it has no room for the brackets of")):
+        if not hasattr(page, name):
+            page.addProperty(f"App::Property{kind}", name, GROUP, what)
+    _take_off(page)
+    page.Sizes, page.SizesLeftOut, page.Plain = level, 0, []
     shape = _shown(page)
     if level == "None":
-        _fit(page, shape, layout.Rooms())
+        _fit(page, _arranged(page, shape, layout.Rooms()))
         return
     sheet = layout.SHEETS[page.SheetSize]
     names = tuple(name for name in views(page) if name != "Picture")
     bends = list(zip(page.Bends.Starts, page.Bends.Ends)) if is_flat(page) else ()
     wanted = drawing_sizes.wanted(shape, threads(page.DrawingOf), names, bends)
     overalls = _overalls(page, wanted)
-    box, says = _size(shape), {}  # {a view's side: [(how long a size there is, what it reads)]}
-    for view, way, _, before in overalls:
-        long = box[drawing_sizes.AXES[view]["XY".index(way)]]
-        says[view, way] = [(long, before + _read(page, long, way))]
-    if level == "Basic":
-        _fit(page, shape, layout.rooms({side: 1 for side in says}, page.Inches, more=_more(page, says)))
-        page.SizesMade = made = _overall(page, overalls)
-        _place_overall(page, shape, made)
-        return
+    box, on_it = _size(shape), None
 
-    def fit(plan):
-        rows, notes, there = plan.rows(), {}, {side: list(its) for side, its in says.items()}
-        for side in says:
-            rows[side] = rows.get(side, 0) + 1
+    def extent(view, way):
+        return box[drawing_sizes.AXES[view]["XY".index(way)]]
+
+    def rooms_for(plan, plain):
+        """(how many rows of sizes on each side, Placed), brackets after all but `plain`."""
+        page.Plain = plain
+        there = {}  # {a view's side: [(how long a size there is, what it reads)]}
         for place in plan.places:
-            there.setdefault((place.view, place.way), []).append((place.at, _read(page, place.at, place.way)))
+            middle = wanted.middle.get(place.view)
+            long = abs(place.at - (middle["XY".index(place.way)] if middle else 0.0))
+            there.setdefault((place.view, place.way), []).append((long, _read(page, long, PLACES, place.way)))
         for one in plan.spans:
             long = one.way.high - one.way.low
-            there.setdefault(drawing_ways.side(one), []).append((long, _before(page, one.span) + _read(page, long, one.way.way)))
-        more = _more(page, there)
-        rows = layout.trimmed(rows, sheet, page.Inches, more)
+            there.setdefault(drawing_ways.side(one), []).append(
+                (long, _before(page, one.span) + _read(page, long, WIDTHS, one.way.way)))
+        for its in there.values():
+            its.sort(key=lambda size: size[0])
+        for view, way, _, before in overalls:  # the farthest out
+            there.setdefault((view, way), []).append((extent(view, way), before + _read(page, extent(view, way), WIDTHS, way)))
+        deeper = {side: _depths(page, side[1], [text for _, text in its]) for side, its in there.items()}
+        rows = layout.trimmed({side: len(its) for side, its in there.items()}, sheet, page.Inches, deeper)
+        notes = {}
         for round_ in plan.rounds:
             notes.setdefault(round_.view, []).append(_note(page, round_)[1])
         for what in plan.remarks:
-            notes.setdefault(what.view, []).append(hole_notes.remark(what, Numbers.of(page)))
-        room = layout.rooms(rows, page.Inches, notes, more)
-        placed = _fit(page, shape, room)
+            notes.setdefault(what.view, []).append(hole_notes.remark(what, numbers_of(page, NOTES)))
+        room = layout.rooms(rows, page.Inches, notes, deeper)
+        placed = _arranged(page, shape, room)
         if not page.Inches and (wider := _room_past(placed, sheet, there, room)) != room:
-            placed = _fit(page, shape, wider)
-        return rows, placed, _look(page)
+            placed = _arranged(page, shape, wider)
+        return rows, placed
+
+    def choices(plan):
+        """(which go without brackets, the rows, Placed) of each of PLAIN that has as many rows as the drawing without any,
+        and is as large, or full size still and half as large at least."""
+        if Numbers.of(page).kind != BEST:
+            return [((), *rooms_for(plan, ()))]
+        every = [(plain, *rooms_for(plan, plain)) for plain in PLAIN]
+        _, rows, least = every[-1]
+        smallest = min(least.scale, max(1.0, least.scale / 2))
+        return [one for one in every if one[2].scale >= smallest and all(one[1][side] >= rows[side] for side in rows)]
+
+    def put(placed):
+        nonlocal on_it
+        if on_it is None or on_it[0] != placed:
+            _fit(page, placed)
+            on_it = placed, _look(page)
+        return on_it[1]
 
     def choose(seen):
-        return drawing_ways.choose(wanted, names, lambda view, way: box[drawing_sizes.AXES[view]["XY".index(way)]], seen)
+        return drawing_ways.choose(wanted, names, extent, seen)
 
-    plan = choose(lambda *_: 0.0)  # as if all of it were seen: what is, only the views know
-    rows, placed, drawn = fit(plan)
-    better = choose(lambda view, way, at, far, near: drawn[view].inside(
-        "XY".index(way), at, _side(page, view, way) * (-1 if far else 1), near))
-    if better != plan:
-        plan = better
-        rows, placed, drawn = fit(plan)
-    overall = _overall(page, overalls)
-    thorough = _Thorough(page, shape, wanted, plan, rows, overall, placed, drawn)
-    page.SizesMade = overall + thorough.made
-    page.Remarks = [note for note, _ in thorough.remarked]
-    page.Notes = hole_notes.tie(page, shape, wanted, thorough.holes, thorough.remarked)
-    if getattr(page.Notes, "ViewObject", None) is not None:
-        page.Notes.ViewObject.ShowInTree = False  # it comes and goes with the drawing
+    plan = drawing_ways.Plan()
+    if level == "Thorough":
+        plan = choose(lambda *_: 0.0)  # as if all of it were seen: what is, only the views know
+        drawn = put(choices(plan)[0][2])
+        plan = choose(lambda view, way, at, far, near: drawn[view].inside(
+            "XY".index(way), at, _side(page, view, way) * (-1 if far else 1), near))
+
+    def size_it(plain, rows, placed):
+        """The sizes put on: how many found no good place, those there was no row for aside."""
+        _take_off(page)
+        page.Plain = plain
+        drawn = put(placed)
+        overall = _overall(page, overalls)
+        if level == "Basic":
+            page.SizesMade = overall
+            return _place_overall(page, shape, overall)
+        thorough = _Thorough(page, shape, wanted, plan, rows, overall, placed, drawn)
+        page.SizesMade = overall + thorough.made
+        page.Remarks = [note for note, _ in thorough.remarked]
+        page.Notes = hole_notes.tie(page, shape, wanted, thorough.holes, thorough.remarked)
+        if getattr(page.Notes, "ViewObject", None) is not None:
+            page.Notes.ViewObject.ShowInTree = False  # it comes and goes with the drawing
+        return thorough.crowded - (sum(plan.rows().values()) + len(overalls) - sum(rows.values()))
+
+    tried = []
+    for choice in choices(plan):
+        tried.append((size_it(*choice), choice))
+        if not tried[-1][0]:
+            return
+    best = min(tried, key=lambda one: one[0])
+    if best is not tried[-1]:
+        size_it(*best[1])
 
 
 def out_of_date(page):
@@ -354,13 +408,15 @@ def threads(sources):
     return [thread for source in sources if hasattr(source, "Group") for thread in blocks.threads_on(source)]
 
 
-def _new_size(page, kind, label, references, before="", after=""):
+def _new_size(page, kind, label, references, words):
+    """`words`: what it says, as TechDraw has it, a number in it or not."""
     size = page.Document.addObject("TechDraw::DrawViewDimension", "Dimension")
     page.addView(size)
     size.Type = kind
     size.References2D = references
     size.Label = label
-    size.FormatSpec = f"{before}{_number(page, kind[-1])}{after}"  # DistanceX, DistanceY
+    size.Arbitrary = "%" not in words  # first: TechDraw looks for the number in them
+    size.FormatSpec = words
     _style(size, page, kind in ("Diameter", "Radius"))
     return size
 
@@ -383,15 +439,23 @@ def _leave_gap(size, inside=0.0):
         shown.GapFactorASME = shown.GapFactorISO = (GAP + inside) / max(0.05, shown.LineWidth.Value)
 
 
-def _number(page, way=None):
-    """What stands for a number in a size's FormatSpec; `way`: of one in a row, across ("X") or up ("Y") its view.
-    Up it what a size is close to is under its number, half as wide as after it: there are more in the same room."""
-    return Numbers.of(page).spec(under=way == "Y")
+def _number(page, what, way=None):
+    """What stands for the number in the FormatSpec of a size that is `what` (PLACES, WIDTHS, NOTES); `way`: of one in a
+    row, across ("X") or up ("Y") its view. Up it what a size is close to is under its number, half as wide as after it:
+    there are more in the same room."""
+    return numbers_of(page, what).spec(under=way == "Y")
 
 
-def _read(page, value, way=None):
+def _read(page, value, what, way=None):
     """The number as it is read."""
-    return Numbers.of(page).said(value, under=way == "Y")
+    return numbers_of(page, what).said(value, under=way == "Y")
+
+
+def _as_read(page, words, value, way):
+    """A size's FormatSpec as it is read."""
+    both = Numbers.of(page), Numbers(page.Inches)  # the one with brackets starts as the other
+    numbers = next((one for one in both if one.spec(way == "Y") in words), both[1])
+    return words.replace(numbers.spec(way == "Y"), numbers.said(value, way == "Y"))
 
 
 def _before(page, span):
@@ -399,21 +463,15 @@ def _before(page, span):
     return hole_notes.times(span.many, page.Inches) + ("" if span.slot else "⌀")
 
 
-def _first(page, way, texts):
-    """How far from a view its first row of sizes is, which say `texts`: a large number stands clear of it too."""
+def _first(page, way, text):
+    """How far from a view its first row of sizes is, which says `text`: a large number stands clear of it too."""
     if not (page.Inches and way == "Y"):
-        return SIZE_OUT + (max(map(layout.high, texts), default=layout.HIGH) - layout.HIGH) / 2
-    return max([LEVEL_OUT, *(layout.wide(text) / 2 + center_lines.PAST + GAP for text in texts)])
+        return layout.SIZE_OUT + (layout.high(text) - layout.HIGH) / 2
+    return max(layout.LEVEL_OUT, layout.wide(text) / 2 + center_lines.PAST + GAP)
 
 
-def _more(page, there):
-    """What `drawing_layout.rooms` has to know of large numbers: {side: (how much farther out its rows start, how far apart
-    they are)}, of {side: [(how long a size is, what it reads)]}."""
-    more = {}
-    for side, its in there.items():
-        texts = [text for _, text in its]
-        more[side] = _first(page, side[1], texts) - _first(page, side[1], ()), layout.row(side[1], page.Inches, texts)
-    return more
+def _depths(page, way, texts):
+    return layout.depths(way, page.Inches, texts, [_first(page, way, text) for text in texts])
 
 
 def _room_past(placed, sheet, there, room):
@@ -436,12 +494,13 @@ def _room_past(placed, sheet, there, room):
 
 def _note(page, round_):
     """What the words of a Round are: (as TechDraw has them, as they are read)."""
-    number, read = _number(page), _read(page, (2 if round_.whole else 1) * round_.radius)
+    numbers = numbers_of(page, NOTES)
+    number, read = numbers.spec(), numbers.said((2 if round_.whole else 1) * round_.radius)
     many = hole_notes.times(len(round_.at), page.Inches)
     if round_.hole is not None and (round_.hole.bore or round_.hole.sink):
-        said = hole_notes.said(round_, Numbers.of(page))  # in words: its arrow is at a wider circle
+        said = hole_notes.said(round_, numbers)  # in words: its arrow is at a wider circle
     elif round_.hole is not None:
-        said = hole_notes.said(round_, Numbers.of(page), number)
+        said = hole_notes.said(round_, numbers, number)
     elif round_.thread:
         said = many + round_.thread.name
     elif round_.whole:
@@ -468,7 +527,7 @@ def _overall(page, overalls):
     for name, way, label, before in overalls:
         size = TechDraw.makeExtentDim(there[name], [], "XY".index(way))
         size.Label = label
-        size.FormatSpec = before + _number(page, way)
+        size.FormatSpec = before + _number(page, WIDTHS, way)
         _style(size, page)
         made.append(size)
     return made
@@ -486,32 +545,34 @@ def _inside(whole, name, way, side):
 
 
 def _place_overall(page, whole, made):
-    """Each beside its view, on the side `drawing_layout` left room."""
-    taken = {}
+    """Each beside its view, on the side `drawing_layout` left room: how many are on something."""
+    taken, bad = {}, 0
     for size in made:
         view = size.References2D[0][0]
         way = "X" if size.Type == "DistanceX" else "Y"
         half = _extent(page, whole, view, way) * view.Scale / 2
-        boxes, *_ = _put_in_rows(page, view, way, [(size, -half, half)], [0], taken.get(view.Name, []))
+        boxes, *_, cost = _put_in_rows(page, view, way, [(size, -half, half)], taken.get(view.Name, []))
         name = _name(page, view)
         _leave_gap(size, _inside(whole, name, way, _side(page, name, way)) * view.Scale)
         taken.setdefault(view.Name, []).extend(boxes)
+        bad += cost // layout.IN_THE_WAY
+    return bad
 
 
 def _extent(page, whole, view, way):
     return _size(whole)[drawing_sizes.AXES[_name(page, view)]["XY".index(way)]]
 
 
-def _put_in_rows(page, view, way, sized, rows, taken, far=False, there=()):
-    """`sized` ([(a size, from, to)], or with where its two lines out start, on paper from the view's middle) in `rows` (0:
-    the nearest) beside it, on the `far` side or the usual one, their numbers off each other, off `taken` and off the
+def _put_in_rows(page, view, way, sized, taken, far=False, there=()):
+    """`sized` ([(a size, from, to)], or with where its two lines out start, on paper from the view's middle) in rows beside
+    it, the first the nearest, on the `far` side or the usual one, their numbers off each other, off `taken` and off the
     lines `there`: (the numbers' boxes, the sizes' lines, the lines out to them, how bad it is: IN_THE_WAY or more if a
     number is on something)."""
     side = _side(page, _name(page, view), way) * (-1 if far else 1)
     other = _extent(page, _shown(page), view, "Y" if way == "X" else "X") * view.Scale
-    texts = [size.FormatSpec.replace(_number(page, way), _read(page, (high - low) / view.Scale, way)) for size, low, high, *_ in sized]
-    first, apart = _first(page, way, texts), layout.row(way, page.Inches, texts)
-    lines = [layout.Line(low, high, side * (other / 2 + first + apart * row), layout.wide(text), layout.high(text))
+    texts = [_as_read(page, size.FormatSpec, (high - low) / view.Scale, way) for size, low, high, *_ in sized]
+    rows = itertools.accumulate([_first(page, way, texts[0]), *layout.gaps(way, page.Inches, texts)]) if texts else ()
+    lines = [layout.Line(low, high, side * (other / 2 + row), layout.wide(text), layout.high(text))
              for (_, low, high, *_), row, text in zip(sized, rows, texts)]
     boxes, drawn, out = [], [], []
     axis, area = "XY".index(way), layout.SHEETS[page.SheetSize].area
@@ -531,7 +592,8 @@ def _put_in_rows(page, view, way, sized, rows, taken, far=False, there=()):
         where = layout.drawn_at(line, way, page.Inches)
         drawn.append(tuple((end, where) if way == "X" else (where, end) for end in ends))
         for end, start in zip((line.low, line.high), starts or (side * other / 2,) * 2):
-            out.append(((end, start), (end, where)) if way == "X" else ((start, end), (where, end)))
+            past = where + math.copysign(layout.OVERHANG, where)
+            out.append(((end, start), (end, past)) if way == "X" else ((start, end), (past, end)))
     return boxes, drawn, out, bad
 
 
@@ -633,6 +695,7 @@ class _Thorough:
             (v.x - v.width / 2, v.y - v.height / 2, v.x + v.width / 2, v.y + v.height / 2) for v in placed.views.values()])
         self.holes = []  # [(a size, the Round its note is of, the middle its arrow is at)]
         self.remarked = []  # [(a note, its Remark)]
+        self.crowded = 0  # how many are on something, found no room outside the part, or are left out
         left_out, notes = 0, []
         for name, view in views(page).items():
             if name == "Picture":
@@ -687,6 +750,7 @@ class _Thorough:
         for note, words, spot in sorted(zip(notes, said, spots), key=lambda put: put[2] is None):
             self._put(note, *words, spot)
         page.SizesLeftOut = left_out
+        self.crowded += left_out + spots.count(None)
 
     def _put_beside(self, sides):
         """The sizes of a view, [(way, far, sized)], in their rows, off those of the views before it: those across first, then
@@ -698,7 +762,7 @@ class _Thorough:
         def put(order):
             words, lines, found, bad = self.words + others, list(drawn), [], 0
             for way, far, sized in sorted(sides, key=lambda side: order.index(side[0])):
-                *there, cost = _put_in_rows(self.page, self.view, way, sized, range(len(sized)), words, far, lines)
+                *there, cost = _put_in_rows(self.page, self.view, way, sized, words, far, lines)
                 words, lines, bad = words + there[0], lines + there[1] + there[2], bad + cost
                 found.append(there)
             return bad, words, found
@@ -708,6 +772,7 @@ class _Thorough:
             other = put("YX")
             best = other if other[0] < best[0] else put("XY")  # where they are on the sheet is as it was put last
         self.words = best[1]
+        self.crowded += best[0] // layout.IN_THE_WAY
         for there in best[2]:
             self._taken(*there)
 
@@ -745,7 +810,7 @@ class _Thorough:
         if None in pair:
             return None
         size = _new_size(self.page, f"Distance{place.way}", "Hole" if place.hole else
-                         "Bend" if place.bend else "Step", pair)
+                         "Bend" if place.bend else "Step", pair, _number(self.page, PLACES, place.way))
         self.made.append(size)
         starts = [self._paper(self.drawn.corners[int(name[6:])])[1 - axis] for _, name in pair]  # its two lines out
         ends = [(at - self.size[axis] / 2) * self.view.Scale for at in (start, place.at)]
@@ -772,7 +837,7 @@ class _Thorough:
         if None in pair:
             return None
         size = _new_size(self.page, f"Distance{way.way}", "Slot" if span.slot else "Diameter", pair,
-                         _before(self.page, span))
+                         _before(self.page, span) + _number(self.page, WIDTHS, way.way))
         self.made.append(size)
         starts = [self._paper(self.drawn.corners[int(name[6:])])[1 - axis] for _, name in pair]
         return size, *((at - self.size[axis] / 2) * self.view.Scale for at in (way.low, way.high)), *starts
@@ -825,7 +890,7 @@ class _Thorough:
     def _said(self, note):
         """(its FormatSpec or Text, what it reads)."""
         if isinstance(note.round, drawing_sizes.Remark):
-            return (hole_notes.remark(note.round, Numbers.of(self.page)),) * 2
+            return (hole_notes.remark(note.round, numbers_of(self.page, NOTES)),) * 2
         return _note(self.page, note.round)
 
     def _put(self, note, said, read, spot):
@@ -845,9 +910,7 @@ class _Thorough:
             self._balloon(note, said, at, spot)
             return
         kind = ("Thread" if round_.thread else "Hole" if round_.hole else "Diameter") if round_.whole else "Radius"
-        size = _new_size(page, "Diameter" if round_.whole else "Radius", kind, [found])
-        size.FormatSpec = said
-        size.Arbitrary = _number(page) not in said  # a thread's name only
+        size = _new_size(page, "Diameter" if round_.whole else "Radius", kind, [found], said)
         if round_.hole is not None:
             self.holes.append((size, round_, at))
         size.X, size.Y = spot[0] - x, spot[1] - y
@@ -877,9 +940,9 @@ class _Thorough:
         pair = [self.drawn.corner(lambda a, spot=spot: math.dist(a, spot) < DRAWN, (0, 1)) for spot in (middle, at)]
         if None in pair:
             return False
-        size = _new_size(self.page, "Distance", "Hole", pair)
+        size = _new_size(self.page, "Distance", "Hole", pair, _number(self.page, PLACES))
         (a, b), (c, d) = self._paper(middle), self._paper(at)
-        box = layout.wide(_read(self.page, math.dist(middle, at))), layout.HIGH
+        box = layout.wide(_read(self.page, math.dist(middle, at), PLACES)), layout.HIGH
         half = [side * self.view.Scale / 2 for side in self.size]
         size.X, size.Y = layout.clear_spot(((a + c) / 2, (b + d) / 2), 0, box, self.drawn.points(), self.words,
                                            (-half[0], -half[1], *half))
@@ -924,22 +987,30 @@ def lay_out(page, sheet=None):
     set_sizes(page, page.Sizes)
 
 
-def _fit(page, whole, rooms):
-    """The views laid out with so much room for sizes."""
+def _arranged(page, whole, rooms):
+    """Where its views go with so much room for sizes: Placed."""
+    sheet = layout.SHEETS[page.SheetSize]
     if is_flat(page):
         from studio.services import flat_drawing
 
-        placed = flat_drawing.fit(page, _size(whole)[:2], rooms)
+        return layout.arrange_flat(_size(whole)[:2], flat_drawing.folded(page), sheet, rooms, page.Inches)
+    return layout.arrange(_size(whole), sheet, right="Right" in views(page), sizes=rooms, inches=page.Inches)
+
+
+def _fit(page, placed):
+    """The views put there."""
+    if is_flat(page):
+        from studio.services import flat_drawing
+
+        flat_drawing.put(page, placed)
         _say_scale(page, placed)
-        return placed
-    group, there = page.InLine, views(page)
-    placed = layout.arrange(_size(whole), layout.SHEETS[page.SheetSize], right="Right" in there, sizes=rooms,
-                            inches=page.Inches)
+        return
+    group = page.InLine
     page.ProjectionType = group.ProjectionType = "Third angle" if placed.third_angle else "First angle"
     page.Scale = group.Scale = placed.scale
     front = placed.views["Front"]
     group.X, group.Y = front.x, front.y
-    for name, view in there.items():
+    for name, view in views(page).items():
         spot = placed.views[name]
         view.Scale = spot.scale
         if name == "Picture":
@@ -948,7 +1019,6 @@ def _fit(page, whole, rooms):
             view.ScaleType = "Custom"
             view.X, view.Y = spot.x - front.x, spot.y - front.y
     _say_scale(page, placed)
-    return placed
 
 
 def _say_scale(page, placed):

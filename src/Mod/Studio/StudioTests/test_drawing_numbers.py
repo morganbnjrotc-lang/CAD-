@@ -19,7 +19,8 @@ class CloseTo(_Block):
 
     def test_on_a_sheet_in_inches(self):
         for inches, said in ((0.125, "1/8"), (1.5, "1 1/2"), (17 / 64, "17/64"), (0.3135, "5/16"), (0.37, ""), (2, ""), (0.4, ""),
-                             (8 / INCH, "8 mm"), (2.5 / INCH, "2.5 mm"), (1.3, ""), (0.65, ""), (0.0005, "")):
+                             (8 / INCH, "8 mm"), (2.5 / INCH, "2.5 mm"), (1.3, ""), (0.65, ""), (0.0005, ""), (0.844, "27/32"),
+                             (5.5 / INCH, "5.5 mm"), (20.51 / INCH, ""), (20.5 / INCH, "20.5 mm"), (0.8285, "")):
             with self.subTest(inches=inches):
                 self.assertEqual(drawing_numbers.close_to(inches * INCH, True), said)
 
@@ -83,7 +84,7 @@ class OnASheet(_Rules):
         self.bore(1, 1.125, 0.25, low=0.5)
         self.bore(3, 1.125, 8 / INCH)
         page = self.draw(numbers=BEST)
-        self.assertEqual(self.said(page), {"4.000", "3.000", "1.000", "1.125\n[1 1/8]", "⌀.250 [1/4] ↧.500 [1/2]", "⌀.315 [8 mm] THRU"})
+        self.assertEqual(self.said(page), {"4.000", "3.000", "1.000", "1.125\n[1 1/8]", "⌀.250 [1/4]\n↧.500 [1/2]", "⌀.315 [8 mm] THRU"})
         self.plate.Length, self.plate.Height = 5.5 * INCH, 1.3 * INCH
         said = self.said(page)
         self.assertIn("5.500 [5 1/2]", said, "it follows the part")
@@ -125,6 +126,52 @@ class OnASheet(_Rules):
         self.assertEqual(dict(self.make(sheet="A4", inches=False, numbers=BEST).Template.EditableTexts)["Units"],
                          "DIMENSIONS ARE IN MILLIMETERS, [ ] IN INCHES")
 
+    def their_plate(self):
+        """The user's try (2027-01-02): a plate with a boss, a slot, a pocket and a chamfer, then one more hole beside it all."""
+        self.plate.Length, self.plate.Width, self.plate.Height = 6 * INCH, 4 * INCH, 0.75 * INCH
+        boss = self.body.newObject("PartDesign::AdditiveCylinder", "Boss")
+        boss.Radius, boss.Height = 0.625 * INCH, 1.5 * INCH
+        boss.Placement.Base = FreeCAD.Vector(1.5 * INCH, 2.5 * INCH, 0)
+        self.bore(1.5, 2.5, 0.5)
+        self.box("Slot", (1.5, 0.5, 2), (3, 0.625, -0.5))
+        self.box("Pocket", (1.25, 0.75, 1), (3.25, 2.5, 0.5))
+        return lambda: self.bore(1.5, 20.52 / INCH, 8 / INCH, low=0.5)
+
+    def test_one_more_hole_on_a_letter_sheet(self):
+        """It went from 1:2 to 1:4, one size left out and one number on another, when what three decimals say had room."""
+        one_more = self.their_plate()
+        page = self.draw(numbers=BEST)
+        self.check(page, angles=(14, 76))
+        one_more()
+        drawing.lay_out(page)
+        self.check(page, angles=(14, 76))
+        said, scale = self.said(page), page.Scale
+        for words in ("⌀.315 [8 mm]\n↧.250 [1/4]", "⌀.500 [1/2] THRU", "⌀1.250 [1 1/4]", ".808"):
+            self.assertIn(words, said)
+        drawing.set_numbers(page, USUAL)
+        self.check(page, angles=(14, 76))
+        self.assertAlmostEqual(scale, page.Scale)
+
+    def test_brackets_make_way(self):
+        """A full Letter sheet: no smaller, and nothing left out, for the sake of them; where things are goes without
+        first. On a larger sheet all have theirs."""
+        self.plate.Length, self.plate.Width, self.plate.Height = 4.625 * INCH, 3.875 * INCH, 0.625 * INCH
+        for x, y, across in ((1, 2, .5), (.75, .75, .5), (.625, 3, .5), (1.875, 3.125, .5), (2.25, 3.5, .25)):
+            self.bore(x, y, across)
+        page = self.draw()
+        scale = page.Scale
+        self.assertEqual(list(page.Plain), [])
+        drawing.set_numbers(page, BEST)
+        self.check(page, angles=(14, 76))
+        self.assertAlmostEqual(page.Scale, scale)
+        self.assertEqual(list(page.Plain), [drawing.PLACES])
+        said = self.said(page)
+        for words in ("4X ⌀.500 [1/2] THRU", "⌀.250 [1/4] THRU", "4.625 [4 5/8]", "3.125"):
+            self.assertIn(words, said)
+        drawing.lay_out(page, sheet="Tabloid")
+        self.assertEqual(list(page.Plain), [])
+        self.assertIn("3.125\n[3 1/8]", self.said(page))
+
     def test_by_the_class_rules(self):
         """Wider numbers, those beside a view on two lines: still none on anything."""
         self.bracket()
@@ -141,6 +188,13 @@ class OnASheet(_Rules):
         self.bore(1.25, 1.375, 0.25)
         self.bore(0.75, 0.625, 0.3125)
         self.check(self.make(sizes="Thorough", sheet="A4", inches=False, numbers=BEST), angles=(14, 76))
+
+    def test_a_note_is_off_the_end_of_a_line_out(self):
+        """The line out to a size runs on a little past it, into the words of a hole's note that were there."""
+        self.plate.Length, self.plate.Width, self.plate.Height = 2.25 * INCH, 1.625 * INCH, 1.25 * INCH
+        self.box("Step", (1.625, 3.625, 1.25), (1.625, -1, 0.625))
+        self.bore(0.625, 1, 0.5, low=0.625)
+        self.check(self.draw(sheet="Tabloid", numbers=BEST), angles=(14, 76))
 
     def test_overall_sizes_only(self):
         """Theirs are two lines, too."""

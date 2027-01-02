@@ -22,8 +22,8 @@ SKETCH, PAD, BODY = "Sketcher::SketchObject", "PartDesign::Pad", "PartDesign::Bo
 
 
 class Kinds(unittest.TestCase):
-    def kind(self, *selected, editing=None, task=False):
-        return selection_kind([Selected(*s) for s in selected], editing, task)
+    def kind(self, *selected, editing=None, task=False, sheet=False):
+        return selection_kind([Selected(*s) for s in selected], editing, task, sheet)
 
     def test_nothing_selected(self):
         self.assertEqual(self.kind(), "nothing")
@@ -50,6 +50,14 @@ class Kinds(unittest.TestCase):
         changes" (engine batch 10, POLISH #168)."""
         self.assertEqual(self.kind((PAD, ("Face3",)), task="close"), "closing")
         self.assertEqual(self.kind(editing=PAD, task="close"), "task")
+
+    def test_a_drawing_in_front(self):
+        """Its own tools, whatever is picked on it or was in the 3D view; a panel's Finish and Cancel all the same."""
+        self.assertEqual(self.kind(sheet=True), "drawing")
+        self.assertEqual(self.kind(("TechDraw::DrawProjGroupItem", ("Edge3",)), sheet=True), "drawing")
+        self.assertEqual(self.kind((PAD, ("Face3",)), sheet=True), "drawing")
+        self.assertEqual(self.kind(task=True, sheet=True), "task")
+        self.assertEqual(self.kind(editing=SKETCH, sheet=True), "editing")
 
     def test_sketches(self):
         self.assertEqual(self.kind((SKETCH,)), "sketch")
@@ -127,6 +135,7 @@ class Buttons(unittest.TestCase):
         self.assertEqual(self.labels("hole"), ["Chamfer Hole", "Pattern", "Fit Selection"])
         self.assertEqual(self.labels("path"), ["Pipe", "Fit Selection"])
         self.assertEqual(self.labels("part"), ["Work on This Part", "New Sketch", "Ground", "Fit Selection"])
+        self.assertEqual(self.labels("drawing"), ["Update Drawing", "Sheet and Sizes", "Search"])
         self.assertEqual(self.labels("editing"),
                          ["Line", "Rectangle", "Circle", "Arc", "Polygon", "Slot", "Spline", "Ellipse", "Point",
                           "Text", "Pattern", "Construction", "Dimension", "Fully Constrain", "Close Sketch"])

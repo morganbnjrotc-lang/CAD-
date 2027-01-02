@@ -16,6 +16,7 @@ from StudioTests.gui.test_sheet_metal import INCH, _Plate
 from studio.services import drawing, drawing_layout, flange
 from studio.services.settings import Settings
 from studio.shell import drawing as shell
+from studio.shell import window
 
 
 class DrawingTool(_Plate):
@@ -280,7 +281,7 @@ class DrawingTool(_Plate):
         hole.Radius, hole.Height, hole.Placement.Base = INCH / 8, 30, FreeCAD.Vector(INCH, INCH, -5)
         self.doc.recompute()
         settle(300)
-        self.assertIn("LAY OUT AGAIN", page.Notes.Sign.Symbol)
+        self.assertIn("CLICK UPDATE DRAWING", page.Notes.Sign.Symbol)
         self.assertTrue(page.Notes.Sign.ViewObject.ClickThrough)
         panel = self.start()
         self.assertFalse(panel.new)
@@ -288,8 +289,53 @@ class DrawingTool(_Plate):
         panel.fit_button.click()
         settle(500)
         self.assertNotIn("The part has changed", panel.what.text())
-        self.assertNotIn("LAY OUT AGAIN", page.Notes.Sign.Symbol)
+        self.assertNotIn("CLICK UPDATE DRAWING", page.Notes.Sign.Symbol)
         self.assertIn("⌀.250 THRU", [d.getText(True) for d in drawing.sizes(page)])
+
+    def on_the_toolbar(self):
+        settle(600)  # it looks which window is in front every so often
+        return [action.text() for action in window.current().tools.actions()]
+
+    def test_update_drawing_on_the_toolbar(self):
+        """Theirs (2027-01-02): one click there, and only there while a drawing is in front."""
+        self.assertNotIn("Update Drawing", self.on_the_toolbar())
+        page = self.start().page
+        self.assertEqual(self.on_the_toolbar()[:2], ["Finish", "Cancel"], "its panel is open")
+        shell.current_panel().accept()
+        self.assertEqual(self.on_the_toolbar(), ["Update Drawing", "Sheet and Sizes", "Search"])
+        hole = self.body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = INCH / 8, 30, FreeCAD.Vector(INCH, INCH, -5)
+        self.doc.recompute()
+        self.assertTrue(drawing.out_of_date(page))
+        update = window.current().tools.actions()[0]
+        self.assertTrue(update.isEnabled())
+        update.trigger()
+        settle(800)
+        self.assertIsNone(shell.current_panel(), "no panel, it is done")
+        self.assertFalse(drawing.out_of_date(page))
+        self.assertIn("⌀.250 THRU", [d.getText(True) for d in drawing.sizes(page)])
+        self.doc.undo()
+        settle(300)
+        page = next(o for o in self.doc.Objects if drawing.is_drawing(o))
+        self.assertNotIn("⌀.250 THRU", [d.getText(True) for d in drawing.sizes(page)], "one step to undo")
+        FreeCADGui.Selection.addSelection(self.body, "Edge1")
+        self.assertEqual(self.on_the_toolbar()[0], "Update Drawing")
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.getMainWindow().centralWidget().activeSubWindow().close()
+        self.assertNotIn("Update Drawing", self.on_the_toolbar())
+        self.assertIn("New Sketch", self.on_the_toolbar())
+
+    def test_what_has_no_room_for_its_fraction(self):
+        """PLAN 7.7: the panel says so, and what helps."""
+        panel = self.start()
+        panel.numbers.setCurrentIndex(2)
+        settle(300)
+        self.assertEqual(list(panel.page.Plain), [])
+        self.assertNotIn("larger sheet", panel.what.text())
+        panel.page.Plain = ["Places"]
+        panel._say()
+        self.assertIn("No room for every fraction", panel.what.text())
+        self.assertIn("larger sheet", panel.what.text())
 
     def bend_it(self):
         flange.make(self.body, self.plate, [self.edge(self.plate, 3, 1, 0.125)], length=INCH, radius=INCH / 8)

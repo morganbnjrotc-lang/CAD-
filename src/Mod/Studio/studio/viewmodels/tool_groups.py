@@ -30,6 +30,7 @@ KIND_WORDS = {
     "path": "for 3D splines",
     "part": "for parts",
     "task": "while a panel is open",
+    "drawing": "while a drawing is in front",
     "closing": "while a panel that only closes is open",
     "editing": "while sketching",
 }
@@ -126,7 +127,7 @@ MODEL = (
     ("Insert", (
         Tool("Std_Import", "Import"), Tool("Studio_InsertPart"), Tool("Std_Export", "Export"),
         _,
-        Tool("Studio_Drawing"), Tool("Spreadsheet_CreateSheet", "Spreadsheet"),
+        Tool("Studio_Drawing"), Tool("Studio_UpdateDrawing"), Tool("Spreadsheet_CreateSheet", "Spreadsheet"),
     )),
 )
 

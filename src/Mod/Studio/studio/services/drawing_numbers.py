@@ -16,6 +16,7 @@ INCH = 25.4
 USUAL, TWO, BEST = "Usual", "Two", "BestFit"
 KINDS = (USUAL, TWO, BEST)
 CLOSE = INCH / 1000  # mm: a thousandth of an inch
+MEANT, DRILLS = 0.3 * CLOSE, 14.0  # mm: past the sizes of small drills, how near to 64ths and half millimeters
 
 
 def number(value, inches, places=3):
@@ -28,19 +29,23 @@ def number(value, inches, places=3):
 
 
 def close_to(value, inches):
-    """What `value` is close to, `CLOSE` off at most: a fraction of an inch, to 64ths, or whole and half millimeters, the
-    nearer of the two; "" if its number, on a sheet in `inches` or in millimeters, says it itself."""
+    """What `value` is close to: a fraction of an inch, to 64ths, or whole and half millimeters, the nearer of the two; ""
+    if its number, on a sheet in `inches` or in millimeters, says it itself. It is `CLOSE` off at most; `MEANT` from what is
+    finer than 16ths and whole millimeters, past `DRILLS`: one in five sizes is so near some 64th or half by chance."""
     parts, halves = math.floor(value / INCH * 64 + 0.5), math.floor(value * 2 + 0.5)
     off_inches, off_metric = abs(value - parts * INCH / 64), abs(value - halves / 2)
-    if off_inches <= off_metric + 1e-7:
-        if off_inches > CLOSE + 1e-7 or parts == 0 or inches and parts % 64 == 0:
+    small = value <= DRILLS + CLOSE
+    is_inches = off_inches <= (CLOSE if small or parts % 4 == 0 else MEANT) + 1e-7
+    is_metric = off_metric <= (CLOSE if small or halves % 2 == 0 else MEANT) + 1e-7
+    if is_inches and (not is_metric or off_inches <= off_metric + 1e-7):
+        if parts == 0 or inches and parts % 64 == 0:
             return ""
         whole, rest = divmod(parts, 64)
         shared = math.gcd(rest, 64)
         said = " ".join([str(whole)] * (whole > 0) + [f"{rest // shared}/{64 // shared}"] * (rest > 0))
         return said  # on a sheet in millimeters too: its title block says what the brackets are
     twentieths = value / INCH * 20  # 1.3 in is a round number itself, and a hair from 33 mm by chance
-    if not inches or off_metric > CLOSE + 1e-7 or halves == 0 or abs(twentieths - round(twentieths)) < 1e-5:
+    if not inches or not is_metric or halves == 0 or abs(twentieths - round(twentieths)) < 1e-5:
         return ""
     return f"{halves / 2:g} mm"
 

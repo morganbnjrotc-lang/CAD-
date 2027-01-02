@@ -789,6 +789,30 @@ class _Drawing:
         drawing.start()
 
 
+class _UpdateDrawing:
+    """The drawing in front brought up to date with its part (PLAN 7.7)."""
+
+    def GetResources(self):
+        from studio.services import icons
+
+        return {
+            "MenuText": "Update Drawing",
+            "ToolTip": "Measures the part again and fits the drawing's views, sizes and notes to the sheet, after the part "
+                       "has changed or views were moved. Sizes you added yourself stay",
+            "Pixmap": icons.icon_path("drawing-update"),
+        }
+
+    def IsActive(self):
+        from studio.shell import front
+
+        return front.drawing() is not None and not FreeCADGui.Control.activeDialog()
+
+    def Activated(self):
+        from studio.shell import drawing
+
+        drawing.update()
+
+
 class _Metal:
     """The metal a sheet metal part is made of (PLAN 6.5, docs/adr/0044)."""
 
@@ -1039,6 +1063,7 @@ FreeCADGui.addCommand("Studio_Play", _Play())
 FreeCADGui.addCommand("Studio_Align", _Align())
 FreeCADGui.addCommand("Studio_Flange", _Flange())
 FreeCADGui.addCommand("Studio_Drawing", _Drawing())
+FreeCADGui.addCommand("Studio_UpdateDrawing", _UpdateDrawing())
 FreeCADGui.addCommand("Studio_Metal", _Metal())
 FreeCADGui.addCommand("Studio_Fold", _Fold())
 FreeCADGui.addCommand("Studio_FlatPattern", _FlatPattern())

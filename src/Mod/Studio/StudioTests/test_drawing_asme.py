@@ -336,7 +336,7 @@ class PartChanged(_Block):
         there = [o for o in self.doc.Objects if o.TypeId == "TechDraw::DrawViewSymbol"]
         self.assertEqual(len(there), 1)
         self.assertIn(there[0], page.Views)
-        said = "LAY OUT AGAIN" in there[0].Symbol.upper()
+        said = "CLICK UPDATE DRAWING" in there[0].Symbol.upper()
         self.assertEqual(drawing.out_of_date(page), said)
         return said
 
@@ -559,7 +559,7 @@ class TitleBlock(_Part):
                 self.assertIn(f">{sheet.size}</text>", text)
 
     def test_a_drawing_from_before(self):
-        """Made before there was all this: Lay Out Again brings it up to date, its words kept."""
+        """Made before there was all this: Update Drawing brings it up to date, its words kept."""
         page = self.make(sizes="Thorough")
         for mark in page.Marks:
             self.doc.removeObject(mark.Name)

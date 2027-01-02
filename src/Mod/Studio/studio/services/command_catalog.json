@@ -1833,6 +1833,14 @@
    "icon": "src/Mod/Studio/Resources/icons/line/thread.svg"
   },
   {
+   "name": "Studio_UpdateDrawing",
+   "workbench": null,
+   "menu_text": "Update Drawing",
+   "tooltip": "Measures the part again and fits the drawing's views, sizes and notes to the sheet, after the part has changed or views were moved. Sizes you added yourself stay",
+   "shortcut": "",
+   "icon": "src/Mod/Studio/Resources/icons/line/drawing-update.svg"
+  },
+  {
    "name": "Material_Edit",
    "workbench": "SketcherWorkbench",
    "menu_text": "Edit",

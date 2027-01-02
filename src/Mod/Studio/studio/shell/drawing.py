@@ -6,7 +6,8 @@ sizes on (all a shop needs for one part, the overall ones for several) and its t
 the sheet, how many sizes go on and how their numbers are written, and saves a PDF.
 A sheet metal part gets a second button, Draw Its Flat Pattern: a sheet of its own to cut and bend from.
 OK keeps the drawing as one step to undo, Cancel takes it away. With a drawing open, or picked in the model tree, the
-same button opens its panel again.
+same button opens its panel again. While a drawing is in front the toolbar has Update Drawing, for when the part has
+changed, and that panel (Sheet and Sizes).
 """
 
 import json
@@ -22,6 +23,7 @@ from studio.services import flat_drawing, flat_pattern
 from studio.services import icons as icon_service
 from studio.services.drawing_numbers import BEST, TWO, USUAL, Numbers
 from studio.services.settings import Setting, Settings
+from studio.shell import front
 
 SHEET = Setting("Drawing/Sheet", "")  # none picked yet: Letter or A4, by the units
 WORDS = {True: Setting("Drawing/WordsInches", ""), False: Setting("Drawing/WordsMillimeters", "")}
@@ -32,9 +34,9 @@ NUMBERS = {True: ((USUAL, "Three decimals: .125"), (TWO, "Two decimals: .12"), (
            False: ((USUAL, "Up to two decimals: 12.7"), (BEST, "Best fit: 12.7 [1/2]"))}
 NUMBERS_TIP = {
     True: "Three decimals: what a shop expects. Two decimals: as many drafting classes ask; the title block's looser .XX "
-          "tolerance goes for them. Best fit: three, and after a size within .001 of a fraction (to 64ths) or of a "
-          "whole or half millimeter, that in brackets",
-    False: "Best fit: a size within .025 mm of a fraction of an inch (to 64ths) has that after it in brackets"}
+          "tolerance goes for them. Best fit: three, and after a size that is close to a fraction or to a whole or "
+          "half millimeter, that in brackets, where there is room",
+    False: "Best fit: a size that is close to a fraction of an inch has that after it in brackets, where there is room"}
 _panel = None
 
 
@@ -51,12 +53,26 @@ def _shown_drawing():
     for pick in FreeCADGui.Selection.getSelection():
         if service.is_drawing(pick):
             return pick
-    area = FreeCADGui.getMainWindow().centralWidget()
-    window = area.activeSubWindow() if hasattr(area, "activeSubWindow") else None
-    title = window.windowTitle().replace("[*]", "") if window is not None else ""
-    doc = FreeCAD.ActiveDocument
-    pages = [o for o in doc.Objects if service.is_drawing(o)] if doc is not None else []
-    return next((page for page in pages if page.Label == title), None)
+    return front.drawing()
+
+
+def update():
+    """Update Drawing, on the toolbar while a drawing is in front: laid out again, as one step to undo."""
+    page = front.drawing()
+    if page is None or current_panel() is not None:
+        return
+    doc = page.Document
+    doc.openTransaction("Update Drawing")
+    try:
+        service.lay_out(page)
+        doc.recompute()
+    except Exception as e:  # noqa: BLE001 (as it was, whatever it is)
+        doc.abortTransaction()
+        if not isinstance(e, ValueError):  # its part is gone
+            raise
+        QtWidgets.QMessageBox.information(FreeCADGui.getMainWindow(), "Update Drawing", str(e))
+        return
+    doc.commitTransaction()
 
 
 def _whole_part(obj):
@@ -216,9 +232,10 @@ class DrawingPanel:
         self.numbers.setCurrentIndex(self.numbers.findData(Numbers.of(self.page).kind))
         self.numbers.currentIndexChanged.connect(self._numbers_changed)
         rows.addRow("Numbers", self.numbers)
-        self.fit_button = QtWidgets.QPushButton("Lay Out Again", objectName="drawingFit")
-        self.fit_button.setToolTip("Fits the views to the sheet at the largest scale that will go, after the part "
-                                   "has changed size or views were moved")
+        self.fit_button = QtWidgets.QPushButton("Update Drawing", objectName="drawingFit")
+        self.fit_button.setToolTip("Measures the part again and fits the views to the sheet at the largest scale that will "
+                                   "go, after the part has changed or views were moved. It is on the toolbar, too, while "
+                                   "a drawing is in front")
         self.fit_button.clicked.connect(self.lay_out)
         rows.addRow(self.fit_button)
         self.flat_button = QtWidgets.QPushButton("Draw Its Flat Pattern", objectName="drawingFlat")
@@ -243,8 +260,10 @@ class DrawingPanel:
         left = self.page.SizesLeftOut
         missing = f" <b>{left} size{'s aren' if left > 1 else ' isn'}’t on it:</b> try a larger sheet, or add " \
                   f"{'them' if left > 1 else 'it'} by hand." if left else ""
-        changed = "<b>The part has changed</b> since this was drawn: some sizes may be missing or wrong. Press Lay Out " \
-                  "Again.<br><br>" if service.out_of_date(self.page) else ""
+        if getattr(self.page, "Plain", ()):
+            missing += " No room for every fraction or mm size in brackets: a larger sheet has more."
+        changed = "<b>The part has changed</b> since this was drawn: some sizes may be missing or wrong. Press Update " \
+                  "Drawing.<br><br>" if service.out_of_date(self.page) else ""
         self.what.setText(f"{changed}<b>{self.page.Label}</b>: drawn at {layout.said(scale)}, {size}. Click a word in the title "
                           f"block to change it. The tolerances there, how far off a size may be, go for every size "
                           f"on the sheet; yours are on your next drawing too.{missing}")

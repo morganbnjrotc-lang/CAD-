@@ -45,8 +45,13 @@ pick a template, insert views, choose a scale, move them apart, then add each di
   every new drawing starts with; two, as many classes ask, under the title block's looser .XX tolerance; or the best fit,
   three and a second measure in brackets where there is one.
   - **Close to** is a thousandth of an inch at most, the nearer of a fraction to 64ths and a whole or half millimeter.
-    Wider, a quarter and more of all sizes would get one by chance, and a shop might make it. A round number of inches
-    (1.300) gets no metric one: 33 mm is chance. A whole inch says it itself.
+    Even so one size in five would get one by chance, and a shop might make it: past 14 mm, where drills no longer go by
+    64ths and half millimeters, those have to be within a third of that (.807 is no 20.5 mm, .844 is 27/32). A round
+    number of inches (1.300) gets no metric one: 33 mm is chance. A whole inch says it itself.
+  - **Brackets cost nothing else.** They never leave a size out, nor make a drawing smaller that isn't larger than the
+    part. The layout is worked out with three decimals alone first; where the brackets need more than that has, the sizes
+    that say where things are go without (`Plain` on the page), then the widths, then the notes, and the panel says so. On
+    the user's first try one more hole on a Letter sheet took the scale from 1:2 to 1:4 and a size off it.
   - Brackets are what ASME Y14.5 has for the other unit; the title block says they are for reference. A sheet in
     millimeters has only inches in them, and says that.
   - TechDraw writes a size's (`%.3n [%b]`), so that it follows the part, Studio a note's. Beside a view it is on a second
@@ -70,7 +75,7 @@ pick a template, insert views, choose a scale, move them apart, then add each di
 - **What is round is sized once**, across its rectangular view with a ⌀, and not across its circle again.
 - **A hole's note is read from the part again each time it changes**: a stale depth would be made wrong. One object in the
   design (`HoleNotes`) links to a face of each hole, which FreeCAD follows through changes, and the sizes take their words
-  from it by an expression. An assembly's holes have no such faces: their words are made again by Lay Out Again.
+  from it by an expression. An assembly's holes have no such faces: their words are made again by Update Drawing.
 - **A sheet that no longer says all of its part says so**, in red above its frame, on paper and PDF too, until it is laid
   out again. Of three holes with one note, one drilled wider had no size left, and nothing told anyone. Laying it out by
   itself would throw away numbers the user has moved. `HoleNotes` keeps which sizes the part needed and which holes share
@@ -82,8 +87,9 @@ pick a template, insert views, choose a scale, move them apart, then add each di
 ## Consequences
 
 - Everything on the sheet is an ordinary TechDraw object: it can be moved, dimensioned and exported with its tools.
-- A drawing doesn't lay itself out again when the part grows: Lay Out Again does, so views the user moved stay.
-- A hole added later is counted in its note at once, and gets its place when Lay Out Again is pressed, which makes these
+- A drawing doesn't lay itself out again when the part grows: Update Drawing does, so views the user moved stay. That is one click
+  on the toolbar, which has a drawing's own tools while its sheet is the window in front, and in the Drawing panel.
+- A hole added later is counted in its note at once, and gets its place when Update Drawing is clicked, which makes these
   sizes again. A hole's note typed over by hand goes back to the part's at the next change, as its words come from an
   expression: that is taken off in the size's properties first.
 - In the app TechDraw finds hidden lines in the background, and dropped a change made meanwhile: views stayed as they
